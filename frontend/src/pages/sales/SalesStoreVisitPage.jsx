@@ -1633,30 +1633,14 @@ export default function SalesStoreVisitPage() {
       {activeTab === 'order' && (
         <div className="space-y-4 max-w-3xl mx-auto pb-36 sm:pb-32">
           <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-amber-50 text-amber-700 rounded-xl border border-amber-200">
-                  <ShoppingCart className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-sm sm:text-base font-black text-slate-900">
-                    Product Catalogue & Order Request
-                  </h2>
-                  <p className="text-[11px] text-slate-500">
-                    Select products, customize retailer margins, and send order request to Admin
-                  </p>
-                </div>
+            {/* Outstanding Badge if any */}
+            {parseFloat(shop360Data?.totalOutstanding || 0) > 0 && (
+              <div className="flex items-center justify-end border-b border-slate-100 pb-2.5">
+                <span className="text-[10px] text-rose-700 font-bold bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                  Store Outstanding: ₹{parseFloat(shop360Data.totalOutstanding).toFixed(2)}
+                </span>
               </div>
-
-              {/* Outstanding Badge if any */}
-              {parseFloat(shop360Data?.totalOutstanding || 0) > 0 && (
-                <div className="text-right">
-                  <span className="text-[10px] text-rose-700 font-bold bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                    Store Outstanding: ₹{parseFloat(shop360Data.totalOutstanding).toFixed(2)}
-                  </span>
-                </div>
-              )}
-            </div>
+            )}
 
             {/* Real-Time Store Order Requests & Admin Status */}
             {shop360Data?.fieldOrders && shop360Data.fieldOrders.length > 0 && (
