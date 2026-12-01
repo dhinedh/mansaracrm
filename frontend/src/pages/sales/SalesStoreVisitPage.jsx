@@ -129,6 +129,7 @@ export default function SalesStoreVisitPage() {
     setExpandedStoreOrderIds(prev => ({ ...prev, [ordId]: !prev[ordId] }));
   };
   const [pendingOrdersDropdownOpen, setPendingOrdersDropdownOpen] = useState(false);
+  const [shelfAuditOpen, setShelfAuditOpen] = useState(false);
 
   // Live Timer Interval
   const timerRef = useRef(null);
@@ -2595,11 +2596,19 @@ export default function SalesStoreVisitPage() {
 
             {/* Shelf Condition Observation Form */}
             <div className="pt-2 border-t border-slate-200 sm:bg-slate-50 sm:border sm:border-slate-200 sm:rounded-2xl sm:p-4 space-y-3">
-              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                Shelf Condition Audit
-              </h3>
+              <button
+                type="button"
+                onClick={() => setShelfAuditOpen(prev => !prev)}
+                className="w-full flex items-center gap-2 text-left cursor-pointer"
+              >
+                <ChevronDown className={`w-4 h-4 text-slate-600 transition-transform duration-200 ${shelfAuditOpen ? 'rotate-180' : ''}`} />
+                <span className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                  Shelf Condition Audit
+                </span>
+              </button>
 
-              <form onSubmit={handleStockAuditSubmit} className="space-y-3">
+              {shelfAuditOpen && (
+                <form onSubmit={handleStockAuditSubmit} className="space-y-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
                     Stock Condition on Shelf
@@ -2665,6 +2674,7 @@ export default function SalesStoreVisitPage() {
                   {auditSubmitting ? 'Recording Audit...' : 'Save Shelf Audit Observation'}
                 </button>
               </form>
+              )}
             </div>
           </div>
         </div>
