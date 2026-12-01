@@ -97,6 +97,7 @@ const SalesPerformancePage = lazy(() => import('./pages/sales/SalesPerformancePa
 const SalesSyncPage = lazy(() => import('./pages/sales/SalesSyncPage'));
 const SalesProfilePage = lazy(() => import('./pages/sales/SalesProfilePage'));
 const SalesStoreVisitPage = lazy(() => import('./pages/sales/SalesStoreVisitPage'));
+const SalesKpiDetailPage = lazy(() => import('./pages/sales/SalesKpiDetailPage'));
 
 // Loading spinner fallback component
 const PageSpinner = () => (
@@ -586,6 +587,7 @@ export default function App() {
           <Route path="sync" element={<SalesSyncPage />} />
           <Route path="profile" element={<SalesProfilePage />} />
           <Route path="help" element={<SalesProfilePage />} />
+          <Route path="kpi/:type" element={<SalesKpiDetailPage />} />
         </Route>
 
         {/* Wildcard Fallback redirects to Login */}
