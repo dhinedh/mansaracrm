@@ -44,6 +44,10 @@ export default function SalesOrdersPage() {
 
   // Quotation state (Module 20)
   const [quotations, setQuotations] = useState([]);
+  const [quoteStatusFilter, setQuoteStatusFilter] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('status') || 'ALL';
+  });
   const [quoteCustomerName, setQuoteCustomerName] = useState('');
   const [quoteCustomerPhone, setQuoteCustomerPhone] = useState('');
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
@@ -89,9 +93,12 @@ export default function SalesOrdersPage() {
     }
   };
 
-  // Sync tab with URL
+  // Sync tab & quotation filter with URL
   useEffect(() => {
     const path = location.pathname;
+    const params = new URLSearchParams(location.search);
+    const statusParam = params.get('status');
+    setQuoteStatusFilter(statusParam || 'ALL');
     if (path.includes('/quotations')) {
       setActiveTab('quotations');
     } else if (path.includes('/tracking')) {
@@ -101,7 +108,7 @@ export default function SalesOrdersPage() {
     } else if (path.includes('/orders')) {
       setActiveTab('new');
     }
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   const handleTabClick = (tab) => {
     setActiveTab(tab);
@@ -566,17 +573,47 @@ export default function SalesOrdersPage() {
       )}
 
       {/* Tab 2: Quotations (Module 20) */}
-      {activeTab === 'quotations' && (
+      {activeTab === 'quotations' && (() => {
+        const filteredQuotes = quoteStatusFilter === 'ALL'
+          ? quotations
+          : quotations.filter(q => (q.status || 'PENDING') === quoteStatusFilter);
+        return (
         <div className="space-y-4">
-          {quotations.length === 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { key: 'ALL', label: `All (${quotations.length})` },
+              { key: 'PENDING', label: `Pending Quotation (${quotations.filter(q => (q.status || 'PENDING') === 'PENDING').length})` },
+              { key: 'APPROVED', label: `Approved Quotations (${quotations.filter(q => q.status === 'APPROVED').length})` },
+            ].map(f => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => {
+                  setQuoteStatusFilter(f.key);
+                  navigate(f.key === 'ALL' ? '/sales/quotations' : `/sales/quotations?status=${f.key}`);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  quoteStatusFilter === f.key
+                    ? 'bg-amber-500 text-slate-950 shadow-xs'
+                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredQuotes.length === 0 ? (
             <div className="bg-slate-800/80 border border-white/10 rounded-2xl p-8 text-center text-slate-400">
               <FileText className="w-10 h-10 text-slate-500 mx-auto mb-2" />
-              <p className="font-bold text-white text-sm">No quotations created yet</p>
+              <p className="font-bold text-white text-sm">
+                {quoteStatusFilter === 'PENDING' ? 'No pending quotations' : quoteStatusFilter === 'APPROVED' ? 'No approved quotations yet' : 'No quotations created yet'}
+              </p>
               <p className="text-xs text-slate-400 mt-1">Use the "Book New Order" form to draft a commercial quote for review.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {quotations.map((q) => (
+              {filteredQuotes.map((q) => (
                 <div key={q._id} className="bg-slate-800/80 border border-white/10 p-5 rounded-2xl space-y-3 hover:border-amber-500/30 transition flex flex-col justify-between">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -646,7 +683,8 @@ export default function SalesOrdersPage() {
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Tab 3: Amendments & Returns (Module 22, 23) */}
       {activeTab === 'amendments' && (

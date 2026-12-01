@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import { 
   Home, MapPin, ShoppingBag, Package, DollarSign, Clock, 
   Menu, X, LogOut, User, CheckCircle2, AlertCircle, Wifi, 
-  WifiOff, RefreshCw, ChevronRight, FileText, BarChart3, HelpCircle,
+  WifiOff, RefreshCw, ChevronRight, ChevronDown, FileText, BarChart3, HelpCircle,
   TrendingUp, Award, Tag, Smartphone, Receipt, ShieldAlert, Calendar, Navigation
 } from 'lucide-react';
 
@@ -22,6 +22,9 @@ export default function SalespersonLayout() {
   const [blockedLogoutModalOpen, setBlockedLogoutModalOpen] = useState(false);
   const [activeCheckInVisit, setActiveCheckInVisit] = useState(null);
   const [instantCheckingOut, setInstantCheckingOut] = useState(false);
+  const [quotationsOpen, setQuotationsOpen] = useState(
+    () => location.pathname === '/sales/quotations' || location.pathname === '/sales/tracking'
+  );
 
   const isDashboard = location.pathname === '/sales/dashboard' || location.pathname === '/sales';
   const isBillingActive = location.pathname === '/sales/orders' || location.pathname === '/sales/pricing' || location.pathname === '/sales/quotations' || location.pathname === '/sales/amendments';
@@ -229,7 +232,16 @@ export default function SalespersonLayout() {
       title: 'C. Orders & Quotations',
       items: [
         { name: 'Sales Orders', path: '/sales/orders', icon: ShoppingBag, badge: 'New' },
-        { name: 'Quotations', path: '/sales/quotations', icon: FileText },
+        {
+          name: 'Quotations',
+          path: '/sales/quotations',
+          icon: FileText,
+          children: [
+            { name: 'Booked Order', path: '/sales/tracking' },
+            { name: 'Pending Quotation', path: '/sales/quotations?status=PENDING' },
+            { name: 'Approved Quotations', path: '/sales/quotations?status=APPROVED' },
+          ]
+        },
         { name: 'Order Tracking', path: '/sales/tracking', icon: Clock },
         { name: 'Returns & Amendments', path: '/sales/amendments', icon: AlertCircle },
       ]
@@ -286,6 +298,50 @@ export default function SalespersonLayout() {
               <div className="space-y-0.5">
                 {sec.items.map((item, itemIdx) => {
                   const Icon = item.icon;
+                  if (item.children) {
+                    const currentFull = `${location.pathname}${location.search}`;
+                    const isParentActive = location.pathname === item.path || item.children.some(c => currentFull === c.path);
+                    return (
+                      <div key={itemIdx} className="space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setQuotationsOpen(prev => !prev)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isParentActive
+                              ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/20'
+                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Icon className="w-4 h-4" />
+                            <span>{item.name}</span>
+                          </div>
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${quotationsOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                        {quotationsOpen && (
+                          <div className="ml-4 pl-3 border-l-2 border-amber-200 space-y-0.5 py-0.5">
+                            {item.children.map((child, cIdx) => {
+                              const isChildActive = currentFull === child.path;
+                              return (
+                                <button
+                                  key={cIdx}
+                                  type="button"
+                                  onClick={() => navigate(child.path)}
+                                  className={`w-full text-left px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                                    isChildActive
+                                      ? 'bg-amber-100 text-amber-900 font-bold'
+                                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                  }`}
+                                >
+                                  {child.name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
                   const isActive = location.pathname === item.path;
                   return (
                     <NavLink
@@ -457,6 +513,54 @@ export default function SalespersonLayout() {
                   <div className="space-y-1">
                     {sec.items.map((item, itemIdx) => {
                       const Icon = item.icon;
+                      if (item.children) {
+                        const currentFull = `${location.pathname}${location.search}`;
+                        const isParentActive = location.pathname === item.path || item.children.some(c => currentFull === c.path);
+                        return (
+                          <div key={itemIdx} className="space-y-1">
+                            <button
+                              type="button"
+                              onClick={() => setQuotationsOpen(prev => !prev)}
+                              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                                isParentActive
+                                  ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                                  : 'text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3">
+                                <Icon className="w-4 h-4" />
+                                <span>{item.name}</span>
+                              </div>
+                              <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${quotationsOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {quotationsOpen && (
+                              <div className="ml-4 pl-3 border-l-2 border-amber-200 space-y-1 py-0.5">
+                                {item.children.map((child, cIdx) => {
+                                  const isChildActive = currentFull === child.path;
+                                  return (
+                                    <button
+                                      key={cIdx}
+                                      type="button"
+                                      onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        navigate(child.path);
+                                      }}
+                                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                                        isChildActive
+                                          ? 'bg-amber-100 text-amber-900 font-black'
+                                          : 'text-slate-600 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      <span>{child.name}</span>
+                                      <ChevronRight className="w-3.5 h-3.5 opacity-50" />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
                       const isActive = location.pathname === item.path;
                       return (
                         <button
