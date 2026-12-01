@@ -718,6 +718,28 @@ exports.recordStopInSession = async (req, res, next) => {
   }
 };
 
+exports.addStopToSession = async (req, res, next) => {
+  try {
+    const { sessionId } = req.params;
+    const { storeId } = req.body;
+    const BeatSessionModel = mongoose.model('BeatSession');
+
+    const session = await BeatSessionModel.findById(sessionId);
+    if (!session) return res.status(404).json({ success: false, message: 'Beat session not found' });
+
+    if (!session.plannedStops.some(p => String(p.storeId) === String(storeId))) {
+      session.plannedStops.push({
+        storeId,
+        sequence: session.plannedStops.length + 1
+      });
+      await session.save();
+    }
+    res.json({ success: true, message: 'Store added to today\'s active route', data: session });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.completeBeatSession = async (req, res, next) => {
   try {
     const { sessionId } = req.params;

@@ -814,8 +814,9 @@ export default function AdminBeatsPage() {
                       <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                         <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
                       </div>
-                      <div className="flex items-center justify-between text-[11px] text-slate-600">
+                      <div className="flex items-center justify-between text-[11px] text-slate-600 flex-wrap gap-2">
                         <span>{done} / {total} Stores Visited ({pct}%)</span>
+                        <span>Distance: {s.totalDistanceKm || 0} km / Planned {s.beatId?.estimatedDistanceKm || 0} km</span>
                         <span>Started {new Date(s.startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
                     </div>

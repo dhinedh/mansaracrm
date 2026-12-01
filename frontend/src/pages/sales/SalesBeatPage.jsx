@@ -415,6 +415,44 @@ export default function SalesBeatPage() {
           ))}
         </div>
 
+        {/* Unplanned / Newly Added Beat Stores available to add to Today's Route */}
+        {(() => {
+          const plannedIds = new Set(plannedList.map(p => String(p.store._id)));
+          const extraStores = (beat?.stores || []).filter(st => !plannedIds.has(String(st._id)));
+          if (extraStores.length === 0) return null;
+          return (
+            <div className="space-y-2 pt-2">
+              <h3 className="text-xs font-black uppercase text-slate-500 px-1">Other Beat Stores (Not in Today's Route)</h3>
+              {extraStores.map(st => (
+                <div key={st._id} className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">{st.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{st.address || st.city}</div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={async () => {
+                      setActionLoading(true);
+                      try {
+                        await axios.post(`/field-sales/beats/sessions/${activeSessionData.session._id}/add-stop`, { storeId: st._id });
+                        await fetchBeatState();
+                      } catch (e) {
+                        alert('Failed to add store to route');
+                      } finally {
+                        setActionLoading(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-black shrink-0 cursor-pointer"
+                  >
+                    + Add to Route
+                  </button>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+
         {/* Missed / Skip Store Modal */}
         {skipStore && (
           <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
