@@ -41,6 +41,8 @@ export default function SalesBeatPage() {
   const [customBeatName, setCustomBeatName] = useState('');
   const [customBeatStoreIds, setCustomBeatStoreIds] = useState([]);
   const [showChangeBeatModal, setShowChangeBeatModal] = useState(false);
+  const [showFinishModal, setShowFinishModal] = useState(false);
+  const [finishReason, setFinishReason] = useState('');
 
   const [leafletLoaded, setLeafletLoaded] = useState(false);
   const mapRef = useRef(null);
@@ -217,12 +219,22 @@ export default function SalesBeatPage() {
     }
   };
 
-  const handleCompleteBeat = async () => {
+  const handleCompleteBeat = async (reasonText = '') => {
     if (!activeSessionData?.session?._id) return;
+    const hasRemaining = (activeSessionData?.remainingCount || 0) > 0;
+    if (hasRemaining && !reasonText.trim()) {
+      setFinishReason('');
+      setShowFinishModal(true);
+      return;
+    }
     setActionLoading(true);
     try {
-      const res = await axios.post(`/field-sales/beats/sessions/${activeSessionData.session._id}/complete`, {});
+      const res = await axios.post(`/field-sales/beats/sessions/${activeSessionData.session._id}/complete`, {
+        incompleteReason: reasonText.trim()
+      });
       if (res.data?.success) {
+        setShowFinishModal(false);
+        setFinishReason('');
         setEodSummary(res.data.data.summary);
         setActiveSessionData(null);
       }
@@ -364,6 +376,13 @@ export default function SalesBeatPage() {
           </div>
         </div>
 
+        {eodSummary.incompleteReason && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-xs text-amber-900">
+            <span className="font-black">Incomplete Beat Reason: </span>
+            <span>{eodSummary.incompleteReason}</span>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => { setEodSummary(null); fetchBeatState(); }}
@@ -394,7 +413,7 @@ export default function SalesBeatPage() {
               <button
                 type="button"
                 disabled={actionLoading}
-                onClick={handleCompleteBeat}
+                onClick={() => handleCompleteBeat()}
                 className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 Finish Beat
@@ -612,6 +631,70 @@ export default function SalesBeatPage() {
                 </button>
                 <button type="submit" disabled={actionLoading} className="flex-1 py-2 rounded-xl bg-rose-500 text-white font-black cursor-pointer">
                   Confirm Skip
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Finish Incomplete Beat Reason Modal */}
+        {showFinishModal && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!finishReason.trim()) return;
+                handleCompleteBeat(finishReason);
+              }}
+              className="bg-white rounded-3xl p-5 w-full max-w-md space-y-4 text-xs shadow-2xl border border-slate-200"
+            >
+              <div>
+                <h3 className="text-sm font-black text-slate-900">Finish Beat Early?</h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {remainingCount} {remainingCount === 1 ? 'store is' : 'stores are'} still remaining. Please enter the reason why the Beat is not completed.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {['Shop Closed', 'Time Exceeded', 'Traffic / Vehicle Issue', 'Customer Unavailable', 'Weather / Rain'].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setFinishReason(r)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer transition-all ${
+                      finishReason === r
+                        ? 'bg-amber-500 text-slate-950 border-amber-500'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows="2"
+                required
+                value={finishReason}
+                onChange={(e) => setFinishReason(e.target.value)}
+                placeholder="Enter reason for incomplete Beat..."
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
+              />
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowFinishModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionLoading || !finishReason.trim()}
+                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black cursor-pointer"
+                >
+                  {actionLoading ? 'Finishing...' : 'Confirm Finish Beat'}
                 </button>
               </div>
             </form>

@@ -1782,6 +1782,7 @@ const BeatAssignmentSchema = new Schema({
   date: { type: String, required: true }, // YYYY-MM-DD
   dayOfWeek: { type: String },
   assignedByAdmin: { type: Boolean, default: false },
+  targetVisitCount: { type: Number, default: null },
   overrideReason: { type: String, default: '' },
   status: { type: String, enum: ['ASSIGNED', 'STARTED', 'COMPLETED', 'OVERRIDDEN'], default: 'ASSIGNED' }
 }, {
@@ -1814,7 +1815,8 @@ const BeatSessionSchema = new Schema({
     skipReason: { type: String, default: '' },
     deviationReason: { type: String, default: '' }
   }],
-  totalDistanceKm: { type: Number, default: 0 }
+  totalDistanceKm: { type: Number, default: 0 },
+  incompleteReason: { type: String, default: '' }
 }, {
   timestamps: true,
   toJSON: { virtuals: true },

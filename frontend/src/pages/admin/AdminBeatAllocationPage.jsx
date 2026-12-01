@@ -17,6 +17,7 @@ export default function AdminBeatAllocationPage() {
   const [selectedSalespersonId, setSelectedSalespersonId] = useState('');
   const [selectedBeatId, setSelectedBeatId] = useState('');
   const [allocationDate, setAllocationDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [targetVisitCount, setTargetVisitCount] = useState('');
   const [filterDate, setFilterDate] = useState('');
 
   // Add Beat Modal state
@@ -74,8 +75,10 @@ export default function AdminBeatAllocationPage() {
       await axios.post('/field-sales/beats/assignments', {
         beatId: selectedBeatId,
         salespersonId: selectedSalespersonId,
-        date: allocationDate
+        date: allocationDate,
+        targetVisitCount: targetVisitCount ? Number(targetVisitCount) : null
       });
+      setTargetVisitCount('');
       await loadAll();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to allocate Beat');
@@ -202,7 +205,7 @@ export default function AdminBeatAllocationPage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div>
             <label className="block font-bold text-slate-700 uppercase mb-1">Salesperson</label>
             <select
@@ -250,6 +253,18 @@ export default function AdminBeatAllocationPage() {
               type="date"
               value={allocationDate}
               onChange={(e) => setAllocationDate(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-slate-900 font-semibold focus:outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 uppercase mb-1">Shops to Visit Today</label>
+            <input
+              type="number"
+              min="1"
+              value={targetVisitCount}
+              onChange={(e) => setTargetVisitCount(e.target.value)}
+              placeholder="All stores in Beat"
               className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-slate-900 font-semibold focus:outline-none focus:border-amber-500"
             />
           </div>
@@ -322,7 +337,9 @@ export default function AdminBeatAllocationPage() {
                       {a.beatId?.name || 'Deleted Beat'}
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">
-                      {a.beatId?.stores?.length || 0} Stores
+                      {a.targetVisitCount
+                        ? `${a.targetVisitCount} / ${a.beatId?.stores?.length || 0} Shops`
+                        : `${a.beatId?.stores?.length || 0} Stores`}
                     </td>
                     <td className="px-3 py-2.5">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${

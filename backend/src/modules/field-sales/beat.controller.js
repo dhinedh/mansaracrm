@@ -578,18 +578,21 @@ exports.deleteBeatAssignment = async (req, res, next) => {
 
 exports.assignDailyBeat = async (req, res, next) => {
   try {
-    const { beatId, salespersonId, date = todayStr(), overrideReason = '' } = req.body;
+    const { beatId, salespersonId, date = todayStr(), overrideReason = '', targetVisitCount } = req.body;
     const BeatAssignmentModel = mongoose.model('BeatAssignment');
     const BeatModel = mongoose.model('Beat');
 
     const beat = await BeatModel.findById(beatId);
     if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
 
+    const parsedTarget = targetVisitCount && Number(targetVisitCount) > 0 ? Number(targetVisitCount) : null;
+
     const existing = await BeatAssignmentModel.findOne({ salespersonId, date });
     let assignment;
     if (existing) {
       existing.beatId = beatId;
       existing.assignedByAdmin = req.user?.role === 'ADMIN';
+      existing.targetVisitCount = parsedTarget;
       existing.overrideReason = overrideReason;
       existing.status = 'ASSIGNED';
       assignment = await existing.save();
@@ -600,6 +603,7 @@ exports.assignDailyBeat = async (req, res, next) => {
         date,
         dayOfWeek: todayWeekday(),
         assignedByAdmin: req.user?.role === 'ADMIN',
+        targetVisitCount: parsedTarget,
         overrideReason,
         status: 'ASSIGNED'
       });
@@ -825,12 +829,26 @@ exports.startBeatSession = async (req, res, next) => {
       return res.json({ success: true, message: 'Beat session already in progress', data: existingActive });
     }
 
-    const beat = await BeatModel.findById(beatId).populate('stores', 'name address city phone latitude longitude');
+    let beat = await BeatModel.findById(beatId).populate('stores', 'name address city phone latitude longitude');
     if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
 
-    const plannedStops = (beat.plannedRoute && beat.plannedRoute.length > 0)
+    // If a 0-store duplicate Beat was selected, resolve to the populated Beat with the same normalized name
+    if ((beat.stores || []).length === 0 && (beat.plannedRoute || []).length === 0) {
+      const targetKey = normalizeBeatKey(beat.name);
+      const candidates = await BeatModel.find({ status: 'ACTIVE' }).populate('stores', 'name address city phone latitude longitude');
+      const populated = candidates.find(c => normalizeBeatKey(c.name) === targetKey && (c.stores || []).length > 0);
+      if (populated) beat = populated;
+    }
+
+    let plannedStops = (beat.plannedRoute && beat.plannedRoute.length > 0)
       ? beat.plannedRoute.map(r => ({ storeId: r.storeId, sequence: r.sequence }))
       : beat.stores.map((s, idx) => ({ storeId: s._id, sequence: idx + 1 }));
+
+    // If Admin allocated a specific number of shops to visit today, slice plannedStops accordingly
+    const dailyAssignment = await BeatAssignmentModel.findOne({ salespersonId: userId, date });
+    if (dailyAssignment?.assignedByAdmin && dailyAssignment.targetVisitCount > 0 && plannedStops.length > dailyAssignment.targetVisitCount) {
+      plannedStops = plannedStops.slice(0, dailyAssignment.targetVisitCount);
+    }
 
     const session = await BeatSessionModel.create({
       beatId: beat._id,
@@ -875,7 +893,26 @@ exports.getActiveBeatSession = async (req, res, next) => {
       return res.json({ success: true, hasActiveSession: false, data: null });
     }
 
-    const beat = session.beatId;
+    let beat = session.beatId;
+
+    // Auto-heal if active session points to an empty 0-store duplicate Beat
+    if ((beat?.stores || []).length === 0 && (session.plannedStops || []).length === 0 && beat?.name) {
+      const BeatModel = mongoose.model('Beat');
+      const targetKey = normalizeBeatKey(beat.name);
+      const candidates = await BeatModel.find({ status: 'ACTIVE' })
+        .populate('stores', 'name address city phone latitude longitude visitFrequency storePriority');
+      const populated = candidates.find(c => normalizeBeatKey(c.name) === targetKey && (c.stores || []).length > 0);
+      if (populated) {
+        beat = populated;
+        const healedStops = (populated.plannedRoute && populated.plannedRoute.length > 0)
+          ? populated.plannedRoute.map(r => ({ storeId: r.storeId, sequence: r.sequence }))
+          : populated.stores.map((s, idx) => ({ storeId: s._id, sequence: idx + 1 }));
+        session.beatId = populated._id;
+        session.plannedStops = healedStops;
+        await session.save();
+      }
+    }
+
     const storeMap = new Map((beat?.stores || []).map(s => [String(s._id), s]));
     const visitedIds = new Set(session.actualStops.filter(a => !a.skipped).map(a => String(a.storeId)));
     const skippedIds = new Set(session.actualStops.filter(a => a.skipped).map(a => String(a.storeId)));
@@ -1014,7 +1051,7 @@ exports.switchBeatSession = async (req, res, next) => {
 exports.completeBeatSession = async (req, res, next) => {
   try {
     const { sessionId } = req.params;
-    const { latitude, longitude } = req.body;
+    const { latitude, longitude, incompleteReason = '' } = req.body;
     const BeatSessionModel = mongoose.model('BeatSession');
     const BeatAssignmentModel = mongoose.model('BeatAssignment');
     const FieldOrderModel = mongoose.model('FieldSalesOrder');
@@ -1024,6 +1061,7 @@ exports.completeBeatSession = async (req, res, next) => {
 
     session.status = 'COMPLETED';
     session.endTime = new Date();
+    if (incompleteReason) session.incompleteReason = String(incompleteReason).trim();
     if (latitude) session.endLat = Number(latitude);
     if (longitude) session.endLng = Number(longitude);
     await session.save();
@@ -1068,6 +1106,7 @@ exports.completeBeatSession = async (req, res, next) => {
           ordersTaken: ordersCount,
           stockAudits: stockAuditsCount,
           paymentCollections: paymentCollectionsCount,
+          incompleteReason: session.incompleteReason || '',
           followUpsCreated: followUpsCount
         }
       }
