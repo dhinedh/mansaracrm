@@ -6,7 +6,7 @@ import {
   Home, MapPin, ShoppingBag, Package, DollarSign, Clock, 
   Menu, X, LogOut, User, CheckCircle2, AlertCircle, Wifi, 
   WifiOff, RefreshCw, ChevronRight, ChevronDown, FileText, BarChart3, HelpCircle,
-  TrendingUp, Award, Tag, Smartphone, Receipt, ShieldAlert, Calendar, Navigation
+  TrendingUp, Award, Tag, Smartphone, Receipt, ShieldAlert, Calendar, Navigation, Search
 } from 'lucide-react';
 
 export default function SalespersonLayout() {
@@ -25,6 +25,7 @@ export default function SalespersonLayout() {
   const [quotationsOpen, setQuotationsOpen] = useState(
     () => location.pathname === '/sales/quotations' || location.pathname === '/sales/tracking'
   );
+  const [menuSearch, setMenuSearch] = useState('');
 
   const isDashboard = location.pathname === '/sales/dashboard' || location.pathname === '/sales';
   const isBillingActive = location.pathname === '/sales/orders' || location.pathname === '/sales/pricing' || location.pathname === '/sales/quotations' || location.pathname === '/sales/amendments';
@@ -265,6 +266,30 @@ export default function SalespersonLayout() {
     }
   ];
 
+  const trimmedSearch = menuSearch.trim().toLowerCase();
+  const filteredNavSections = trimmedSearch
+    ? navSections
+        .map((sec) => {
+          const sectionMatch = sec.title.toLowerCase().includes(trimmedSearch);
+          const matchedItems = sec.items
+            .map((item) => {
+              const itemMatch = item.name.toLowerCase().includes(trimmedSearch);
+              if (item.children) {
+                const matchedChildren = item.children.filter((c) =>
+                  c.name.toLowerCase().includes(trimmedSearch)
+                );
+                if (sectionMatch || itemMatch) return item;
+                if (matchedChildren.length > 0) return { ...item, children: matchedChildren };
+                return null;
+              }
+              return sectionMatch || itemMatch ? item : null;
+            })
+            .filter(Boolean);
+          return matchedItems.length > 0 ? { ...sec, items: matchedItems } : null;
+        })
+        .filter(Boolean)
+    : navSections;
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col antialiased selection:bg-amber-100 selection:text-amber-900 sales-portal-light">
       {/* Main Container Layout */}
@@ -292,7 +317,31 @@ export default function SalespersonLayout() {
             </button>
           </div>
 
-          {navSections.map((sec, idx) => (
+          {/* Desktop Sidebar Search */}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={menuSearch}
+              onChange={(e) => setMenuSearch(e.target.value)}
+              placeholder="Search menu..."
+              className="w-full bg-slate-50 border border-slate-200 focus:border-amber-400 focus:bg-white rounded-xl pl-8 pr-7 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none transition-all"
+            />
+            {menuSearch && (
+              <button
+                type="button"
+                onClick={() => setMenuSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {filteredNavSections.length === 0 ? (
+            <p className="text-xs text-slate-400 text-center py-4">No menu items found</p>
+          ) : filteredNavSections.map((sec, idx) => (
             <div key={idx} className="space-y-1.5">
               <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-400 px-3">{sec.title}</h3>
               <div className="space-y-0.5">
@@ -318,7 +367,7 @@ export default function SalespersonLayout() {
                           </div>
                           <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${quotationsOpen ? 'rotate-180' : ''}`} />
                         </button>
-                        {quotationsOpen && (
+                        {(quotationsOpen || Boolean(trimmedSearch)) && (
                           <div className="ml-4 pl-3 border-l-2 border-amber-200 space-y-0.5 py-0.5">
                             {item.children.map((child, cIdx) => {
                               const isChildActive = currentFull === child.path;
@@ -505,9 +554,35 @@ export default function SalespersonLayout() {
               </button>
             </div>
 
+            {/* Mobile Menu Search */}
+            <div className="pt-4">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={menuSearch}
+                  onChange={(e) => setMenuSearch(e.target.value)}
+                  placeholder="Search menu..."
+                  className="w-full bg-slate-50 border border-slate-200 focus:border-amber-400 focus:bg-white rounded-xl pl-9 pr-8 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none transition-all"
+                />
+                {menuSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setMenuSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-0.5 cursor-pointer"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
             {/* Navigation Lists */}
             <div className="flex-1 py-4 space-y-6">
-              {navSections.map((sec, idx) => (
+              {filteredNavSections.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">No menu items found</p>
+              ) : filteredNavSections.map((sec, idx) => (
                 <div key={idx} className="space-y-2">
                   <h4 className="text-[11px] font-black uppercase tracking-wider text-slate-400">{sec.title}</h4>
                   <div className="space-y-1">
@@ -533,7 +608,7 @@ export default function SalespersonLayout() {
                               </div>
                               <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${quotationsOpen ? 'rotate-180' : ''}`} />
                             </button>
-                            {quotationsOpen && (
+                            {(quotationsOpen || Boolean(trimmedSearch)) && (
                               <div className="ml-4 pl-3 border-l-2 border-amber-200 space-y-1 py-0.5">
                                 {item.children.map((child, cIdx) => {
                                   const isChildActive = currentFull === child.path;
