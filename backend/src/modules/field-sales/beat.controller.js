@@ -531,7 +531,8 @@ exports.assignDailyBeat = async (req, res, next) => {
 const PINCODE_BEAT_GROUP = {
   // Thiruverkadu cluster
   '600077': 'Thiruverkadu',
-  // West Chennai (Poonamallee / Maduravoyal / Mangadu / Porur)
+  // West Chennai (Poonamallee / Maduravoyal / Mangadu / Porur / Mogappair)
+  '600050': 'West Chennai (Poonamallee / Porur)',
   '600056': 'West Chennai (Poonamallee / Porur)',
   '600095': 'West Chennai (Poonamallee / Porur)',
   '600122': 'West Chennai (Poonamallee / Porur)',

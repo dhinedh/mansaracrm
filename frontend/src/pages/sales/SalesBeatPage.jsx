@@ -636,7 +636,10 @@ export default function SalesBeatPage() {
 
   // DAILY BEAT SELECTION & ROUTE PREVIEW
   const availableBeats = dailyData?.availableBeats || [];
-  const storeAreas = dailyData?.storeAreas || [];
+  const existingBeatNamesSet = new Set(availableBeats.map(b => String(b.name || '').trim().toLowerCase()));
+  const storeAreas = (dailyData?.storeAreas || []).filter(
+    a => a.storeCount >= 2 && !existingBeatNamesSet.has(String(a.area || '').trim().toLowerCase())
+  );
   const allStores = dailyData?.allStores || [];
   const defaultBeat = dailyData?.defaultBeat;
   const previewBeat = availableBeats.find(b => b._id === previewBeatId) || defaultBeat;
