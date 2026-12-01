@@ -1361,7 +1361,7 @@ export default function SalesStoreVisitPage() {
       {/* TAB 1: PAYMENT COLLECTION */}
       {activeTab === 'payment' && (
         <div className="space-y-4 max-w-3xl mx-auto pb-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+          <div className="space-y-4 sm:bg-white sm:border sm:border-slate-200 sm:rounded-2xl sm:p-5 sm:shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200">
@@ -1626,7 +1626,7 @@ export default function SalesStoreVisitPage() {
       {/* TAB 2: ORDER BOOKING & CATALOGUE */}
       {activeTab === 'order' && (
         <div className="space-y-4 max-w-3xl mx-auto pb-36 sm:pb-32">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+          <div className="space-y-4 sm:bg-white sm:border sm:border-slate-200 sm:rounded-2xl sm:p-5 sm:shadow-xs">
             {/* Outstanding Badge if any */}
             {parseFloat(shop360Data?.totalOutstanding || 0) > 0 && (
               <div className="flex items-center justify-end border-b border-slate-100 pb-2.5">
@@ -1638,7 +1638,7 @@ export default function SalesStoreVisitPage() {
 
             {/* Real-Time Store Order Requests & Admin Status */}
             {shop360Data?.fieldOrders && shop360Data.fieldOrders.length > 0 && (
-              <div className="bg-gradient-to-br from-amber-50/60 to-slate-50 border border-amber-200/80 rounded-2xl p-3 sm:p-4 space-y-3 shadow-2xs">
+              <div className="space-y-2.5 sm:bg-gradient-to-br sm:from-amber-50/60 sm:to-slate-50 sm:border sm:border-amber-200/80 sm:rounded-2xl sm:p-4 sm:shadow-2xs">
                 <div className="flex items-center justify-between border-b border-amber-100 pb-2">
                   <div className="flex items-center gap-2">
                     <div className="p-1 bg-amber-500 text-slate-950 rounded-lg">
@@ -1994,7 +1994,7 @@ export default function SalesStoreVisitPage() {
       {/* TAB 3: STOCK AUDITING */}
       {activeTab === 'stock_audit' && (
         <div className="space-y-4 max-w-3xl mx-auto pb-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+          <div className="space-y-4 sm:bg-white sm:border sm:border-slate-200 sm:rounded-2xl sm:p-5 sm:shadow-xs">
             {/* Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
