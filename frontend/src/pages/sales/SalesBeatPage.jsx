@@ -87,10 +87,11 @@ export default function SalesBeatPage() {
   }, [previewBeatId]);
 
   useEffect(() => {
-    if (!leafletLoaded || !mapRef.current || previewStops.length === 0) return;
+    const mapStops = activeSessionData?.plannedList?.length ? activeSessionData.plannedList : previewStops;
+    if (!leafletLoaded || !mapRef.current || mapStops.length === 0) return;
     const L = window.L;
     if (!mapInstanceRef.current) {
-      mapInstanceRef.current = L.map(mapRef.current).setView([12.9249, 80.1000], 12);
+      mapInstanceRef.current = L.map(mapRef.current).setView([13.0695, 80.1304], 13);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '© OpenStreetMap'
       }).addTo(mapInstanceRef.current);
@@ -99,31 +100,57 @@ export default function SalesBeatPage() {
     const layer = layerRef.current;
     layer.clearLayers();
 
+    const PIN_COORDS = {
+      '600077': [13.0695, 80.1304],
+      '600056': [13.0473, 80.0945],
+      '600050': [13.0878, 80.1774],
+      '600037': [13.0853, 80.1752],
+      '600040': [13.0850, 80.2101],
+      '600101': [13.0891, 80.1945],
+      '600110': [13.1488, 80.2306],
+      '600001': [13.0951, 80.2879],
+      '600017': [13.0418, 80.2341],
+      '600078': [13.0405, 80.2008],
+      '600095': [13.0692, 80.1636],
+      '600122': [13.0410, 80.1112],
+      '600125': [13.0258, 80.1558],
+      '603210': [12.8336, 80.0685]
+    };
+
     const coords = [];
     let selectedPt = null;
-    previewStops.forEach((stop, idx) => {
+    mapStops.forEach((stop, idx) => {
       const st = stop.store;
-      const lat = Number(st?.latitude);
-      const lng = Number(st?.longitude);
-      if (st?.latitude != null && st?.longitude != null && !Number.isNaN(lat) && !Number.isNaN(lng) && Math.abs(lat) > 1 && Math.abs(lng) > 1) {
-        const pt = [lat, lng];
-        coords.push(pt);
-        const isSel = selectedStopId === st._id;
-        if (isSel) selectedPt = pt;
-        const icon = L.divIcon({
-          className: 'sales-stop-pin',
-          html: `<div style="background:${isSel ? '#0f172a' : '#f59e0b'};color:${isSel ? '#fff' : '#0f172a'};font-weight:900;width:24px;height:24px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:10px;">${idx + 1}</div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12]
-        });
-        const marker = L.marker(pt, { icon }).bindPopup(`<b>#${idx + 1} ${st.name}</b><br/>${st.address || ''}`);
-        marker.on('click', () => setSelectedStopId(st._id));
-        marker.addTo(layer);
+      if (!st) return;
+      let lat = Number(st.latitude);
+      let lng = Number(st.longitude);
+      const hasValidGps = st.latitude != null && st.longitude != null && !Number.isNaN(lat) && !Number.isNaN(lng) && Math.abs(lat) > 1 && Math.abs(lng) > 1;
+      if (!hasValidGps) {
+        const base = PIN_COORDS[String(st.pincode || '').trim()] || [13.0695, 80.1304];
+        const angle = idx * 1.15;
+        const radius = 0.0022 * (1 + Math.floor(idx / 6) * 0.5);
+        lat = base[0] + radius * Math.cos(angle);
+        lng = base[1] + radius * Math.sin(angle);
       }
+
+      const pt = [lat, lng];
+      coords.push(pt);
+      const isSel = selectedStopId === st._id;
+      if (isSel) selectedPt = pt;
+      const seqNum = stop.sequence || idx + 1;
+      const icon = L.divIcon({
+        className: 'sales-stop-pin',
+        html: `<div style="background:${isSel ? '#0f172a' : '#f59e0b'};color:${isSel ? '#fff' : '#0f172a'};font-weight:900;width:24px;height:24px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:10px;">${seqNum}</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+      const marker = L.marker(pt, { icon }).bindPopup(`<b>#${seqNum} ${st.name}</b><br/>${st.address || st.city || ''}`);
+      marker.on('click', () => setSelectedStopId(st._id));
+      marker.addTo(layer);
     });
 
     if (coords.length > 1) {
-      L.polyline(coords, { color: '#d97706', weight: 3, dashArray: '6 4' }).addTo(layer);
+      L.polyline(coords, { color: '#d97706', weight: 3.5, opacity: 0.9 }).addTo(layer);
     }
     if (selectedPt) {
       mapInstanceRef.current.setView(selectedPt, 14);
@@ -131,7 +158,7 @@ export default function SalesBeatPage() {
       mapInstanceRef.current.fitBounds(coords, { padding: [25, 25], maxZoom: 14 });
     }
     setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
-  }, [leafletLoaded, previewStops, selectedStopId]);
+  }, [leafletLoaded, activeSessionData, previewStops, selectedStopId]);
 
   const handleStartBeat = async (beatId) => {
     setActionLoading(true);
@@ -402,7 +429,12 @@ export default function SalesBeatPage() {
           </div>
         </div>
 
-        {/* Planned Route List */}
+        {/* 2. Route Map */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-2.5 relative z-0 overflow-hidden" style={{ isolation: 'isolate' }}>
+          <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100 relative z-0" />
+        </div>
+
+        {/* 3. Planned Route List */}
         <div className="space-y-2">
           <h3 className="text-xs font-black uppercase text-slate-500 px-1">Beat Route ({plannedList.length} Stops)</h3>
           {plannedList.map((item) => (
@@ -459,11 +491,6 @@ export default function SalesBeatPage() {
               )}
             </div>
           ))}
-        </div>
-
-        {/* Route Map */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-2.5 relative z-0 overflow-hidden" style={{ isolation: 'isolate' }}>
-          <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100 relative z-0" />
         </div>
 
         {/* Unplanned / Newly Added Beat Stores available to add to Today's Route */}
