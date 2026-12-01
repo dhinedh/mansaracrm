@@ -1783,9 +1783,9 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
         {/* Input Bar */}
         <div className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="grid grid-cols-12 gap-2.5 sm:gap-3 items-end">
             {/* Input 1: Product Name + Add Button */}
-            <div className="md:col-span-5 space-y-1">
+            <div className="col-span-12 md:col-span-5 space-y-1">
               <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
                 1. Select Product Name ({availableProducts.length} Available)
               </label>
@@ -1820,9 +1820,9 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
             </div>
 
             {/* Input 2: Quantity & Quantity Type */}
-            <div className="md:col-span-4 space-y-1">
-              <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
-                2. Enter Quantity & Type
+            <div className="col-span-7 md:col-span-4 space-y-1">
+              <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider truncate">
+                2. Qty &amp; Type
               </label>
               <div className="flex items-center border border-slate-300 rounded-xl bg-white shadow-xs overflow-hidden">
                 <input
@@ -1844,13 +1844,13 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                       setQuantityToAdd(0);
                     }
                   }}
-                  className="flex-1 min-w-0 py-2.5 sm:py-2 px-3 text-center font-black text-xs sm:text-sm text-slate-900 focus:outline-none"
+                  className="flex-1 min-w-0 py-2.5 sm:py-2 px-2 text-center font-black text-xs sm:text-sm text-slate-900 focus:outline-none"
                   title="Order Quantity"
                 />
                 <select
                   value={quantityUnitToAdd}
                   onChange={(e) => setQuantityUnitToAdd(e.target.value)}
-                  className="bg-slate-100 hover:bg-slate-200 text-[11px] font-black text-slate-800 py-2.5 sm:py-2 px-3 border-l border-slate-300 focus:outline-none cursor-pointer shrink-0"
+                  className="bg-slate-100 hover:bg-slate-200 text-[11px] font-black text-slate-800 py-2.5 sm:py-2 px-2 sm:px-3 border-l border-slate-300 focus:outline-none cursor-pointer shrink-0"
                   title="Quantity Type / Unit"
                 >
                   <option value="PCS">Pcs</option>
@@ -1863,20 +1863,13 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
             </div>
 
             {/* Input 3: Margin Percentage (%) */}
-            <div className="md:col-span-3 space-y-1">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
-                    3. Margin % (Discount)
-                  </label>
-                  {selectedCustomer?.allocatedMargin !== undefined && (
-                    <span className="text-[9px] font-extrabold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-md">
-                      Allocated: {selectedCustomer.allocatedMargin}%
-                    </span>
-                  )}
-                </div>
-                {/* Quick Chips */}
-                <div className="flex items-center gap-1">
+            <div className="col-span-5 md:col-span-3 space-y-1">
+              <div className="flex items-center justify-between gap-1">
+                <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider truncate">
+                  3. Margin %
+                </label>
+                {/* Quick Chips (Desktop / Tablet) */}
+                <div className="hidden sm:flex items-center gap-1">
                   {[10, 15, 20, 25].map(pct => (
                     <button
                       key={pct}
@@ -1900,9 +1893,9 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                   placeholder="Margin %"
                   value={marginPctToAdd}
                   onChange={(e) => setMarginPctToAdd(Math.max(0, Math.min(99, parseFloat(e.target.value) || 0)))}
-                  className="w-full py-2.5 sm:py-2 px-3 text-center font-black text-xs sm:text-sm text-rose-700 focus:outline-none"
+                  className="w-full py-2.5 sm:py-2 px-2 text-center font-black text-xs sm:text-sm text-rose-700 focus:outline-none"
                 />
-                <span className="pr-3 text-xs font-black text-slate-400">%</span>
+                <span className="pr-2.5 text-xs font-black text-slate-400">%</span>
               </div>
             </div>
           </div>
