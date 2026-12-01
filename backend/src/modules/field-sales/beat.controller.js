@@ -694,17 +694,28 @@ exports.getDailyBeats = async (req, res, next) => {
         .sort({ name: 1 })
     ]);
 
-    // Filter permitted beats for default suggestion, but return all active beats so salesperson can choose
+    // Admin-allocated beats for this salesperson:
+    // 1) Today's BeatAssignment, and/or 2) Active Beats with salesperson in assignedSalespersons
     const myBeats = allActiveBeats.filter(b =>
       b.assignedSalespersons.some(id => String(id) === String(userId))
     );
-    const preferredBeats = myBeats.length > 0 ? myBeats : allActiveBeats;
-    const scheduledToday = preferredBeats.find(b => (b.workingDays || []).includes(weekday)) || preferredBeats[0] || null;
+    const allocatedIds = new Set(myBeats.map(b => String(b._id)));
+    if (assignment?.beatId) {
+      allocatedIds.add(String(assignment.beatId._id));
+    }
+    const hasAdminAllocated = Boolean(assignment?.beatId) || myBeats.length > 0;
+    const allocatedBeats = hasAdminAllocated
+      ? allActiveBeats.filter(b => allocatedIds.has(String(b._id)))
+      : [];
+
+    const scheduledToday = allocatedBeats.find(b => (b.workingDays || []).includes(weekday)) || allocatedBeats[0] || null;
     const defaultBeat = assignment?.beatId || scheduledToday;
 
-    // Filter out areas that already match an existing configured Beat name
+    // Only suggest shop-data areas & all active beats when Admin has NOT allocated any beat
     const existingBeatNames = new Set(allActiveBeats.map(b => String(b.name || '').trim().toLowerCase()));
-    const storeAreas = buildSmartBeatAreas(allStores).filter(a => !existingBeatNames.has(a.area.toLowerCase()));
+    const storeAreas = hasAdminAllocated
+      ? []
+      : buildSmartBeatAreas(allStores).filter(a => !existingBeatNames.has(a.area.toLowerCase()));
 
     res.json({
       success: true,
@@ -712,11 +723,11 @@ exports.getDailyBeats = async (req, res, next) => {
         date,
         weekday,
         defaultBeat,
-        isAdminAssigned: Boolean(assignment?.assignedByAdmin),
+        isAdminAssigned: hasAdminAllocated,
         activeSession,
-        availableBeats: allActiveBeats,
+        availableBeats: hasAdminAllocated ? allocatedBeats : allActiveBeats,
         storeAreas,
-        allStores
+        allStores: hasAdminAllocated ? [] : allStores
       }
     });
   } catch (error) {

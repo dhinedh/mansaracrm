@@ -163,15 +163,6 @@ export default function SalesBeatPage() {
   const handleStartBeat = async (beatId) => {
     setActionLoading(true);
     try {
-      let overrideReason = '';
-      if (dailyData?.isAdminAssigned && dailyData?.defaultBeat?._id && dailyData.defaultBeat._id !== beatId) {
-        const reason = window.prompt('Switching from Admin-assigned Beat. Enter reason (optional):', 'Territory adjustment');
-        if (reason === null) {
-          setActionLoading(false);
-          return;
-        }
-        overrideReason = reason;
-      }
       let latitude = 12.9249;
       let longitude = 80.1000;
       if (navigator.geolocation) {
@@ -183,7 +174,7 @@ export default function SalesBeatPage() {
           longitude = pos.coords.longitude;
         } catch (e) {}
       }
-      await axios.post('/field-sales/beats/sessions/start', { beatId, latitude, longitude, overrideReason });
+      await axios.post('/field-sales/beats/sessions/start', { beatId, latitude, longitude });
       await fetchBeatState();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to start Beat');
@@ -636,20 +627,24 @@ export default function SalesBeatPage() {
     <div className="max-w-2xl mx-auto space-y-4 pb-24">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg sm:text-xl font-black text-slate-900">Select Your Beat for Today</h1>
+          <h1 className="text-lg sm:text-xl font-black text-slate-900">
+            {dailyData?.isAdminAssigned ? 'Your Assigned Beat for Today' : 'Select Your Beat for Today'}
+          </h1>
           <p className="text-xs text-slate-500">{dailyData?.weekday} • {dailyData?.date}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateBeat(prev => !prev)}
-          className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer shrink-0"
-        >
-          {showCreateBeat ? 'Close' : '+ Choose / Create Beat'}
-        </button>
+        {!dailyData?.isAdminAssigned && (
+          <button
+            type="button"
+            onClick={() => setShowCreateBeat(prev => !prev)}
+            className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer shrink-0"
+          >
+            {showCreateBeat ? 'Close' : '+ Choose / Create Beat'}
+          </button>
+        )}
       </div>
 
       {/* Quick Create / Choose Custom Beat */}
-      {showCreateBeat && (
+      {!dailyData?.isAdminAssigned && showCreateBeat && (
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
           <h3 className="text-sm font-black text-slate-900">Create & Start Custom Beat</h3>
           <input
