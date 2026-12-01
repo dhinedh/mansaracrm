@@ -1735,18 +1735,16 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
       {/* ─── STEP 1, 2 & 3: PRODUCT, QUANTITY & MARGIN INPUT BAR ──────────── */}
       <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 shadow-xs space-y-4 sm:space-y-5">
-        <div className="flex items-center justify-end border-b border-slate-100 pb-3 sm:pb-4">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3 sm:pb-4">
+          {/* Left: Rate Include/Exclude Tax ON/OFF Toggle */}
           <button
             type="button"
             role="switch"
             aria-checked={rateMode === 'INCLUDE_TAX'}
             onClick={() => setRateMode(prev => (prev === 'INCLUDE_TAX' ? 'EXCLUDE_TAX' : 'INCLUDE_TAX'))}
-            className="inline-flex items-center gap-2.5 cursor-pointer select-none"
+            className="inline-flex items-center gap-2 cursor-pointer select-none"
             title="Toggle between Rate Include Tax (ON) and Rate Exclude Tax (OFF)"
           >
-            <span className="text-xs font-black text-slate-700">
-              {rateMode === 'INCLUDE_TAX' ? 'Rate Include Tax' : 'Rate Exclude Tax'}
-            </span>
             <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${
               rateMode === 'INCLUDE_TAX' ? 'bg-rose-600' : 'bg-slate-300'
             }`}>
@@ -1754,7 +1752,35 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                 rateMode === 'INCLUDE_TAX' ? 'translate-x-6' : 'translate-x-1'
               }`} />
             </span>
+            <span className="text-xs font-black text-slate-700">
+              {rateMode === 'INCLUDE_TAX' ? 'Rate Include Tax' : 'Rate Exclude Tax'}
+            </span>
           </button>
+
+          {/* Right: GST % Input */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <label htmlFor="sim-gst-rate" className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+              GST
+            </label>
+            <div className="relative flex items-center">
+              <input
+                id="sim-gst-rate"
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={gstRate}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  const val = raw === '' ? 0 : Math.max(0, parseFloat(raw) || 0);
+                  setGstRate(raw === '' ? '' : val);
+                  setGstMode(val > 0 ? 'WITH_GST' : 'WITHOUT_GST');
+                }}
+                className="w-16 pl-2.5 pr-5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-black text-slate-900 text-right focus:outline-none focus:border-rose-500"
+              />
+              <span className="absolute right-2 text-[11px] font-black text-slate-500 pointer-events-none">%</span>
+            </div>
+          </div>
         </div>
 
         {/* Input Bar */}
