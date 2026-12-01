@@ -405,6 +405,10 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
     const mrp = parseFloat(prod.originalPrice || prod.mrp || prod.price || 0);
     const safeQty = Math.max(0, parseFloat(quantityToAdd) || 0);
+    if (safeQty <= 0) {
+      setToastMessage({ text: 'Please enter a quantity greater than 0 before adding.', type: 'error' });
+      return;
+    }
     const safeMargin = Math.max(0, Math.min(99, parseFloat(marginPctToAdd) || 0));
     const activeGstPct = parseFloat(gstRate !== undefined ? gstRate : (prod.gstPercent || 5));
 
@@ -1809,7 +1813,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                 </select>
                 <button
                   type="button"
-                  disabled={!selectedProductIdToAdd}
+                  disabled={!selectedProductIdToAdd || !(parseFloat(quantityToAdd) > 0)}
                   onClick={handleAddSelectedProduct}
                   className="px-3.5 py-2.5 sm:py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer shrink-0 active:scale-[0.98]"
                 >
@@ -1902,17 +1906,17 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         </div>
 
         {/* ─── MOBILE VIEW: 4-COLUMN COMPACT TABLE (Screen width < 1024px) ─── */}
-        <div className="lg:hidden border border-slate-200 rounded-2xl overflow-hidden shadow-xs bg-white">
-          <table className="w-full text-left text-xs table-fixed">
+        <div className="lg:hidden border border-slate-200 rounded-2xl overflow-x-auto shadow-xs bg-white">
+          <table className="w-full min-w-[520px] text-left text-xs table-fixed">
             <colgroup>
-              <col className="w-[31%]" />
-              <col className="w-[29%]" />
+              <col className="w-[32%]" />
+              <col className="w-[28%]" />
               <col className="w-[19%]" />
               <col className="w-[21%]" />
             </colgroup>
             <thead className="bg-slate-100 border-b border-slate-200 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-600">
               <tr>
-                <th className="py-2.5 px-2 sm:px-2.5">Description &bull; MRP &bull; Pack</th>
+                <th className="py-2.5 px-2 sm:px-2.5">Description &bull; MRP &bull; Pac</th>
                 <th className="py-2.5 px-1 text-center bg-rose-50/50 text-rose-900">Quantity</th>
                 <th className="py-2.5 px-1 text-center bg-amber-50/50 text-amber-900">
                   {rateMode === 'EXCLUDE_TAX' ? 'Margin / Rate (Excl)' : 'Margin / Rate (Incl)'}
@@ -1936,19 +1940,18 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
               ) : (
                 calculationSummary.items.map(item => (
                   <tr key={item.id} className="hover:bg-slate-50/60 transition-colors align-top">
-                    {/* Column 1: Description, MRP, Packs in Same Column */}
+                    {/* Column 1: Description, MRP, Pac in Same Column */}
                     <td className="py-2.5 px-2 sm:px-2.5">
                       <p className="font-extrabold text-slate-900 text-[11px] sm:text-xs leading-tight line-clamp-2">
                         {item.name}
                       </p>
-                      <span className="font-mono text-[9px] text-slate-400 block mt-0.5">{item.sku}</span>
                       
                       <div className="flex flex-col gap-0.5 mt-1.5">
                         <span className="text-[10px] text-slate-600 font-bold">
                           MRP: <strong className="text-slate-900 font-black">₹{item.mrp.toFixed(2)}</strong>
                         </span>
                         <span className="inline-block text-[9px] font-bold text-slate-600 bg-slate-100 border border-slate-200/80 px-1.5 py-0.5 rounded-md w-fit">
-                          Pack: {item.pacSize} pcs/ctn
+                          Pac: {item.pacSize} pcs
                         </span>
                       </div>
                     </td>
@@ -2045,9 +2048,6 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                               no tax
                             </span>
                           )}
-                          <span className="block text-[8px] sm:text-[9px] text-slate-400 font-medium mt-0.5 whitespace-nowrap">
-                            ₹{item.cartonPrice.toFixed(2)}/ctn
-                          </span>
                         </div>
                         <button
                           type="button"
@@ -2085,8 +2085,8 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-100 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-600">
               <tr>
-                <th className="py-3 px-4">Product Name & SKU</th>
-                <th className="py-3 px-3 text-center">Pack Specs</th>
+                <th className="py-3 px-4">Product Name</th>
+                <th className="py-3 px-3 text-center">Pac</th>
                 <th className="py-3 px-4 text-center bg-rose-50/50 text-rose-900">Order Quantity</th>
                 <th className="py-3 px-4 text-right">Catalog MRP</th>
                 <th className="py-3 px-4 text-center bg-amber-50/50 text-amber-900">Margin %</th>
@@ -2118,13 +2118,12 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                     {/* Product Name */}
                     <td className="py-3.5 px-4">
                       <p className="font-extrabold text-slate-900 text-xs leading-snug">{item.name}</p>
-                      <span className="font-mono text-[10px] text-slate-400">{item.sku}</span>
                     </td>
 
-                    {/* Pack Specs */}
+                    {/* Pac Specs */}
                     <td className="py-3.5 px-3 text-center">
                       <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold">
-                        {item.pacSize} pcs/ctn
+                        {item.pacSize} pcs
                       </span>
                     </td>
 
