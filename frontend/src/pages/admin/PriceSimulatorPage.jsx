@@ -1807,6 +1807,26 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
           </div>
         </div>
 
+        {/* Shipping Charge Row (under Rate Mode & GST) */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <label htmlFor="sim-shipping-charge" className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+            Shipping
+          </label>
+          <div className="relative flex items-center">
+            <span className="absolute left-2.5 text-[11px] font-black text-slate-500 pointer-events-none">₹</span>
+            <input
+              id="sim-shipping-charge"
+              type="number"
+              min="0"
+              step="50"
+              value={shippingCharges}
+              onChange={(e) => setShippingCharges(Math.max(0, parseFloat(e.target.value) || 0))}
+              placeholder="0"
+              className="w-28 pl-6 pr-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-black text-slate-900 text-right focus:outline-none focus:border-rose-500"
+            />
+          </div>
+        </div>
+
         {/* Input Bar */}
         <div className="space-y-3">
           <div className="grid grid-cols-12 gap-2.5 sm:gap-3 items-end">
@@ -2301,52 +2321,29 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
           </table>
         </div>
 
-        {/* ─── TAX, SHIPPING SETTINGS & GRAND TOTAL ─── */}
-        <div className="bg-slate-50 border border-slate-200 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-3">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 sm:gap-4">
-            <div className="flex flex-wrap items-center gap-3 sm:gap-4 w-full md:w-auto">
-              <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
-                <span className="text-[11px] sm:text-xs font-bold text-slate-700">Shipping:</span>
-                <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden w-28 px-2 py-1">
-                  <span className="text-xs text-slate-400 font-bold mr-1">₹</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="50"
-                    value={shippingCharges}
-                    onChange={(e) => setShippingCharges(Math.max(0, parseFloat(e.target.value) || 0))}
-                    placeholder="0"
-                    className="w-full text-xs font-bold text-slate-800 focus:outline-none"
-                  />
-                </div>
-              </div>
+        {/* ─── GRAND TOTAL & TAX BREAKDOWN ─── */}
+        {calculationSummary.items.length > 0 && (
+          <div className="bg-slate-50 border border-slate-200 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-1.5">
+            {/* Taxable & GST Breakdown above Grand Total */}
+            <div className="text-xs text-slate-600 font-medium">
+              Taxable: ₹{calculationSummary.subtotalWithoutGst % 1 === 0 ? calculationSummary.subtotalWithoutGst.toLocaleString('en-IN') : calculationSummary.subtotalWithoutGst.toFixed(2)} | GST ({calculationSummary.gstRate}%): ₹{calculationSummary.totalGstAmount % 1 === 0 ? calculationSummary.totalGstAmount.toLocaleString('en-IN') : calculationSummary.totalGstAmount.toFixed(2)}
+              {calculationSummary.shippingCharges > 0 && (
+                <> | Shipping: ₹{calculationSummary.shippingCharges.toFixed(2)}</>
+              )}
+            </div>
+
+            {/* Grand Total */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs sm:text-sm font-bold text-slate-700">Grand Total:</span>
+              <span className="text-lg sm:text-2xl font-black font-mono text-rose-600">
+                ₹{calculationSummary.grandTotal % 1 === 0 ? calculationSummary.grandTotal.toLocaleString('en-IN') : calculationSummary.grandTotal.toFixed(2)}
+              </span>
+              <span className="text-[10px] font-semibold text-slate-500">
+                ({calculationSummary.isWithGst ? 'Incl. GST' : 'Excl. GST'}{calculationSummary.shippingCharges > 0 ? ' & Freight' : ''})
+              </span>
             </div>
           </div>
-
-          {/* Grand Total & Tax Breakdown Section */}
-          {calculationSummary.items.length > 0 && (
-            <div className="pt-3 border-t border-slate-200/80 space-y-1.5">
-              {/* Taxable & GST Breakdown above Grand Total */}
-              <div className="text-xs text-slate-600 font-medium">
-                Taxable: ₹{calculationSummary.subtotalWithoutGst % 1 === 0 ? calculationSummary.subtotalWithoutGst.toLocaleString('en-IN') : calculationSummary.subtotalWithoutGst.toFixed(2)} | GST ({calculationSummary.gstRate}%): ₹{calculationSummary.totalGstAmount % 1 === 0 ? calculationSummary.totalGstAmount.toLocaleString('en-IN') : calculationSummary.totalGstAmount.toFixed(2)}
-                {calculationSummary.shippingCharges > 0 && (
-                  <> | Shipping: ₹{calculationSummary.shippingCharges.toFixed(2)}</>
-                )}
-              </div>
-
-              {/* Grand Total */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs sm:text-sm font-bold text-slate-700">Grand Total:</span>
-                <span className="text-lg sm:text-2xl font-black font-mono text-rose-600">
-                  ₹{calculationSummary.grandTotal % 1 === 0 ? calculationSummary.grandTotal.toLocaleString('en-IN') : calculationSummary.grandTotal.toFixed(2)}
-                </span>
-                <span className="text-[10px] font-semibold text-slate-500">
-                  ({calculationSummary.isWithGst ? 'Incl. GST' : 'Excl. GST'}{calculationSummary.shippingCharges > 0 ? ' & Freight' : ''})
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       {/* ─── ACTION DECK: GENERATE OFFICIAL QUOTATION ─────────────────────── */}
