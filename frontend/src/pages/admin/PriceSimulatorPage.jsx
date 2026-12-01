@@ -1914,14 +1914,14 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
               <col className="w-[19%]" />
               <col className="w-[21%]" />
             </colgroup>
-            <thead className="bg-slate-100 border-b border-slate-200 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-600">
+            <thead className="bg-slate-100 border-b border-slate-200 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-600 whitespace-nowrap">
               <tr>
-                <th className="py-2.5 px-2 sm:px-2.5">Description &bull; MRP &bull; Pac</th>
-                <th className="py-2.5 px-1 text-center bg-rose-50/50 text-rose-900">Quantity</th>
+                <th className="py-2.5 px-2 sm:px-2.5">Desc &bull; MRP &bull; Pac</th>
+                <th className="py-2.5 px-1 text-center bg-rose-50/50 text-rose-900">Qty</th>
                 <th className="py-2.5 px-1 text-center bg-amber-50/50 text-amber-900">
-                  {rateMode === 'EXCLUDE_TAX' ? 'Margin / Rate (Excl)' : 'Margin / Rate (Incl)'}
+                  {rateMode === 'EXCLUDE_TAX' ? 'Margin/Rate (Excl)' : 'Margin/Rate (Incl)'}
                 </th>
-                <th className="py-2.5 px-2 text-right">Line Total</th>
+                <th className="py-2.5 px-2 text-right">Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
