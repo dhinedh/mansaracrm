@@ -1948,22 +1948,22 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         </div>
 
         {/* ─── MOBILE VIEW: 4-COLUMN COMPACT TABLE (Screen width < 1024px) ─── */}
-        <div className="lg:hidden border border-slate-200 rounded-2xl overflow-x-auto shadow-xs bg-white">
-          <table className="w-full min-w-[520px] text-left text-xs table-fixed">
+        <div className="lg:hidden border border-slate-200 rounded-2xl overflow-hidden shadow-xs bg-white">
+          <table className="w-full text-left text-xs table-fixed">
             <colgroup>
-              <col className="w-[32%]" />
+              <col className="w-[31%]" />
               <col className="w-[28%]" />
-              <col className="w-[19%]" />
               <col className="w-[21%]" />
+              <col className="w-[20%]" />
             </colgroup>
             <thead className="bg-slate-100 border-b border-slate-200 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-600 whitespace-nowrap">
               <tr>
-                <th className="py-2.5 px-2 sm:px-2.5">Desc &bull; MRP &bull; Pac</th>
+                <th className="py-2.5 px-1.5 sm:px-2.5">Desc &bull; MRP &bull; Pac</th>
                 <th className="py-2.5 px-1 text-center bg-rose-50/50 text-rose-900">Qty</th>
                 <th className="py-2.5 px-1 text-center bg-amber-50/50 text-amber-900">
-                  {rateMode === 'EXCLUDE_TAX' ? 'Margin/Rate (Excl)' : 'Margin/Rate (Incl)'}
+                  {rateMode === 'EXCLUDE_TAX' ? 'Rate (Excl)' : 'Margin/Rate'}
                 </th>
-                <th className="py-2.5 px-2 text-right">Total</th>
+                <th className="py-2.5 px-1.5 sm:px-2 text-right">Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
@@ -2001,7 +2001,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                     {/* Column 2: Adjustable Quantity Column */}
                     <td className="py-2.5 px-1 bg-rose-50/15">
                       <div className="flex flex-col items-center gap-1">
-                        <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs w-full min-w-[115px] max-w-[130px] focus-within:ring-2 focus-within:ring-rose-500/20 focus-within:border-rose-400">
+                        <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs w-full max-w-[110px] focus-within:ring-2 focus-within:ring-rose-500/20 focus-within:border-rose-400">
                           <input
                             type="number"
                             min="0"
@@ -2021,7 +2021,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                                 handleUpdateItem(item.id, 'quantity', 0);
                               }
                             }}
-                            className="w-12 flex-1 min-w-[44px] py-1 px-1.5 text-center font-black text-xs text-slate-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            className="w-0 flex-1 min-w-0 py-1 px-1 text-center font-black text-xs text-slate-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             title="Adjust quantity"
                           />
                           <select
