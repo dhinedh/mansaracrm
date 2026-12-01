@@ -1377,131 +1377,94 @@ export default function SalesVisitsPage() {
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6 pb-20 sm:pb-8">
-      {/* Top Header & Tab Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="text-lg sm:text-2xl font-black text-white tracking-tight flex items-center gap-2">
-            <span>Field Sales & Shop Visits</span>
-            <span className="bg-emerald-500/20 text-emerald-400 text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full border border-emerald-500/30 font-bold shrink-0">
-              GPS Live
-            </span>
-          </h1>
-          <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5 sm:mt-1">
-            Live GPS Check-In, Map Store Matching, Customer 360, and Instant Order Booking
-          </p>
-        </div>
+    <div className="space-y-3.5 sm:space-y-5 pb-20 sm:pb-8">
+      {/* Top Header & Action Buttons */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
+        <h1 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight">
+          Shop Visits
+        </h1>
 
-        {/* Action Buttons: 2-column grid on mobile for thumb-friendly reach */}
         <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-          {/* PRIMARY GPS CHECK-IN BUTTON */}
           <button
             type="button"
             onClick={handleOpenSmartCheckIn}
-            className="bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black px-3.5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-lg shadow-amber-500/25 active:scale-95 transition-all text-center"
+            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3.5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm active:scale-95 transition-all text-center"
           >
-            <Navigation className="w-4 h-4 fill-slate-950 shrink-0" />
-            <span className="truncate">Live GPS Check-In</span>
+            <Navigation className="w-4 h-4 shrink-0" />
+            <span className="truncate">GPS Check-In</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenRegisterWithAutoAddress}
-            className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10 font-bold px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all text-center"
+            className="bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all text-center"
           >
-            <Plus className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="truncate">Register New Shop</span>
+            <Plus className="w-4 h-4 text-amber-600 shrink-0" />
+            <span className="truncate">Register Shop</span>
           </button>
         </div>
       </div>
 
-      {/* GPS Location & Reverse Geocoded Address Bar */}
-      <div className="bg-slate-800/90 border border-white/10 p-3 sm:p-4 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs shadow-xl">
-        <div className="flex items-start gap-2.5 sm:gap-3 flex-1 min-w-0">
-          <div className={`p-2 sm:p-2.5 rounded-xl shrink-0 mt-0.5 sm:mt-0 ${currentCoords ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-400'}`}>
-            <Navigation className={`w-4 h-4 ${gpsLoading ? 'animate-spin' : ''}`} />
-          </div>
+      {/* Compact GPS Location Bar */}
+      <div className="py-2 border-y border-slate-200 sm:bg-white sm:border sm:rounded-2xl sm:p-3 flex items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <MapPin className={`w-4 h-4 shrink-0 ${currentCoords ? 'text-emerald-600' : 'text-amber-500'}`} />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap text-xs">
-              <span className="font-bold text-white">Live Geolocation:</span>
-              {currentCoords ? (
-                <span className="text-emerald-400 font-mono font-bold text-[11px] sm:text-xs">
-                  {currentCoords.latitude.toFixed(4)}° N, {currentCoords.longitude.toFixed(4)}° E
-                </span>
-              ) : (
-                <span className="text-amber-400 font-semibold animate-pulse text-[11px]">Acquiring satellite GPS...</span>
-              )}
-
-              {currentCoords && (
-                <a
-                  href={`https://www.google.com/maps?q=${currentCoords.latitude},${currentCoords.longitude}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-amber-400 hover:text-amber-300 inline-flex items-center gap-1 font-bold text-[11px] hover:underline"
-                >
-                  <MapIcon className="w-3 h-3" />
-                  <span>Google Maps ↗</span>
-                </a>
-              )}
-            </div>
-
-            {/* Resolved Physical Street Address */}
-            <p className="text-slate-300 text-[11px] mt-1.5 flex items-start gap-1 leading-snug">
-              <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-              <span className="font-semibold text-slate-200 break-words">
-                {geoLoading ? 'Resolving street address from Google/OSM...' : (geoAddress?.fullAddress || 'Locating street...')}
-              </span>
+            <p className="text-slate-800 font-semibold text-xs truncate">
+              {geoLoading ? 'Locating street...' : (geoAddress?.fullAddress || (currentCoords ? `${currentCoords.latitude.toFixed(4)}° N, ${currentCoords.longitude.toFixed(4)}° E` : 'Acquiring GPS...'))}
             </p>
           </div>
         </div>
-
-        <div className="flex items-center justify-end pt-1 md:pt-0 border-t md:border-t-0 border-white/5">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {currentCoords && (
+            <a
+              href={`https://www.google.com/maps?q=${currentCoords.latitude},${currentCoords.longitude}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-1 rounded-lg bg-slate-100 text-blue-700 font-bold text-[11px]"
+            >
+              Map ↗
+            </a>
+          )}
           <button
             type="button"
             onClick={() => acquireGPS(false)}
             disabled={gpsLoading}
-            className="w-full sm:w-auto px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-95"
+            className="p-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 cursor-pointer"
+            title="Refresh GPS"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${gpsLoading ? 'animate-spin' : ''}`} />
-            <span>{gpsLoading ? 'Locating...' : 'Refresh GPS'}</span>
           </button>
         </div>
       </div>
 
       {/* ACTIVE VISIT BANNER (If Visit In Progress) */}
       {Boolean(activeVisitRecord && activeVisitRecord.checkInTime && activeShopWindow && activeShopWindow.name) && (
-        <div className="bg-gradient-to-r from-amber-500/20 via-slate-800 to-slate-900 border border-amber-500/50 p-4 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
-          <div className="flex items-center gap-3.5">
-            <div className="relative">
-              <div className="w-4 h-4 rounded-full bg-emerald-400"></div>
-              <div className="absolute inset-0 w-4 h-4 rounded-full bg-emerald-400 animate-ping"></div>
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  Live Shop Visit Active
+        <div className="bg-amber-50 border border-amber-300 p-3.5 sm:p-4 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                Visit Active
+              </span>
+              {(activeVisitRecord?.purpose || selectedPurpose) && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-950">
+                  {activeVisitRecord?.purpose || selectedPurpose}
                 </span>
-                {(activeVisitRecord?.purpose || selectedPurpose) && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-200 border border-amber-500/50 flex items-center gap-1">
-                    <span>🎯</span>
-                    <span>{activeVisitRecord?.purpose || selectedPurpose}</span>
-                  </span>
-                )}
-                <span className="text-xs font-mono font-bold text-emerald-400 flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  {formatTimer(visitTimer)}
-                </span>
-              </div>
-              <h3 className="text-base font-black text-white mt-1">
-                {activeShopWindow.name}
-              </h3>
-              <p className="text-xs text-slate-400">
-                {activeShopWindow.address || activeShopWindow.city || 'Store Location'} • Contact: {activeShopWindow.phone}
-              </p>
+              )}
+              <span className="text-xs font-mono font-bold text-emerald-700 flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                {formatTimer(visitTimer)}
+              </span>
             </div>
+            <h3 className="text-base font-black text-slate-900 mt-1 truncate">
+              {activeShopWindow.name}
+            </h3>
+            <p className="text-xs text-slate-600 truncate">
+              {activeShopWindow.address || activeShopWindow.city || 'Store Location'}{activeShopWindow.phone ? ` • ${activeShopWindow.phone}` : ''}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => navigate(`/sales/store-visit/${activeShopWindow._id || activeShopWindow.id}`, {
@@ -1511,64 +1474,64 @@ export default function SalesVisitsPage() {
                   purpose: activeVisitRecord?.purpose || selectedPurpose
                 }
               })}
-              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-md"
+              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
             >
-              <Store className="w-4 h-4" />
-              <span>Open Store Visit Page</span>
+              <Store className="w-3.5 h-3.5 shrink-0" />
+              <span>Open Visit</span>
             </button>
 
             <button
               type="button"
               onClick={() => setCheckoutModalOpen(true)}
-              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-xl text-xs cursor-pointer active:scale-95 transition-all shadow-md"
+              className="bg-slate-900 hover:bg-slate-800 text-white font-black px-3 py-2 rounded-xl text-xs cursor-pointer active:scale-95 transition-all"
             >
-              Check-Out & Complete
+              Check-Out
             </button>
           </div>
         </div>
       )}
 
       {/* Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-white/10 pb-2 overflow-x-auto no-scrollbar -mx-1 px-1">
+      <div className="grid grid-cols-3 gap-1.5 border-b border-slate-200 pb-2.5">
         <button
           type="button"
           onClick={() => setActiveTab('beat')}
-          className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
-            activeTab === 'beat' 
-              ? 'bg-amber-500 text-slate-950 font-black shadow-md' 
-              : 'text-slate-400 hover:bg-white/5 hover:text-white'
+          className={`px-2 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 truncate ${
+            activeTab === 'beat'
+              ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
           }`}
         >
-          <Store className="w-3.5 h-3.5" />
-          <span>
-            {activeVisitRecord && activeShopWindow ? 'Checked-In Store (1)' : `Daily Beat (${shops.length})`}
+          <Store className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">
+            {activeVisitRecord && activeShopWindow ? 'Active (1)' : `Beat (${shops.length})`}
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('allocated')}
-          className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
-            activeTab === 'allocated' 
-              ? 'bg-amber-500 text-slate-950 font-black shadow-md' 
-              : 'text-slate-400 hover:bg-white/5 hover:text-white'
+          className={`px-2 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 truncate ${
+            activeTab === 'allocated'
+              ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
           }`}
         >
-          <UserCheck className="w-3.5 h-3.5" />
-          <span>Allocated ({visitHistory.filter(v => v.status === 'SCHEDULED').length})</span>
+          <UserCheck className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Allocated ({visitHistory.filter(v => v.status === 'SCHEDULED').length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('history')}
-          className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 shrink-0 ${
-            activeTab === 'history' 
-              ? 'bg-amber-500 text-slate-950 font-black shadow-md' 
-              : 'text-slate-400 hover:bg-white/5 hover:text-white'
+          className={`px-2 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1 truncate ${
+            activeTab === 'history'
+              ? 'bg-amber-500 text-slate-950 font-black shadow-xs'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
           }`}
         >
-          <Clock className="w-3.5 h-3.5" />
-          <span>History ({visitHistory.length})</span>
+          <Clock className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">History ({visitHistory.length})</span>
         </button>
       </div>
 
