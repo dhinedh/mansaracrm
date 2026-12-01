@@ -173,46 +173,6 @@ export default function SalesProductsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <button
-          type="button"
-          onClick={() => handleTabClick('catalogue')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'catalogue' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          Product Catalogue ({products.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabClick('simulator')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'simulator' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          Price Simulator
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabClick('schemes')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'schemes' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          Trade Schemes ({schemes.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => handleTabClick('margins')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'margins' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          Margin Approval ({marginSubmitting ? '...' : 'Request'})
-        </button>
-      </div>
-
       {/* SubTab 1: Product Catalogue (Module 11, 12, 17) */}
       {activeSubTab === 'catalogue' && (
         <div className="space-y-4">
