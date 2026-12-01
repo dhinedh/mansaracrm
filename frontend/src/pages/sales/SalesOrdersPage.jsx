@@ -543,15 +543,18 @@ export default function SalesOrdersPage() {
 
       {/* Tab 2: Quotations (Module 20) */}
       {activeTab === 'quotations' && (() => {
+        const isPendingQuote = (q) => ['PENDING', 'PENDING_APPROVAL'].includes(q.status || 'PENDING');
         const filteredQuotes = quoteStatusFilter === 'ALL'
           ? quotations
-          : quotations.filter(q => (q.status || 'PENDING') === quoteStatusFilter);
+          : quoteStatusFilter === 'PENDING'
+            ? quotations.filter(isPendingQuote)
+            : quotations.filter(q => q.status === quoteStatusFilter);
         return (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             {[
               { key: 'ALL', label: `All (${quotations.length})` },
-              { key: 'PENDING', label: `Pending Quotation (${quotations.filter(q => (q.status || 'PENDING') === 'PENDING').length})` },
+              { key: 'PENDING', label: `Pending Quotation (${quotations.filter(isPendingQuote).length})` },
               { key: 'APPROVED', label: `Approved Quotations (${quotations.filter(q => q.status === 'APPROVED').length})` },
             ].map(f => (
               <button
@@ -599,12 +602,14 @@ export default function SalesOrdersPage() {
 
                     <div>
                       <h3 className="text-sm font-black text-slate-900">{q.customerName}</h3>
-                      {q.customerPhone && (
-                        <p className="text-[11px] text-slate-500 font-mono mt-0.5">Ph: {q.customerPhone}</p>
-                      )}
-                      <p className="text-[10px] text-slate-500 mt-0.5">
-                        {q.items?.length || 0} {q.items?.length === 1 ? 'Item' : 'Items'} &bull; {new Date(q.createdAt || Date.now()).toLocaleDateString('en-IN')}
-                      </p>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 mt-1">
+                        <span className="font-mono truncate">
+                          {q.customerPhone ? `Ph: ${q.customerPhone}` : ''}
+                        </span>
+                        <span className="shrink-0 text-[10px]">
+                          {q.items?.length || 0} {q.items?.length === 1 ? 'Item' : 'Items'} &bull; {new Date(q.createdAt || Date.now()).toLocaleDateString('en-IN')}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
