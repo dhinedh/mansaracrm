@@ -1480,6 +1480,41 @@ exports.getCustomer360 = async (req, res, next) => {
       productMap[pId].suppliedStock += qty;
     }
 
+    // Merge persisted StoreStock records (e.g. from Excel import or Stock Audits)
+    let storeStockQty = 0;
+    try {
+      const StoreStockModel = mongoose.model('StoreStock');
+      const storeStocks = await StoreStockModel.find(storeQuery).populate('productId', 'name sku mrp unit').lean();
+      for (const ss of storeStocks) {
+        const qty = Number(ss.currentStock) || 0;
+        if (qty <= 0) continue;
+        storeStockQty += qty;
+        const pId = ss.productId?._id ? String(ss.productId._id) : String(ss.productId);
+        const pName = ss.productId?.name || 'Product SKU';
+        const price = Number(ss.productId?.mrp) || 0;
+        if (!productMap[pId]) {
+          productMap[pId] = {
+            productId: pId,
+            productName: pName,
+            unit: ss.productId?.unit || 'PCS',
+            price,
+            suppliedStock: qty,
+            billedStock: qty,
+            unbilledStock: 0,
+            billedAmount: qty * price,
+            unbilledAmount: 0
+          };
+        } else {
+          productMap[pId].suppliedStock = Math.max(productMap[pId].suppliedStock, qty);
+          if (productMap[pId].billedStock === 0 && productMap[pId].unbilledStock === 0) {
+            productMap[pId].billedStock = qty;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Error fetching StoreStock in getCustomer360:', e.message);
+    }
+
     // Total on-hand / supplied stock at store
     for (const k in productMap) {
       const p = productMap[k];
@@ -1489,7 +1524,7 @@ exports.getCustomer360 = async (req, res, next) => {
       p.currentStock = p.suppliedStock;
     }
 
-    const totalStock = Math.max(transferStockQty, billedStockQty + unbilledStockQty);
+    const totalStock = Math.max(storeStockQty, transferStockQty, billedStockQty + unbilledStockQty);
 
     const stockSummary = {
       currentStock: totalStock,
