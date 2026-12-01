@@ -206,11 +206,19 @@ export default function SalesProductsPage() {
     }
   };
 
-  const filteredProducts = products.filter(p => {
-    const matchesSearch = p.name?.toLowerCase().includes(search.toLowerCase());
-    const matchesCat = selectedCategory === 'ALL' || p.categoryId === selectedCategory || p.category?._id === selectedCategory;
-    return matchesSearch && matchesCat;
-  });
+  const filteredProducts = products
+    .filter(p => {
+      const matchesSearch = p.name?.toLowerCase().includes(search.toLowerCase());
+      const matchesCat = selectedCategory === 'ALL' || p.categoryId === selectedCategory || p.category?._id === selectedCategory;
+      return matchesSearch && matchesCat;
+    })
+    .sort((a, b) => {
+      const stockA = storeStockMap[String(a._id)] ?? 0;
+      const stockB = storeStockMap[String(b._id)] ?? 0;
+      if ((stockB > 0) !== (stockA > 0)) return stockB > 0 ? 1 : -1;
+      if (stockB !== stockA) return stockB - stockA;
+      return (a.name || '').localeCompare(b.name || '');
+    });
 
   return (
     <div className="space-y-6">
