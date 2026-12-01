@@ -657,7 +657,7 @@ const InvoiceSchema = new Schema({
   customerName: { type: String },
   customerPhone: { type: String },
   customerAddress: { type: String },
-  channel: { type: String, enum: ['B2B', 'WEBSITE', 'E_COMMERCE'], default: 'B2B' },
+  channel: { type: String, enum: ['B2B', 'RETAIL', 'STORE', 'CUSTOMER', 'DIRECT', 'WEBSITE', 'E_COMMERCE'], default: 'B2B' },
   subtotal: { type: Number, required: true },
   totalDiscount: { type: Number, default: 0 },
   totalGst: { type: Number, required: true },
