@@ -50,6 +50,7 @@ const VendorPriceAnalysisPage = lazy(() => import('./pages/admin/VendorPriceAnal
 const PriceSimulatorPage = lazy(() => import('./pages/admin/PriceSimulatorPage'));
 const AdminSalesTeamPage = lazy(() => import('./pages/admin/AdminSalesTeamPage'));
 const AdminBeatsPage = lazy(() => import('./pages/admin/AdminBeatsPage'));
+const AdminBeatAllocationPage = lazy(() => import('./pages/admin/AdminBeatAllocationPage'));
 const AdminApprovalsPage = lazy(() => import('./pages/admin/AdminApprovalsPage'));
 const AdminDarAuditPage = lazy(() => import('./pages/admin/AdminDarAuditPage'));
 const AdminCompetitorsPage = lazy(() => import('./pages/admin/AdminCompetitorsPage'));
@@ -379,6 +380,11 @@ export default function App() {
           <Route path="beats" element={
             <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
               <AdminBeatsPage />
+            </ProtectedRoute>
+          } />
+          <Route path="beat-allocation" element={
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+              <AdminBeatAllocationPage />
             </ProtectedRoute>
           } />
           <Route path="sales-approvals" element={

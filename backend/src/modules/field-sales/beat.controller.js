@@ -543,6 +543,37 @@ exports.optimizeBeatRoute = async (req, res, next) => {
   }
 };
 
+exports.listBeatAssignments = async (req, res, next) => {
+  try {
+    const BeatAssignmentModel = mongoose.model('BeatAssignment');
+    const date = req.query.date;
+    const filter = { assignedByAdmin: true };
+    if (date) filter.date = date;
+
+    const assignments = await BeatAssignmentModel.find(filter)
+      .populate('beatId', 'name code territory stores estimatedDistanceKm estimatedDurationMin')
+      .populate('salespersonId', 'name email phone')
+      .sort({ date: -1, createdAt: -1 });
+
+    res.json({ success: true, data: assignments });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.deleteBeatAssignment = async (req, res, next) => {
+  try {
+    const BeatAssignmentModel = mongoose.model('BeatAssignment');
+    const deleted = await BeatAssignmentModel.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Beat assignment not found' });
+    }
+    res.json({ success: true, message: 'Beat allocation removed' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ─── 3. DAILY BEAT ASSIGNMENT & ACTIVE SESSION ───────────────────────────────
 
 exports.assignDailyBeat = async (req, res, next) => {
@@ -703,21 +734,22 @@ exports.getDailyBeats = async (req, res, next) => {
     ]);
 
     // Admin-allocated beats for this salesperson:
-    // 1) Today's BeatAssignment, and/or 2) Active Beats with salesperson in assignedSalespersons
+    // 1) Today's BeatAssignment ONLY if assignedByAdmin === true, and/or 2) Active Beats with salesperson in assignedSalespersons
     const myBeats = allActiveBeats.filter(b =>
       b.assignedSalespersons.some(id => String(id) === String(userId))
     );
+    const isAdminDailyAssigned = Boolean(assignment?.beatId && assignment?.assignedByAdmin);
     const allocatedIds = new Set(myBeats.map(b => String(b._id)));
-    if (assignment?.beatId) {
+    if (isAdminDailyAssigned) {
       allocatedIds.add(String(assignment.beatId._id));
     }
-    const hasAdminAllocated = Boolean(assignment?.beatId) || myBeats.length > 0;
+    const hasAdminAllocated = isAdminDailyAssigned || myBeats.length > 0;
     const allocatedBeats = hasAdminAllocated
       ? allActiveBeats.filter(b => allocatedIds.has(String(b._id)))
       : [];
 
     const scheduledToday = allocatedBeats.find(b => (b.workingDays || []).includes(weekday)) || allocatedBeats[0] || null;
-    const defaultBeat = assignment?.beatId || scheduledToday;
+    const defaultBeat = isAdminDailyAssigned ? assignment.beatId : scheduledToday;
 
     // Deduplicate beats by normalized name (ignoring trailing "Beat"), preferring defaultBeat & non-empty store counts
     const dedupeBeats = (list) => {

@@ -112,6 +112,7 @@ const getSalesMarketingMenuItems = (licensing) => {
     { name: 'Retail Stores & Outlets', path: '/admin/retail-stores', icon: Store, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Sales Executives', path: '/admin/sales-team', icon: Users, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Beats & Routes', path: '/admin/beats', icon: MapPin, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+    { name: 'Beat Allocation', path: '/admin/beat-allocation', icon: Calendar, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Field Orders', path: '/admin/field-orders', icon: ShoppingCart, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Store Visits', path: '/admin/store-visits', icon: Truck, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Collections Ledger', path: '/admin/sales-collections', icon: Receipt, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
@@ -123,7 +124,7 @@ const getSalesMarketingMenuItems = (licensing) => {
     { name: 'B2C Stores', path: '/admin/b2c-stores', icon: ShoppingBag, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
   ].filter(item => {
     if (item.path === '/admin/stalls' && !licensing.enableB2cStall) return false;
-    if ((item.path === '/admin/store-visits' || item.path === '/admin/sales-team' || item.path === '/admin/beats' || item.path === '/admin/field-orders' || item.path === '/admin/sales-collections' || item.path === '/admin/sales-approvals' || item.path === '/admin/sales-dar' || item.path === '/admin/sales-performance' || item.path === '/admin/competitor-intel' || item.path === '/admin/marketing-calendar' || item.path === '/admin/retail-stores') && !licensing.enableFieldSales) return false;
+    if ((item.path === '/admin/store-visits' || item.path === '/admin/sales-team' || item.path === '/admin/beats' || item.path === '/admin/beat-allocation' || item.path === '/admin/field-orders' || item.path === '/admin/sales-collections' || item.path === '/admin/sales-approvals' || item.path === '/admin/sales-dar' || item.path === '/admin/sales-performance' || item.path === '/admin/competitor-intel' || item.path === '/admin/marketing-calendar' || item.path === '/admin/retail-stores') && !licensing.enableFieldSales) return false;
     return true;
   });
 
