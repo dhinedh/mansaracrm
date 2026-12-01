@@ -173,16 +173,6 @@ export default function SalesProductsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Top Header */}
-      <div>
-        <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-          Product & Pricing Management
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Modules 11–17: Catalogue, Price Simulator, Customer Margin Request & Trade Schemes
-        </p>
-      </div>
-
       {/* Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
         <button
