@@ -2212,23 +2212,29 @@ export default function SalesStoreVisitPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const stockList = (shop360Data?.stockSummary?.productsBreakdown || []).filter(
-                    item => (item.currentStock || item.suppliedStock || 0) > 0
-                  );
-                  const firstStock = stockList[0];
-                  if (firstStock) {
-                    const initStock = firstStock.currentStock || firstStock.suppliedStock || 0;
-                    setSoldProductId(firstStock.productId || firstStock._id || firstStock.id);
-                    setAvailableStockInput(initStock);
-                    setSoldQty(0);
-                  } else if (catalogue.length > 0) {
-                    setSoldProductId(catalogue[0]._id || catalogue[0].id);
-                    setAvailableStockInput(0);
-                    setSoldQty(0);
+                  if (!stockSoldModalOpen) {
+                    const stockList = (shop360Data?.stockSummary?.productsBreakdown || []).filter(
+                      item => (item.currentStock || item.suppliedStock || 0) > 0
+                    );
+                    const firstStock = stockList[0];
+                    if (firstStock) {
+                      const initStock = firstStock.currentStock || firstStock.suppliedStock || 0;
+                      setSoldProductId(firstStock.productId || firstStock._id || firstStock.id);
+                      setAvailableStockInput(initStock);
+                      setSoldQty(0);
+                    } else if (catalogue.length > 0) {
+                      setSoldProductId(catalogue[0]._id || catalogue[0].id);
+                      setAvailableStockInput(0);
+                      setSoldQty(0);
+                    }
                   }
-                  setStockSoldModalOpen(true);
+                  setStockSoldModalOpen(prev => !prev);
                 }}
-                className="bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 hover:border-emerald-400 px-3 py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-2xs"
+                className={`border px-3 py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-2xs ${
+                  stockSoldModalOpen
+                    ? 'bg-emerald-100 border-emerald-500 ring-2 ring-emerald-500/20'
+                    : 'bg-emerald-50 hover:bg-emerald-100/80 border-emerald-200 hover:border-emerald-400'
+                }`}
               >
                 <ShoppingBag className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span className="text-xs font-black text-emerald-950 truncate">Update Stock</span>
@@ -2252,6 +2258,157 @@ export default function SalesStoreVisitPage() {
                 <span className="text-xs font-black text-amber-950 truncate">Return / Replace</span>
               </button>
             </div>
+
+            {/* Inline Update Stock Panel (No Popup) */}
+            {stockSoldModalOpen && (() => {
+              const stockList = (shop360Data?.stockSummary?.productsBreakdown || []).filter(
+                item => (item.currentStock || item.suppliedStock || 0) > 0
+              );
+              const productOptions = stockList.length > 0
+                ? stockList.map(item => ({
+                    id: String(item.productId || item._id || item.id),
+                    name: item.productName,
+                    currentStock: item.currentStock || item.suppliedStock || 0,
+                    price: parseFloat(
+                      catalogue.find(c => String(c._id || c.id) === String(item.productId || item._id || item.id))?.mrp ||
+                      catalogue.find(c => String(c._id || c.id) === String(item.productId || item._id || item.id))?.price ||
+                      item.price ||
+                      0
+                    ),
+                    unit: item.unit || 'PCS'
+                  }))
+                : catalogue.map(p => ({
+                    id: String(p._id || p.id),
+                    name: p.name,
+                    currentStock: 0,
+                    price: parseFloat(p.mrp || p.price || 0),
+                    unit: p.unit || 'PCS'
+                  }));
+
+              const activeOpt = productOptions.find(o => o.id === String(soldProductId)) || productOptions[0];
+              const currentStock = activeOpt?.currentStock || 0;
+              const availVal = Math.max(0, Math.min(currentStock > 0 ? currentStock : 9999, parseInt(availableStockInput, 10) || 0));
+              const calcSold = Math.max(0, currentStock - availVal);
+              const total = calcSold * (activeOpt?.price || 0);
+
+              return (
+                <div className="bg-emerald-50/50 border border-emerald-200 rounded-2xl p-3 space-y-2.5 text-xs">
+                  <select
+                    value={activeOpt?.id || ''}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      const nextOpt = productOptions.find(o => o.id === nextId);
+                      const nextCur = nextOpt?.currentStock || 0;
+                      setSoldProductId(nextId);
+                      setAvailableStockInput(nextCur);
+                      setSoldQty(0);
+                    }}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 font-bold"
+                  >
+                    {productOptions.map((opt, idx) => (
+                      <option key={`${opt.id}-${idx}`} value={opt.id}>
+                        {opt.name} (Current: {opt.currentStock} {opt.unit})
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-700 whitespace-nowrap">
+                      Available Now <span className="text-slate-400 font-normal">({currentStock} max)</span>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.max(0, availVal - 1);
+                          setAvailableStockInput(next);
+                          setSoldQty(Math.max(0, currentStock - next));
+                        }}
+                        className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold flex items-center justify-center cursor-pointer active:scale-95"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        min="0"
+                        max={currentStock > 0 ? currentStock : undefined}
+                        value={availableStockInput}
+                        onChange={(e) => {
+                          const raw = parseInt(e.target.value, 10);
+                          const next = isNaN(raw) ? 0 : Math.max(0, currentStock > 0 ? Math.min(currentStock, raw) : raw);
+                          setAvailableStockInput(next);
+                          setSoldQty(Math.max(0, currentStock - next));
+                        }}
+                        className="w-16 bg-white border border-slate-300 rounded-lg py-1.5 text-center text-xs font-black text-slate-900 focus:outline-none focus:border-emerald-500 font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = currentStock > 0 ? Math.min(currentStock, availVal + 1) : availVal + 1;
+                          setAvailableStockInput(next);
+                          setSoldQty(Math.max(0, currentStock - next));
+                        }}
+                        className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold flex items-center justify-center cursor-pointer active:scale-95"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between bg-white border border-emerald-200 rounded-xl px-3 py-2">
+                    <span className="text-xs font-bold text-slate-700">
+                      Sold: <strong className="font-mono text-slate-900">{calcSold} {activeOpt?.unit || 'PCS'}</strong>
+                    </span>
+                    <span className="text-sm font-black text-emerald-700 font-mono">
+                      ₹{total.toFixed(2)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[
+                      { id: 'CASH', label: 'Cash' },
+                      { id: 'UPI', label: 'UPI' },
+                      { id: 'CREDIT', label: 'Credit' },
+                      { id: 'CHEQUE', label: 'Cheque' }
+                    ].map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSoldPaymentMethod(m.id)}
+                        className={`py-1.5 rounded-lg border text-[11px] font-bold text-center cursor-pointer transition-all ${
+                          soldPaymentMethod === m.id
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={handleGenerateBillForSold}
+                      disabled={soldSubmitting || soldQty <= 0}
+                      className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2.5 px-3 rounded-xl text-xs active:scale-95 transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
+                    >
+                      <Receipt className="w-3.5 h-3.5" />
+                      <span>{soldSubmitting ? 'Generating...' : 'Generate Bill'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFollowRequestForSold}
+                      disabled={soldSubmitting}
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 px-3 rounded-xl text-xs active:scale-95 transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Follow Up</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Shelf Condition Observation Form */}
             <div className="pt-2 border-t border-slate-200 sm:bg-slate-50 sm:border sm:border-slate-200 sm:rounded-2xl sm:p-4 space-y-3">
@@ -2452,252 +2609,6 @@ export default function SalesStoreVisitPage() {
       {/* ========================================================================= */}
       {/* 3. MODALS (PRODUCT SOLD, RETURN/REPLACE, SPOT BILL, CHECKOUT)              */}
       {/* ========================================================================= */}
-
-      {/* MODAL 1: PRODUCT SOLD */}
-      {stockSoldModalOpen && (
-        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
-          <div className="bg-white border border-slate-200 rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[92vh] overflow-hidden flex flex-col shadow-2xl">
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200">
-                  <ShoppingBag className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">Update Available Stock</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Store: <span className="text-emerald-700 font-bold">{store.name}</span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setStockSoldModalOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {(() => {
-              const stockList = (shop360Data?.stockSummary?.productsBreakdown || []).filter(
-                item => (item.currentStock || item.suppliedStock || 0) > 0
-              );
-              const productOptions = stockList.length > 0
-                ? stockList.map(item => ({
-                    id: String(item.productId || item._id || item.id),
-                    name: item.productName,
-                    currentStock: item.currentStock || item.suppliedStock || 0,
-                    price: parseFloat(
-                      catalogue.find(c => String(c._id || c.id) === String(item.productId || item._id || item.id))?.mrp ||
-                      catalogue.find(c => String(c._id || c.id) === String(item.productId || item._id || item.id))?.price ||
-                      item.price ||
-                      0
-                    ),
-                    unit: item.unit || 'PCS'
-                  }))
-                : catalogue.map(p => ({
-                    id: String(p._id || p.id),
-                    name: p.name,
-                    currentStock: 0,
-                    price: parseFloat(p.mrp || p.price || 0),
-                    unit: p.unit || 'PCS'
-                  }));
-
-              const activeOpt = productOptions.find(o => o.id === String(soldProductId)) || productOptions[0];
-              const currentStock = activeOpt?.currentStock || 0;
-              const availVal = Math.max(0, Math.min(currentStock > 0 ? currentStock : 9999, parseInt(availableStockInput, 10) || 0));
-              const calcSold = Math.max(0, currentStock - availVal);
-              const total = calcSold * (activeOpt?.price || 0);
-
-              return (
-                <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-                  <div>
-                    <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
-                      Select Product *
-                    </label>
-                    <select
-                      value={activeOpt?.id || ''}
-                      onChange={(e) => {
-                        const nextId = e.target.value;
-                        const nextOpt = productOptions.find(o => o.id === nextId);
-                        const nextCur = nextOpt?.currentStock || 0;
-                        setSoldProductId(nextId);
-                        setAvailableStockInput(nextCur);
-                        setSoldQty(0);
-                      }}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 font-medium shadow-2xs"
-                    >
-                      {productOptions.map((opt, idx) => (
-                        <option key={`${opt.id}-${idx}`} value={opt.id}>
-                          {opt.name} — Current: {opt.currentStock} {opt.unit} (₹{opt.price})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="font-bold text-slate-700 uppercase text-[11px]">
-                        Available Stock Now *
-                      </label>
-                      <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-200">
-                        Current: {currentStock} {activeOpt?.unit || 'PCS'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = Math.max(0, availVal - 1);
-                          setAvailableStockInput(next);
-                          setSoldQty(Math.max(0, currentStock - next));
-                        }}
-                        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer active:scale-95"
-                      >
-                        -
-                      </button>
-                      <input
-                        type="number"
-                        min="0"
-                        max={currentStock > 0 ? currentStock : undefined}
-                        value={availableStockInput}
-                        onChange={(e) => {
-                          const raw = parseInt(e.target.value, 10);
-                          const next = isNaN(raw) ? 0 : Math.max(0, currentStock > 0 ? Math.min(currentStock, raw) : raw);
-                          setAvailableStockInput(next);
-                          setSoldQty(Math.max(0, currentStock - next));
-                        }}
-                        className="flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-center text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500 font-mono shadow-2xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = currentStock > 0 ? Math.min(currentStock, availVal + 1) : availVal + 1;
-                          setAvailableStockInput(next);
-                          setSoldQty(Math.max(0, currentStock - next));
-                        }}
-                        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer active:scale-95"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between shadow-2xs">
-                    <div>
-                      <span className="text-[10px] text-emerald-800 uppercase font-bold block">Auto-Calculated Sold</span>
-                      <p className="font-black text-slate-900 text-sm font-mono mt-0.5">
-                        {calcSold} {activeOpt?.unit || 'PCS'}
-                        <span className="text-[11px] font-medium text-slate-500 ml-1.5">
-                          ({currentStock} &minus; {availVal})
-                        </span>
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] text-emerald-800 uppercase font-bold block">Bill Total</span>
-                      <span className="text-base font-black text-emerald-700 font-mono">₹{total.toFixed(2)}</span>
-                    </div>
-                  </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
-                  Payment Mode for Bill *
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: 'CASH', label: '💵 Cash' },
-                    { id: 'UPI', label: '📱 UPI / GPay' },
-                    { id: 'CREDIT', label: '💳 Store Credit' },
-                    { id: 'CHEQUE', label: '🏦 Cheque' }
-                  ].map(m => (
-                    <button
-                      type="button"
-                      key={m.id}
-                      onClick={() => setSoldPaymentMethod(m.id)}
-                      className={`p-2.5 rounded-xl border text-left cursor-pointer transition-all ${
-                        soldPaymentMethod === m.id
-                          ? 'bg-emerald-50 border-emerald-500 text-emerald-900 ring-2 ring-emerald-500/20 shadow-2xs'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <p className="font-bold text-xs">{m.label}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Follow-up expansion */}
-              <div className="border-t border-slate-200 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setSoldShowFollowUp(!soldShowFollowUp)}
-                  className="flex items-center justify-between w-full text-left text-xs font-bold text-amber-800 hover:text-amber-950"
-                >
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-amber-600" />
-                    {soldShowFollowUp ? 'Hide Follow Request Details' : '+ Add Follow Request Details (Date & Notes)'}
-                  </span>
-                  <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded border border-amber-200 font-bold">
-                    {soldShowFollowUp ? 'Expanded' : 'Optional'}
-                  </span>
-                </button>
-
-                {soldShowFollowUp && (
-                  <div className="mt-3 space-y-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200 animate-in fade-in">
-                    <div>
-                      <label className="block font-bold text-slate-700 uppercase text-[10px] mb-1">
-                        Follow-up Revisit Date
-                      </label>
-                      <input
-                        type="date"
-                        value={soldFollowUpDate || new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]}
-                        onChange={(e) => setSoldFollowUpDate(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 shadow-2xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-700 uppercase text-[10px] mb-1">
-                        Follow-up Notes / Reason
-                      </label>
-                      <input
-                        type="text"
-                        value={soldFollowUpNotes}
-                        onChange={(e) => setSoldFollowUpNotes(e.target.value)}
-                        placeholder="e.g. Replenish shelf stock, collect remaining payment..."
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 shadow-2xs"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-              );
-            })()}
-
-            <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={handleGenerateBillForSold}
-                disabled={soldSubmitting || soldQty <= 0}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2.5 px-4 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-md shadow-emerald-600/20 disabled:opacity-50 flex items-center justify-center gap-1.5"
-              >
-                <Receipt className="w-4 h-4" />
-                {soldSubmitting ? 'Generating Bill...' : 'Generate Bill for Sold Product'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleFollowRequestForSold}
-                disabled={soldSubmitting}
-                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 px-4 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-md disabled:opacity-50 flex items-center justify-center gap-1.5"
-              >
-                <Clock className="w-4 h-4" />
-                Follow Request
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* MODAL 2: RETURN / REPLACE / HOLD */}
       {returnReplaceModalOpen && (
