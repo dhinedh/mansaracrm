@@ -1760,7 +1760,7 @@ export default function SalesStoreVisitPage() {
             </div>
 
             {/* Products List */}
-            <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+            <div className="space-y-2">
               {catalogueLoading ? (
                 <p className="text-center py-6 text-xs text-slate-500">Loading products...</p>
               ) : catalogue.filter(p => (p?.name || '').toLowerCase().includes(catalogSearch.toLowerCase())).length === 0 ? (
@@ -1779,33 +1779,30 @@ export default function SalesStoreVisitPage() {
                     return (
                       <div
                         key={prodId ? `${prodId}-${idx}` : `catalog-prod-${idx}`}
-                        className="bg-slate-50/70 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:border-slate-300 transition-colors"
+                        className="bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5 hover:border-slate-300 transition-colors"
                       >
                         <div className="min-w-0 flex-1">
                           <p className="font-bold text-xs text-slate-900 truncate">{product.name || 'Unnamed Product'}</p>
-                          <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5 flex-wrap">
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 flex-wrap">
                             <span className="font-mono font-black text-amber-700 text-xs">₹{effectivePrice.toFixed(2)}</span>
-                            {mrp > effectivePrice ? (
-                              <span className="text-[10px] text-slate-400 line-through">MRP: ₹{mrp.toFixed(2)}</span>
-                            ) : (
-                              <span className="text-[10px] text-slate-400">MRP: ₹{mrp.toFixed(2)}</span>
+                            {mrp > effectivePrice && (
+                              <span className="text-[10px] text-slate-400 line-through">₹{mrp.toFixed(2)}</span>
                             )}
                             {itemMargin > 0 && (
                               <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-                                {itemMargin}% margin (-₹{(mrp - effectivePrice).toFixed(2)})
+                                {itemMargin}% off
                               </span>
                             )}
-                            <span>•</span>
+                            <span>&bull;</span>
                             <span>{product.unit || 'PCS'}</span>
-                            {product.cartonSize && <span>(Carton: {product.cartonSize})</span>}
+                            {product.cartonSize && <span>({product.cartonSize}/ctn)</span>}
                           </div>
                         </div>
 
                         {/* Quantity Stepper & Margin Control */}
-                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {qty > 0 && (
-                            <div className="flex items-center border border-amber-300 rounded-xl bg-white px-2 py-1 shadow-2xs" title="Adjust Margin % for this SKU">
-                              <span className="text-[10px] font-bold text-slate-400 mr-1">Margin:</span>
+                            <div className="flex items-center border border-amber-300 rounded-xl bg-white px-1.5 py-1 shadow-2xs" title="Adjust Margin % for this SKU">
                               <input
                                 type="number"
                                 min="0"
@@ -1813,14 +1810,14 @@ export default function SalesStoreVisitPage() {
                                 step="0.5"
                                 value={itemMargin}
                                 onChange={(e) => updateItemMargin(prodId, parseFloat(e.target.value) || 0)}
-                                className="w-10 text-xs font-black text-amber-700 text-center focus:outline-none"
+                                className="w-8 text-xs font-black text-amber-700 text-center focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                               />
                               <span className="text-[10px] font-bold text-slate-400">%</span>
                             </div>
                           )}
 
                           {qty > 0 ? (
-                            <div className="flex items-center gap-2 bg-white border border-slate-300 rounded-xl p-1">
+                            <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl p-1">
                               <button
                                 type="button"
                                 onClick={() => updateCartItem(product, -1)}
@@ -1843,7 +1840,7 @@ export default function SalesStoreVisitPage() {
                             <button
                               type="button"
                               onClick={() => updateCartItem(product, 1)}
-                              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-2xs"
+                              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-2xs whitespace-nowrap"
                             >
                               + Add
                             </button>
