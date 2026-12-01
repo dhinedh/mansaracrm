@@ -1448,11 +1448,33 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
       <div className="sm:bg-white sm:border sm:border-slate-200 sm:rounded-3xl sm:p-5 lg:p-6 sm:shadow-xs space-y-3.5 sm:space-y-4">
         {/* Customer Search Box & Selected Customer Display */}
         <div className="space-y-2">
-          {!selectedCustomer && (
-            <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
-              Search Customer (Dealer, Store, or Person)
-            </label>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {!selectedCustomer ? (
+              <label className="text-[10px] uppercase font-black text-slate-500 tracking-wider">
+                Search Customer (Dealer, Store, or Person)
+              </label>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-1.5 ml-auto">
+              <span className="text-[9px] font-extrabold uppercase tracking-wider text-rose-800">
+                Quotation Ref
+              </span>
+              <div className="relative flex items-center">
+                <input
+                  type="text"
+                  value={quotationRefNumber || ''}
+                  onChange={(e) => setQuotationRefNumber(e.target.value)}
+                  onBlur={(e) => handleQuotationRefChange(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
+                  placeholder="MF/QN/25-26/0014"
+                  className="font-mono font-black text-rose-900 text-[11px] sm:text-xs tracking-tight bg-rose-50/70 border border-rose-200 rounded-lg pl-2 pr-6 py-1 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs w-36 sm:w-44"
+                  title="Click to edit sequence or quotation number"
+                />
+                <PenLine className="w-3 h-3 text-rose-500 absolute right-2 pointer-events-none" />
+              </div>
+            </div>
+          </div>
 
           {selectedCustomer ? (
             <div className="p-3 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl sm:rounded-2xl space-y-3">
@@ -2329,35 +2351,6 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
       {/* ─── ACTION DECK: GENERATE OFFICIAL QUOTATION ─────────────────────── */}
       <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 shadow-xs space-y-3 sm:space-y-4">
-        {/* Active Quotation Sequence Tracker Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 sm:p-3.5 bg-gradient-to-r from-amber-50/60 via-rose-50/50 to-white border border-rose-200/80 rounded-2xl shadow-xs">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="flex items-center justify-center w-7 h-7 rounded-xl bg-rose-600 text-white font-black text-xs shadow-xs">
-              #
-            </span>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-800 block">Current Quotation Ref</span>
-                <span className="text-[9px] font-bold text-rose-600 bg-rose-100/90 border border-rose-200 px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                  <PenLine className="w-2.5 h-2.5" /> Edit Sequence #
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <input
-                  type="text"
-                  value={quotationRefNumber || ''}
-                  onChange={(e) => setQuotationRefNumber(e.target.value)}
-                  onBlur={(e) => handleQuotationRefChange(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-                  placeholder="MF/QN/25-26/0014"
-                  className="font-mono font-black text-rose-900 text-sm tracking-tight bg-white border border-rose-300 rounded-lg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs w-48 sm:w-56"
-                  title="Click to edit sequence or quotation number"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
         <div className="grid grid-cols-3 gap-2.5">
           {/* 1. Save Draft */}
           <button
