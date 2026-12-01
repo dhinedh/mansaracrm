@@ -911,7 +911,7 @@ export default function SalesStoreVisitPage() {
                           type="button"
                           onClick={() => {
                             setActiveTab(act.id);
-                            if (act.id === 'order' && store?._id) {
+                            if ((act.id === 'order' || act.id === 'payment') && store?._id) {
                               fetchCustomer360(store._id);
                             }
                             setSwitchActivityModalOpen(false);
@@ -1373,22 +1373,6 @@ export default function SalesStoreVisitPage() {
       {activeTab === 'payment' && (
         <div className="space-y-4 max-w-3xl mx-auto pb-4">
           <div className="space-y-4 sm:bg-white sm:border sm:border-slate-200 sm:rounded-2xl sm:p-5 sm:shadow-xs">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200">
-                  <Banknote className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-sm sm:text-base font-black text-slate-900">
-                    Payment Collection Ledger
-                  </h2>
-                </div>
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                Live Ledger Sync
-              </span>
-            </div>
-
             {/* 4 Financial Metric Cards */}
             {(() => {
               const totalDue = parseFloat(shop360Data?.totalOutstanding || 0);
