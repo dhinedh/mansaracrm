@@ -2075,169 +2075,42 @@ export default function SalesStoreVisitPage() {
               });
 
               return (
-                <div className="bg-white border-2 border-slate-200 rounded-2xl p-4 shadow-sm space-y-3 transition-all">
-                  {/* Top Bar with Filter Header and Action Controls */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-3 border-b border-slate-100">
-                    <div className="flex items-center gap-2.5">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-lg ${
-                        stockDetailFilter === 'CURRENT' ? 'bg-blue-100 text-blue-700' :
-                        stockDetailFilter === 'BILLED' ? 'bg-emerald-100 text-emerald-700' :
-                        stockDetailFilter === 'UNBILLED' ? 'bg-amber-100 text-amber-700' :
-                        'bg-slate-100 text-slate-700'
-                      }`}>
-                        {stockDetailFilter === 'CURRENT' ? '📦' :
-                         stockDetailFilter === 'BILLED' ? '🧾' :
-                         stockDetailFilter === 'UNBILLED' ? '⏳' : '📊'}
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-2">
-                          <span>
-                            {stockDetailFilter === 'CURRENT' && 'Current Stock (Available) - Product Details'}
-                            {stockDetailFilter === 'BILLED' && 'Billed Stock (Invoiced) - Product Details'}
-                            {stockDetailFilter === 'UNBILLED' && 'Unbilled Stock (Pending Bill) - Product Details'}
-                            {stockDetailFilter === 'ALL' && 'All Products - Stock & Invoicing Breakdown'}
-                          </span>
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                            {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
-                          </span>
-                        </h3>
-                      </div>
-                    </div>
-
-                    {/* Filter Pills & Close Button */}
-                    <div className="flex items-center gap-2 flex-wrap justify-between sm:justify-end">
-                      <div className="inline-flex rounded-xl p-1 bg-slate-100 border border-slate-200 text-xs gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setStockDetailFilter('ALL')}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            stockDetailFilter === 'ALL'
-                              ? 'bg-white text-slate-900 shadow-2xs font-black'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          All ({allProducts.length})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setStockDetailFilter('CURRENT')}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            stockDetailFilter === 'CURRENT'
-                              ? 'bg-blue-600 text-white shadow-2xs font-black'
-                              : 'text-slate-600 hover:text-blue-700'
-                          }`}
-                        >
-                          Available ({shop360Data?.stockSummary?.currentStock || 0})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setStockDetailFilter('BILLED')}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            stockDetailFilter === 'BILLED'
-                              ? 'bg-emerald-600 text-white shadow-2xs font-black'
-                              : 'text-slate-600 hover:text-emerald-700'
-                          }`}
-                        >
-                          Billed ({shop360Data?.stockSummary?.billedStock || 0})
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setStockDetailFilter('UNBILLED')}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            stockDetailFilter === 'UNBILLED'
-                              ? 'bg-amber-600 text-white shadow-2xs font-black'
-                              : 'text-slate-600 hover:text-amber-700'
-                          }`}
-                        >
-                          Unbilled ({shop360Data?.stockSummary?.unbilledStock || 0})
-                        </button>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setShowStockBreakdown(false)}
-                        className="px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                        title="Close Breakdown"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        <span>Close</span>
-                      </button>
-                    </div>
-                  </div>
-
+                <div className="space-y-1.5 sm:bg-white sm:border sm:border-slate-200 sm:rounded-2xl sm:p-3.5 sm:shadow-xs">
                   {/* Product-Wise List */}
                   {filteredProducts.length === 0 ? (
-                    <div className="py-8 text-center text-slate-500 bg-slate-50/60 rounded-xl border border-dashed border-slate-200">
-                      <Package className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-60" />
-                      <p className="text-xs font-bold text-slate-700">No products found in this category</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {stockDetailFilter === 'UNBILLED' && 'No pending unbilled items for this store.'}
-                        {stockDetailFilter === 'BILLED' && 'No billed invoices recorded yet for this store.'}
-                        {stockDetailFilter === 'CURRENT' && 'No active stock recorded at this shop.'}
-                        {stockDetailFilter === 'ALL' && 'No order or stock history available for this store.'}
-                      </p>
-                    </div>
+                    <p className="py-4 text-center text-xs text-slate-400">
+                      No products found.
+                    </p>
                   ) : (
-                    <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                      {filteredProducts.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="p-3 rounded-xl bg-slate-50 hover:bg-blue-50/20 border border-slate-200 transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-xs text-slate-900">{item.productName}</span>
-                              {item.price > 0 && (
-                                <span className="text-[10px] font-semibold text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                                  ₹{item.price} / {item.unit || 'PCS'}
-                                </span>
-                              )}
-                            </div>
+                    <div className="space-y-1.5">
+                      {filteredProducts.map((item, idx) => {
+                        const qty =
+                          stockDetailFilter === 'BILLED'
+                            ? (item.billedStock || 0)
+                            : stockDetailFilter === 'UNBILLED'
+                            ? (item.unbilledStock || 0)
+                            : (item.currentStock || item.suppliedStock || 0);
+                        const pillColor =
+                          stockDetailFilter === 'BILLED'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : stockDetailFilter === 'UNBILLED'
+                            ? 'bg-amber-50 border-amber-200 text-amber-900'
+                            : 'bg-blue-50 border-blue-200 text-blue-800';
+
+                        return (
+                          <div
+                            key={idx}
+                            className="px-3 py-2 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2 shadow-2xs"
+                          >
+                            <span className="font-bold text-xs text-slate-900 truncate min-w-0 flex-1">
+                              {item.productName}
+                            </span>
+                            <span className={`shrink-0 px-2.5 py-0.5 rounded-lg border text-xs font-black font-mono whitespace-nowrap ${pillColor}`}>
+                              {qty} {item.unit || 'PCS'}
+                            </span>
                           </div>
-
-                          {/* Metric badges based on current filter */}
-                          <div className="flex items-center gap-2 flex-wrap shrink-0">
-                            {/* Available Stock */}
-                            {(stockDetailFilter === 'CURRENT' || stockDetailFilter === 'ALL') && (
-                              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-900">
-                                <span className="text-[10px] font-semibold text-blue-600 uppercase">Available:</span>
-                                <span className="text-xs font-black font-mono">{item.currentStock || item.suppliedStock || 0}</span>
-                                <span className="text-[10px] text-blue-700">{item.unit || 'PCS'}</span>
-                              </div>
-                            )}
-
-                            {/* Billed Stock */}
-                            {(stockDetailFilter === 'BILLED' || stockDetailFilter === 'ALL') && (
-                              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
-                                <span className="text-[10px] font-semibold text-emerald-600 uppercase">Billed:</span>
-                                <span className="text-xs font-black font-mono">{item.billedStock || 0}</span>
-                                <span className="text-[10px] text-emerald-700">{item.unit || 'PCS'}</span>
-                                {item.billedAmount > 0 && (
-                                  <span className="text-[10px] font-bold text-emerald-700 ml-0.5">(₹{item.billedAmount.toLocaleString('en-IN')})</span>
-                                )}
-                              </div>
-                            )}
-
-                            {/* Unbilled Stock */}
-                            {(stockDetailFilter === 'UNBILLED' || stockDetailFilter === 'ALL') && (
-                              <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border ${
-                                (item.unbilledStock || 0) > 0
-                                  ? 'bg-amber-100/90 border-amber-300 text-amber-950 font-bold'
-                                  : 'bg-slate-100 border-slate-200 text-slate-600'
-                              }`}>
-                                <span className="text-[10px] font-semibold text-amber-800 uppercase">Unbilled:</span>
-                                <span className="text-xs font-black font-mono text-amber-900">{item.unbilledStock || 0}</span>
-                                <span className="text-[10px] text-amber-800">{item.unit || 'PCS'}</span>
-                                {(item.unbilledAmount || 0) > 0 && (
-                                  <span className="text-[10px] font-black text-amber-900 bg-amber-200/80 px-1.5 py-0.5 rounded ml-0.5">
-                                    ₹{item.unbilledAmount.toLocaleString('en-IN')}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
