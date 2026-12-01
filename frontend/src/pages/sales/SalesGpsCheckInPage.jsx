@@ -313,18 +313,48 @@ export default function SalesGpsCheckInPage() {
     setSelectedPurposes([p1, p2]);
   };
 
-  // Check-In handler -> Navigates to dedicated separate purpose page
-  const handleStartCheckIn = (shop) => {
+  // Check-In handler -> Direct 1-tap GPS check-in (auto-resolves Initial Visit vs Routine Beat)
+  const handleStartCheckIn = async (shop, isNewStore = false) => {
+    if (!shop) return;
+    setCheckInSubmitting(true);
     try {
-      sessionStorage.setItem('mansara_pending_checkin_store', JSON.stringify(shop));
-    } catch (e) {}
-    navigate('/sales/checkin/purpose', {
-      state: {
-        shop,
-        coords: currentCoords,
-        address: geoAddress
+      const payload = {
+        storeId: shop._id,
+        dealerId: shop.dealerId?._id || shop.dealerId,
+        visitorName: 'Sales Representative',
+        purpose: 'AUTO',
+        isNewStore,
+        latitude: currentCoords?.latitude || 11.9401,
+        longitude: currentCoords?.longitude || 79.4861,
+        remarks: `Live GPS Check-In from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
+      };
+
+      const res = await axios.post('/field-sales/visits/check-in', payload);
+      if (res.data?.success) {
+        const visit = res.data.data;
+        const resolvedPurpose = visit.purpose || (isNewStore ? 'Initial Visit' : 'Routine Beat');
+        const activeData = {
+          visit,
+          store: shop,
+          purpose: resolvedPurpose,
+          startedAt: new Date().toISOString()
+        };
+        localStorage.setItem('mansara_active_visit', JSON.stringify(activeData));
+        sessionStorage.removeItem('mansara_pending_checkin_store');
+
+        navigate(`/sales/store-visit/${shop._id || shop.id}`, {
+          state: {
+            ...activeData,
+            activeVisitId: visit._id || visit.id,
+            activeStoreId: shop._id || shop.id
+          }
+        });
       }
-    });
+    } catch (err) {
+      alert(err.response?.data?.message || 'Check-in failed');
+    } finally {
+      setCheckInSubmitting(false);
+    }
   };
 
   const handleConfirmCheckIn = async () => {
@@ -476,8 +506,8 @@ export default function SalesGpsCheckInPage() {
         setRegisterModalOpen(false);
         // Refresh shops list
         await fetchShops(currentCoords?.latitude, currentCoords?.longitude);
-        // Prompt immediate check-in for the newly registered shop
-        handleStartCheckIn(createdShop);
+        // Prompt immediate check-in for the newly registered shop (Initial Visit)
+        handleStartCheckIn(createdShop, true);
       }
     } catch (err) {
       alert(err.response?.data?.message || 'Error registering shop');

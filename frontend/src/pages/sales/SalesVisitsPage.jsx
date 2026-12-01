@@ -619,18 +619,45 @@ export default function SalesVisitsPage() {
     };
   };
 
-  // User taps store to check in -> Navigates to dedicated separate purpose page
-  const handleSelectStoreForCheckIn = (shop, preselectedPurpose = null) => {
+  // User taps store to check in -> Direct 1-tap GPS check-in (auto-resolves Initial Visit vs Routine Beat)
+  const handleSelectStoreForCheckIn = async (shop) => {
+    if (!shop) return;
     try {
-      sessionStorage.setItem('mansara_pending_checkin_store', JSON.stringify(shop));
-    } catch (e) {}
-    navigate('/sales/checkin/purpose', {
-      state: {
-        shop,
-        coords: currentCoords,
-        address: geoAddress
+      const payload = {
+        storeId: shop._id,
+        dealerId: shop.dealerId?._id || shop.dealerId,
+        visitorName: 'Sales Representative',
+        purpose: 'AUTO',
+        latitude: currentCoords?.latitude || 13.0827,
+        longitude: currentCoords?.longitude || 80.2707,
+        remarks: `Live GPS Check-In from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
+      };
+
+      const res = await axios.post('/field-sales/visits/check-in', payload);
+      if (res.data?.success) {
+        const visit = res.data.data;
+        const resolvedPurpose = visit.purpose || 'Routine Beat';
+        const activeData = {
+          visit,
+          store: shop,
+          purpose: resolvedPurpose,
+          startedAt: new Date().toISOString()
+        };
+        localStorage.setItem('mansara_active_visit', JSON.stringify(activeData));
+        setActiveVisitRecord(visit);
+        setActiveShopWindow(shop);
+        setPendingStoreForCheckIn(null);
+        setSmartCheckInModalOpen(false);
+        setPurposeModalOpen(false);
+        sessionStorage.removeItem('mansara_pending_checkin_store');
+
+        navigate(`/sales/store-visit/${shop._id || shop.id}`, {
+          state: activeData
+        });
       }
-    });
+    } catch (err) {
+      alert(err.response?.data?.message || 'Check-in failed');
+    }
   };
 
   // Step 2: Confirm check-in with chosen purpose(s) (Supports 1 or 2 purposes for same store)

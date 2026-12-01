@@ -195,10 +195,38 @@ exports.getActiveVisit = async (req, res, next) => {
 
 exports.checkInVisit = async (req, res, next) => {
   try {
-    const { leadId, dealerId, storeId, visitorName, purpose, latitude, longitude, visitId } = req.body;
+    const { leadId, dealerId, storeId, visitorName, purpose, isNewStore, latitude, longitude, visitId } = req.body;
 
     if (!latitude || !longitude) {
       return res.status(400).json({ success: false, message: 'Mandatory Check-In: GPS coordinates (latitude & longitude) are required.' });
+    }
+
+    let resolvedPurpose = purpose;
+    if (!resolvedPurpose || resolvedPurpose === 'AUTO') {
+      if (isNewStore) {
+        resolvedPurpose = 'Initial Visit';
+      } else if (storeId) {
+        try {
+          const StoreModel = mongoose.model('Store');
+          const FieldOrderModel = mongoose.model('FieldSalesOrder');
+          const InvoiceModel = mongoose.model('Invoice');
+          const [visitCount, storeDoc, orderCount, invoiceCount] = await Promise.all([
+            prisma.visit.count({ where: { storeId: String(storeId) } }),
+            mongoose.Types.ObjectId.isValid(storeId) ? StoreModel.findById(storeId).select('createdAt').lean() : Promise.resolve(null),
+            FieldOrderModel.countDocuments({ storeId }),
+            InvoiceModel.countDocuments({ storeId })
+          ]);
+          const ageMs = storeDoc?.createdAt ? (Date.now() - new Date(storeDoc.createdAt).getTime()) : Infinity;
+          const isRecentlyRegistered = ageMs <= 24 * 60 * 60 * 1000;
+          resolvedPurpose = (visitCount === 0 && isRecentlyRegistered && orderCount === 0 && invoiceCount === 0)
+            ? 'Initial Visit'
+            : 'Routine Beat';
+        } catch (e) {
+          resolvedPurpose = 'Routine Beat';
+        }
+      } else {
+        resolvedPurpose = 'Routine Beat';
+      }
     }
 
     let visit;
@@ -222,7 +250,7 @@ exports.checkInVisit = async (req, res, next) => {
           storeId,
           salespersonId: req.user.id,
           visitorName: req.user.name || visitorName || 'Field Sales Executive',
-          purpose: purpose || 'Store Visit & Order Booking',
+          purpose: resolvedPurpose,
           status: 'IN_PROGRESS',
           latitude: parseFloat(latitude),
           longitude: parseFloat(longitude),
@@ -242,14 +270,14 @@ exports.checkInVisit = async (req, res, next) => {
       notifyAdminOfSalesAction({
         actionType: 'STORE_VISIT',
         title: `Store Visit: ${storeDoc?.name || visitorName || 'Retail Outlet'}`,
-        message: `${req.user.name || visitorName || 'Sales Officer'} checked in at ${storeDoc?.name || 'store'}. Purpose: ${purpose || 'Store Visit & Order Booking'}.`,
+        message: `${req.user.name || visitorName || 'Sales Officer'} checked in at ${storeDoc?.name || 'store'}. Purpose: ${resolvedPurpose}.`,
         salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
         store: { id: storeDoc?._id || storeId, name: storeDoc?.name, phone: storeDoc?.phone, address: storeDoc?.address, city: storeDoc?.city },
         details:
 `• *Action:* GPS Store Check-In
 • *Store / Counter:* ${storeDoc?.name || 'Retail Outlet'} (${storeDoc?.phone || 'No phone'})
 • *Location:* ${storeDoc?.city || storeDoc?.address || 'Tamil Nadu'}
-• *Purpose:* ${purpose || 'Store Visit & Order Booking'}
+• *Purpose:* ${resolvedPurpose}
 • *Coordinates:* ${latitude}, ${longitude} (GPS Verified)
 • *Check-In Time:* ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`,
         metadata: {
@@ -296,6 +324,7 @@ exports.updateVisit = async (req, res, next) => {
     if (purpose !== undefined) updateData.purpose = purpose;
     if (remarks !== undefined) updateData.remarks = remarks;
     if (photos !== undefined) updateData.photos = Array.isArray(photos) ? photos : [photos].filter(Boolean);
+    if (purpose) updateData.purpose = purpose;
     if (outcome !== undefined) updateData.outcome = outcome;
     if (revisitDate !== undefined) updateData.revisitDate = revisitDate ? new Date(revisitDate) : null;
 
@@ -375,7 +404,7 @@ ${competitorNotes ? `• *Competitor Presence:* ${competitorNotes}\n` : ''}${nex
 exports.checkOutVisit = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { outcome, paymentsCollected = 0, paymentMethod = 'NONE', revisitDate, newInvoiceId, orderValue = 0, remarks, photos } = req.body;
+    const { outcome, paymentsCollected = 0, paymentMethod = 'NONE', revisitDate, newInvoiceId, orderValue = 0, remarks, photos, purpose } = req.body;
 
     if (!outcome) {
       return res.status(400).json({ success: false, message: 'Outcome is required to checkout.' });
@@ -401,6 +430,7 @@ exports.checkOutVisit = async (req, res, next) => {
     };
     if (remarks !== undefined) updateData.remarks = remarks;
     if (photos !== undefined) updateData.photos = Array.isArray(photos) ? photos : [photos].filter(Boolean);
+    if (purpose) updateData.purpose = purpose;
 
     const updated = await prisma.visit.update({
       where: { id },

@@ -20,14 +20,19 @@ export default function SalesStoreVisitPage() {
   const [store, setStore] = useState(location.state?.store || null);
   const [visitRecord, setVisitRecord] = useState(location.state?.visit || null);
   const [viewOnlyMode, setViewOnlyMode] = useState(location.state?.viewOnly || false);
-  const [selectedPurpose, setSelectedPurpose] = useState(location.state?.purpose || 'Order Booking');
+  const [selectedPurpose, setSelectedPurpose] = useState(location.state?.purpose || 'Routine Beat');
+  const [visitPurposes, setVisitPurposes] = useState(() => {
+    const p = location.state?.purpose || 'Routine Beat';
+    return p.split('&').map(s => s.trim()).filter(Boolean);
+  });
+  const [directCheckInLoading, setDirectCheckInLoading] = useState(false);
   const [activeTab, setActiveTab] = useState(() => {
-    const p = location.state?.purpose || 'Order Booking';
+    const p = location.state?.purpose || 'Routine Beat';
     if (p.includes('Initial Visit')) return 'initial_visit';
     if (p.includes('Payment Collection')) return 'payment';
     if (p.includes('Stock Auditing')) return 'stock_audit';
-    if (p.includes('Routine Beat')) return 'routine_beat';
-    return 'order';
+    if (p.includes('Order Booking')) return 'order';
+    return 'routine_beat';
   });
   const [switchActivityModalOpen, setSwitchActivityModalOpen] = useState(false);
   const [visitTimer, setVisitTimer] = useState(0);
@@ -203,14 +208,15 @@ export default function SalesStoreVisitPage() {
         const purposeToUse = location.state?.purpose || currentVisit?.purpose || selectedPurpose;
         if (purposeToUse) {
           setSelectedPurpose(purposeToUse);
+          setVisitPurposes(purposeToUse.split('&').map(s => s.trim()).filter(Boolean));
           if (purposeToUse.includes('Initial Visit')) {
             setActiveTab('initial_visit');
+          } else if (purposeToUse.includes('Routine Beat')) {
+            setActiveTab('routine_beat');
           } else if (purposeToUse.includes('Payment Collection')) {
             setActiveTab('payment');
           } else if (purposeToUse.includes('Stock Auditing')) {
             setActiveTab('stock_audit');
-          } else if (purposeToUse.includes('Routine Beat')) {
-            setActiveTab('routine_beat');
           } else if (purposeToUse.includes('Order Booking')) {
             setActiveTab('order');
           }
@@ -698,6 +704,79 @@ export default function SalesStoreVisitPage() {
     }
   };
 
+  const addAndSwitchPurpose = (purposeName, tabId) => {
+    setVisitPurposes(prev => {
+      const next = prev.includes(purposeName) ? prev : [...prev, purposeName];
+      const joined = next.join(' & ');
+      setSelectedPurpose(joined);
+      try {
+        const saved = localStorage.getItem('mansara_active_visit');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          localStorage.setItem('mansara_active_visit', JSON.stringify({ ...parsed, purpose: joined }));
+        }
+      } catch (e) {}
+      return next;
+    });
+    setActiveTab(tabId);
+    if ((tabId === 'order' || tabId === 'payment' || tabId === 'stock_audit') && store?._id) {
+      fetchCustomer360(store._id);
+    }
+  };
+
+  const handleDirectCheckIn = async () => {
+    if (!store) return;
+    setDirectCheckInLoading(true);
+    try {
+      let latitude = 11.9401;
+      let longitude = 79.4861;
+      if (navigator.geolocation) {
+        try {
+          const pos = await new Promise((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 })
+          );
+          latitude = pos.coords.latitude;
+          longitude = pos.coords.longitude;
+        } catch (e) {}
+      }
+
+      const res = await axios.post('/field-sales/visits/check-in', {
+        storeId: store._id || store.id,
+        dealerId: store.dealerId?._id || store.dealerId,
+        visitorName: 'Sales Representative',
+        purpose: 'AUTO',
+        latitude,
+        longitude,
+        remarks: `Live GPS Check-In at ${store.name}`
+      });
+
+      if (res.data?.success) {
+        const visit = res.data.data;
+        const resolvedPurpose = visit.purpose || 'Routine Beat';
+        setVisitRecord(visit);
+        setViewOnlyMode(false);
+        setSelectedPurpose(resolvedPurpose);
+        setVisitPurposes(resolvedPurpose.split('&').map(s => s.trim()).filter(Boolean));
+        setActiveTab(resolvedPurpose.includes('Initial Visit') ? 'initial_visit' : 'routine_beat');
+
+        localStorage.setItem('mansara_active_visit', JSON.stringify({
+          visit,
+          store,
+          purpose: resolvedPurpose,
+          startedAt: new Date().toISOString()
+        }));
+
+        if (store._id) {
+          fetchCustomer360(store._id);
+        }
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Check-in failed');
+    } finally {
+      setDirectCheckInLoading(false);
+    }
+  };
+
   // 10. Check-Out Submission
   const handleCheckOutSubmit = async (e) => {
     e.preventDefault();
@@ -707,8 +786,10 @@ export default function SalesStoreVisitPage() {
     }
     setCheckoutSubmitting(true);
     try {
+      const finalPurpose = visitPurposes.length > 0 ? visitPurposes.join(' & ') : selectedPurpose;
       const payload = {
         outcome: checkoutOutcome,
+        purpose: finalPurpose,
         paymentsCollected: paymentsCollected ? parseFloat(paymentsCollected) : 0,
         paymentMethod: paymentsCollected > 0 ? paymentMethod : 'NONE',
         revisitDate: revisitDate || null
@@ -805,18 +886,12 @@ export default function SalesStoreVisitPage() {
           {store ? (
             <button
               type="button"
-              onClick={() => {
-                try {
-                  sessionStorage.setItem('mansara_pending_checkin_store', JSON.stringify(store));
-                } catch (e) {}
-                navigate('/sales/checkin/purpose', {
-                  state: { shop: store }
-                });
-              }}
-              className="w-full sm:w-auto bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-5 py-3 rounded-xl text-xs active:scale-95 transition-all shadow-md shadow-amber-500/20 flex items-center justify-center gap-2"
+              disabled={directCheckInLoading}
+              onClick={handleDirectCheckIn}
+              className="w-full sm:w-auto bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-5 py-3 rounded-xl text-xs active:scale-95 transition-all shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <MapPin className="w-4 h-4" />
-              <span>Perform Live GPS Check-In</span>
+              <span>{directCheckInLoading ? 'Checking In...' : 'Perform Live GPS Check-In'}</span>
             </button>
           ) : (
             <button
@@ -869,16 +944,12 @@ export default function SalesStoreVisitPage() {
           </div>
           <button
             type="button"
-            onClick={() => {
-              try {
-                sessionStorage.setItem('mansara_pending_checkin_store', JSON.stringify(store));
-              } catch (e) {}
-              navigate('/sales/checkin/purpose', { state: { shop: store } });
-            }}
-            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition-all"
+            disabled={directCheckInLoading}
+            onClick={handleDirectCheckIn}
+            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition-all disabled:opacity-50"
           >
             <MapPin className="w-3.5 h-3.5" />
-            <span>Check-In Now</span>
+            <span>{directCheckInLoading ? 'Checking In...' : 'Check-In Now'}</span>
           </button>
         </div>
       )}
@@ -913,22 +984,20 @@ export default function SalesStoreVisitPage() {
                   />
                   <div className="absolute right-0 mt-1.5 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-1.5 space-y-1">
                     {[
-                      { id: 'order', label: 'Order Booking', icon: '🛒' },
-                      { id: 'initial_visit', label: 'Initial Visit', icon: '📍' },
-                      { id: 'payment', label: 'Payment Collection', icon: '💵' },
+                      { id: 'routine_beat', label: 'Routine Beat', icon: '🔄' },
                       { id: 'stock_audit', label: 'Stock Auditing', icon: '📦' },
-                      { id: 'routine_beat', label: 'Routine Beat', icon: '🔄' }
+                      { id: 'order', label: 'Order Booking', icon: '🛒' },
+                      { id: 'payment', label: 'Payment Collection', icon: '💵' },
+                      { id: 'initial_visit', label: 'Initial Visit', icon: '📍' }
                     ].map((act) => {
                       const isActive = activeTab === act.id;
+                      const isAdded = visitPurposes.includes(act.label);
                       return (
                         <button
                           key={act.id}
                           type="button"
                           onClick={() => {
-                            setActiveTab(act.id);
-                            if ((act.id === 'order' || act.id === 'payment' || act.id === 'stock_audit') && store?._id) {
-                              fetchCustomer360(store._id);
-                            }
+                            addAndSwitchPurpose(act.label, act.id);
                             setSwitchActivityModalOpen(false);
                           }}
                           className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
@@ -941,11 +1010,15 @@ export default function SalesStoreVisitPage() {
                             <span className="text-sm">{act.icon}</span>
                             <span className="truncate">{act.label}</span>
                           </span>
-                          {isActive && (
+                          {isActive ? (
                             <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 shrink-0">
                               Active
                             </span>
-                          )}
+                          ) : isAdded ? (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0">
+                              ✓ Added
+                            </span>
+                          ) : null}
                         </button>
                       );
                     })}
@@ -2682,11 +2755,67 @@ export default function SalesStoreVisitPage() {
 
       {/* TAB 4: ROUTINE BEAT */}
       {activeTab === 'routine_beat' && (
-        <div className="bg-white border border-slate-200 p-5 rounded-2xl max-w-lg mx-auto space-y-4 shadow-xs">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-            <span className="text-xl">🗺️</span>
-            <div>
-              <h2 className="text-sm font-black text-slate-900">Routine Beat Route Check</h2>
+        <div className="bg-white border border-slate-200 p-4 sm:p-5 rounded-2xl max-w-lg mx-auto space-y-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xl">🗺️</span>
+              <div>
+                <h2 className="text-sm font-black text-slate-900">Routine Beat Route Check</h2>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick-Add Additional Visit Purposes */}
+          <div className="space-y-2">
+            <span className="block text-[10px] font-black text-slate-500 uppercase tracking-wider">
+              Add Visit Activities
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => addAndSwitchPurpose('Stock Auditing', 'stock_audit')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-900 cursor-pointer active:scale-95 transition-all"
+              >
+                <span>📦</span>
+                <span>Add Stock Audit</span>
+                {(shop360Data?.stockSummary?.totalCurrentStock || 0) > 0 && (
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-blue-600 text-white">
+                    {shop360Data.stockSummary.totalCurrentStock} units
+                  </span>
+                )}
+                {visitPurposes.includes('Stock Auditing') && (
+                  <span className="text-[10px] font-black text-emerald-700">✓</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => addAndSwitchPurpose('Order Booking', 'order')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-900 cursor-pointer active:scale-95 transition-all"
+              >
+                <span>🛒</span>
+                <span>Add Order Booking</span>
+                {visitPurposes.includes('Order Booking') && (
+                  <span className="text-[10px] font-black text-emerald-700">✓</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => addAndSwitchPurpose('Payment Collection', 'payment')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 cursor-pointer active:scale-95 transition-all"
+              >
+                <span>💵</span>
+                <span>Add Payment Collection</span>
+                {(shop360Data?.totalOutstanding || 0) > 0 && (
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-600 text-white">
+                    ₹{Math.round(shop360Data.totalOutstanding)} due
+                  </span>
+                )}
+                {visitPurposes.includes('Payment Collection') && (
+                  <span className="text-[10px] font-black text-emerald-700">✓</span>
+                )}
+              </button>
             </div>
           </div>
 
@@ -2953,6 +3082,25 @@ export default function SalesStoreVisitPage() {
             </div>
 
             <form onSubmit={handleCheckOutSubmit} className="p-4 sm:p-5 pb-8 sm:pb-5 space-y-4 text-xs overflow-y-auto flex-1">
+              {visitPurposes.length > 0 && (
+                <div>
+                  <span className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
+                    Purposes Completed in This Visit
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {visitPurposes.map((p) => (
+                      <span
+                        key={p}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>{p}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1">
                   Visit Outcome *
@@ -3004,7 +3152,7 @@ export default function SalesStoreVisitPage() {
 
               <div>
                 <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1">
-                  Next Suggested Revisit Date
+                  Next Follow-up Date
                 </label>
                 <input
                   type="date"
