@@ -1977,15 +1977,15 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                 calculationSummary.items.map((item, idx) => (
                   <tr
                     key={item.id}
-                    className={`${idx % 2 === 0 ? 'bg-white' : 'bg-rose-50/60'} divide-x divide-slate-200/80 hover:bg-rose-50/80 transition-colors align-top`}
+                    className={`${idx % 2 === 0 ? 'bg-white' : 'bg-rose-100/70'} divide-x divide-slate-300/70 hover:bg-rose-100/90 transition-colors align-top`}
                   >
                     {/* Column 1: Description, MRP, Pac in Same Column */}
-                    <td className="py-2.5 px-2 sm:px-2.5">
+                    <td className="py-2.5 px-1.5 sm:px-2.5">
                       <p className="font-extrabold text-slate-900 text-[11px] sm:text-xs leading-tight line-clamp-2">
                         {item.name}
                       </p>
                       
-                      <div className="flex items-center flex-wrap gap-x-1 gap-y-0.5 mt-1 text-[8.5px] sm:text-[9px] text-slate-500 font-normal">
+                      <div className="flex items-center gap-1 mt-1 text-[8px] sm:text-[9px] text-slate-500 font-normal tracking-tight whitespace-nowrap">
                         <span>MRP: ₹{item.mrp % 1 === 0 ? item.mrp : item.mrp.toFixed(2)}</span>
                         <span>&bull;</span>
                         <span>Pac: {item.pacSize} pcs</span>
@@ -2148,7 +2148,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                 calculationSummary.items.map((item, idx) => (
                   <tr
                     key={item.id}
-                    className={`${idx % 2 === 0 ? 'bg-white' : 'bg-rose-50/55'} divide-x divide-slate-200/70 hover:bg-rose-50/80 transition-colors`}
+                    className={`${idx % 2 === 0 ? 'bg-white' : 'bg-rose-100/70'} divide-x divide-slate-300/70 hover:bg-rose-100/90 transition-colors`}
                   >
                     {/* Product Name */}
                     <td className="py-3.5 px-4">
