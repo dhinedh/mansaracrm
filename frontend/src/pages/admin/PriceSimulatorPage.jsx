@@ -1775,32 +1775,9 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             {/* Input 1: Product Name */}
             <div className="md:col-span-5 space-y-1">
-              <div className="flex items-center justify-between gap-1 flex-wrap">
-                <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
-                  1. Select Product Name ({availableProducts.length} Available)
-                </label>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => fetchProductsOnly(false)}
-                    disabled={refreshingProducts}
-                    title="Sync / refresh product list from database"
-                    className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 hover:text-rose-700 bg-white hover:bg-rose-50 px-2 py-0.5 rounded-lg border border-slate-200 transition cursor-pointer disabled:opacity-50 shadow-2xs"
-                  >
-                    <RefreshCw className={`w-2.5 h-2.5 ${refreshingProducts ? 'animate-spin text-rose-600' : ''}`} />
-                    <span>{refreshingProducts ? 'Syncing...' : 'Sync'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowQuickAddModal(true)}
-                    title="Quickly add a new product to catalog"
-                    className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-lg border border-rose-200 transition cursor-pointer shadow-2xs"
-                  >
-                    <Plus className="w-2.5 h-2.5" />
-                    <span>New Product</span>
-                  </button>
-                </div>
-              </div>
+              <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
+                1. Select Product Name ({availableProducts.length} Available)
+              </label>
               <select
                 value={selectedProductIdToAdd}
                 onChange={(e) => setSelectedProductIdToAdd(e.target.value)}
