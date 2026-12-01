@@ -1735,39 +1735,26 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
       {/* ─── STEP 1, 2 & 3: PRODUCT, QUANTITY & MARGIN INPUT BAR ──────────── */}
       <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 shadow-xs space-y-4 sm:space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3 sm:gap-4 border-b border-slate-100 pb-3 sm:pb-4">
-          {/* Rate Mode Toggle Switcher */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Rate Mode:</span>
-            <div className="inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setRateMode('INCLUDE_TAX')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
-                  rateMode === 'INCLUDE_TAX'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-                title="Rate Include Tax: Display Final Selling Price directly. Do not deduct GST from displayed rate."
-              >
-                <span>Rate Include Tax</span>
-                {rateMode === 'INCLUDE_TAX' && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setRateMode('EXCLUDE_TAX')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
-                  rateMode === 'EXCLUDE_TAX'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-                title="Rate Exclude Tax: Taxable rate without GST"
-              >
-                <span>Rate Exclude Tax</span>
-                {rateMode === 'EXCLUDE_TAX' && <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-              </button>
-            </div>
-          </div>
+        <div className="flex items-center justify-end border-b border-slate-100 pb-3 sm:pb-4">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={rateMode === 'INCLUDE_TAX'}
+            onClick={() => setRateMode(prev => (prev === 'INCLUDE_TAX' ? 'EXCLUDE_TAX' : 'INCLUDE_TAX'))}
+            className="inline-flex items-center gap-2.5 cursor-pointer select-none"
+            title="Toggle between Rate Include Tax (ON) and Rate Exclude Tax (OFF)"
+          >
+            <span className="text-xs font-black text-slate-700">
+              {rateMode === 'INCLUDE_TAX' ? 'Rate Include Tax' : 'Rate Exclude Tax'}
+            </span>
+            <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${
+              rateMode === 'INCLUDE_TAX' ? 'bg-rose-600' : 'bg-slate-300'
+            }`}>
+              <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                rateMode === 'INCLUDE_TAX' ? 'translate-x-6' : 'translate-x-1'
+              }`} />
+            </span>
+          </button>
         </div>
 
         {/* Input Bar */}
