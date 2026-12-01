@@ -101,17 +101,21 @@ export default function SalesBeatPage() {
     layer.clearLayers();
 
     const coords = [];
+    let selectedPt = null;
     previewStops.forEach((stop, idx) => {
       const st = stop.store;
-      if (st?.latitude != null && st?.longitude != null) {
-        const pt = [Number(st.latitude), Number(st.longitude)];
+      const lat = Number(st?.latitude);
+      const lng = Number(st?.longitude);
+      if (st?.latitude != null && st?.longitude != null && !Number.isNaN(lat) && !Number.isNaN(lng) && Math.abs(lat) > 1 && Math.abs(lng) > 1) {
+        const pt = [lat, lng];
         coords.push(pt);
         const isSel = selectedStopId === st._id;
+        if (isSel) selectedPt = pt;
         const icon = L.divIcon({
           className: 'sales-stop-pin',
-          html: `<div style="background:${isSel ? '#0f172a' : '#f59e0b'};color:${isSel ? '#fff' : '#0f172a'};font-weight:900;width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:11px;">${idx + 1}</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13]
+          html: `<div style="background:${isSel ? '#0f172a' : '#f59e0b'};color:${isSel ? '#fff' : '#0f172a'};font-weight:900;width:24px;height:24px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:10px;">${idx + 1}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
         });
         const marker = L.marker(pt, { icon }).bindPopup(`<b>#${idx + 1} ${st.name}</b><br/>${st.address || ''}`);
         marker.on('click', () => setSelectedStopId(st._id));
@@ -122,8 +126,10 @@ export default function SalesBeatPage() {
     if (coords.length > 1) {
       L.polyline(coords, { color: '#d97706', weight: 3, dashArray: '6 4' }).addTo(layer);
     }
-    if (coords.length > 0) {
-      mapInstanceRef.current.fitBounds(coords, { padding: [25, 25] });
+    if (selectedPt) {
+      mapInstanceRef.current.setView(selectedPt, 14);
+    } else if (coords.length > 0) {
+      mapInstanceRef.current.fitBounds(coords, { padding: [25, 25], maxZoom: 14 });
     }
     setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
   }, [leafletLoaded, previewStops, selectedStopId]);
@@ -364,8 +370,8 @@ export default function SalesBeatPage() {
               <span className="text-[10px] font-black uppercase text-amber-800">Next Planned Store (#{nextPlannedStop.sequence})</span>
             </div>
             <div>
-              <h3 className="text-base font-black text-slate-900">{nextPlannedStop.store.name}</h3>
-              <p className="text-xs text-slate-600">{nextPlannedStop.store.address || nextPlannedStop.store.city}</p>
+              <h3 className="text-base font-black text-slate-900 truncate">{nextPlannedStop.store.name}</h3>
+              <p className="text-xs text-slate-600 line-clamp-2">{nextPlannedStop.store.address || nextPlannedStop.store.city}</p>
             </div>
             <div className="flex gap-2">
               <button
@@ -390,8 +396,8 @@ export default function SalesBeatPage() {
         )}
 
         {/* Route Map */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-2.5">
-          <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100" />
+        <div className="bg-white border border-slate-200 rounded-2xl p-2.5 relative z-0 overflow-hidden" style={{ isolation: 'isolate' }}>
+          <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100 relative z-0" />
         </div>
 
         {/* Planned Route List */}
@@ -659,12 +665,12 @@ export default function SalesBeatPage() {
           </div>
 
           {previewBeat && (
-            <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5">
+            <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5 relative z-0 overflow-hidden" style={{ isolation: 'isolate' }}>
               <div className="flex items-center justify-between px-1">
                 <span className="text-xs font-black text-slate-800">Route Preview: {previewBeat.name}</span>
                 <span className="text-[11px] text-slate-500">{previewStops.length} stops</span>
               </div>
-              <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100" />
+              <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100 relative z-0" />
             </div>
           )}
         </>
