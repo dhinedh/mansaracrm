@@ -1988,13 +1988,10 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                         {item.name}
                       </p>
                       
-                      <div className="flex flex-col gap-0.5 mt-1.5">
-                        <span className="text-[10px] text-slate-600 font-bold">
-                          MRP: <strong className="text-slate-900 font-black">₹{item.mrp.toFixed(2)}</strong>
-                        </span>
-                        <span className="inline-block text-[9px] font-bold text-slate-600 bg-slate-100 border border-slate-200/80 px-1.5 py-0.5 rounded-md w-fit">
-                          Pac: {item.pacSize} pcs
-                        </span>
+                      <div className="flex items-center gap-1 mt-1 text-[9px] text-slate-500 font-normal whitespace-nowrap">
+                        <span>MRP: ₹{item.mrp % 1 === 0 ? item.mrp : item.mrp.toFixed(2)}</span>
+                        <span>&bull;</span>
+                        <span>Pac: {item.pacSize} pcs</span>
                       </div>
                     </td>
 
