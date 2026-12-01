@@ -878,16 +878,66 @@ export default function SalesStoreVisitPage() {
             </h1>
           </div>
 
-          {/* ONLY 2 OPTIONS: SWITCH ACTIVITY & CHECK-OUT */}
+          {/* ONLY 2 OPTIONS: PURPOSE DROPDOWN & CHECK-OUT */}
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSwitchActivityModalOpen(true)}
-              className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all border border-slate-300 shadow-2xs"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
-              <span>Switch Activity</span>
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setSwitchActivityModalOpen(prev => !prev)}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all border border-slate-300 shadow-2xs"
+              >
+                <span>Purpose</span>
+                <ChevronDown className={`w-3.5 h-3.5 text-amber-600 transition-transform duration-200 ${switchActivityModalOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {switchActivityModalOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setSwitchActivityModalOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-1.5 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-1.5 space-y-1">
+                    {[
+                      { id: 'order', label: 'Order Booking', icon: '🛒' },
+                      { id: 'initial_visit', label: 'Initial Visit', icon: '📍' },
+                      { id: 'payment', label: 'Payment Collection', icon: '💵' },
+                      { id: 'stock_audit', label: 'Stock Auditing', icon: '📦' },
+                      { id: 'routine_beat', label: 'Routine Beat', icon: '🔄' }
+                    ].map((act) => {
+                      const isActive = activeTab === act.id;
+                      return (
+                        <button
+                          key={act.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveTab(act.id);
+                            if (act.id === 'order' && store?._id) {
+                              fetchCustomer360(store._id);
+                            }
+                            setSwitchActivityModalOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
+                            isActive
+                              ? 'bg-amber-50 text-slate-900 font-black border border-amber-300'
+                              : 'text-slate-700 hover:bg-slate-50 font-bold'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 truncate">
+                            <span className="text-sm">{act.icon}</span>
+                            <span className="truncate">{act.label}</span>
+                          </span>
+                          {isActive && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 shrink-0">
+                              Active
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
 
             <button
               type="button"
@@ -3234,97 +3284,6 @@ export default function SalesStoreVisitPage() {
                 className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2.5 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-md shadow-emerald-600/20 disabled:opacity-50 flex items-center justify-center gap-1.5"
               >
                 {billSubmitting ? 'Generating Bill...' : `Confirm & Issue Bill (₹${cartTotal.toFixed(2)})`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── MODAL: SWITCH ACTIVITY ────────────────────────────────────────── */}
-      {switchActivityModalOpen && (
-        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
-          <div className="bg-white border border-slate-200 rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col shadow-2xl">
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-amber-50 text-amber-600 rounded-xl border border-amber-200">
-                  <RefreshCw className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">Switch Activity</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Store: <strong className="text-slate-900">{store.name}</strong>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSwitchActivityModalOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-4 sm:p-5 space-y-2.5 overflow-y-auto">
-              {[
-                { id: 'order', label: 'Order Booking', icon: '🛒', desc: 'Taking fresh replenishment or new SKU orders' },
-                { id: 'initial_visit', label: 'Initial Visit', icon: '📍', desc: 'First-time onboarding, survey & introductory meeting' },
-                { id: 'payment', label: 'Payment Collection', icon: '💵', desc: 'Settling outstanding bills and collecting payments' },
-                { id: 'stock_audit', label: 'Stock Auditing', icon: '📦', desc: 'Shelf inventory check, expiry tracking & audit' },
-                { id: 'routine_beat', label: 'Routine Beat', icon: '🔄', desc: 'Scheduled beat route visit and relationship maintenance' }
-              ].map((act) => {
-                const isActive = activeTab === act.id;
-                const isPurposeMatch = selectedPurpose?.includes(act.label);
-                return (
-                  <button
-                    key={act.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(act.id);
-                      if (act.id === 'order' && store?._id) {
-                        fetchCustomer360(store._id);
-                      }
-                      setSwitchActivityModalOpen(false);
-                    }}
-                    className={`w-full p-3.5 rounded-2xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer active:scale-95 ${
-                      isActive
-                        ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-400/20'
-                        : 'bg-white hover:bg-slate-50 border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="text-2xl shrink-0">{act.icon}</span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs sm:text-sm font-black text-slate-900">{act.label}</span>
-                          {isPurposeMatch && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                              Selected Purpose
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{act.desc}</p>
-                      </div>
-                    </div>
-                    {isActive ? (
-                      <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-amber-500 text-slate-950 shrink-0">
-                        Active
-                      </span>
-                    ) : (
-                      <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="p-4 border-t border-slate-100 bg-slate-50">
-              <button
-                type="button"
-                onClick={() => setSwitchActivityModalOpen(false)}
-                className="w-full py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200 cursor-pointer text-center"
-              >
-                Cancel
               </button>
             </div>
           </div>
