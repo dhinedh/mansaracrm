@@ -593,88 +593,77 @@ export default function SalesBeatPage() {
         </div>
       )}
 
-      {availableBeats.length === 0 ? (
-        <div className="space-y-3">
-          {storeAreas.length > 0 ? (
-            <>
-              <p className="text-xs font-bold text-slate-600 px-1">Choose an Area / Store Group to start today's Beat:</p>
-              {storeAreas.map(area => (
-                <div key={area.area} className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+      {availableBeats.length > 0 && (
+        <div className="space-y-2.5">
+          {availableBeats.map(b => {
+            const isDefault = defaultBeat?._id === b._id;
+            const isSelected = previewBeat?._id === b._id;
+            return (
+              <div
+                key={b._id}
+                onClick={() => setPreviewBeatId(b._id)}
+                className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-2 ${
+                  isSelected ? 'bg-amber-50/60 border-amber-500' : 'bg-white border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-black text-slate-900">{area.area}</h3>
-                    <p className="text-[11px] text-slate-500">{area.storeCount} Stores available</p>
+                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-900 text-white">
+                      {isDefault && dailyData?.isAdminAssigned ? 'Admin Assigned' : b.code}
+                    </span>
+                    <h3 className="text-sm font-black text-slate-900 mt-1">{b.name}</h3>
                   </div>
                   <button
                     type="button"
                     disabled={actionLoading}
-                    onClick={() => handleQuickCreateAndStartBeat(`${area.area} Beat`, area.storeIds)}
-                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer shrink-0"
+                    onClick={(e) => { e.stopPropagation(); handleStartBeat(b._id); }}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>Start Beat</span>
                   </button>
                 </div>
-              ))}
-            </>
-          ) : (
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
-              No stores or Beats found yet. Register a store in GPS Check-In or create a Beat above.
-            </div>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="space-y-2.5">
-            {availableBeats.map(b => {
-              const isDefault = defaultBeat?._id === b._id;
-              const isSelected = previewBeat?._id === b._id;
-              return (
-                <div
-                  key={b._id}
-                  onClick={() => setPreviewBeatId(b._id)}
-                  className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-2 ${
-                    isSelected ? 'bg-amber-50/60 border-amber-500' : 'bg-white border-slate-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-900 text-white">
-                        {isDefault && dailyData?.isAdminAssigned ? 'Admin Assigned' : b.code}
-                      </span>
-                      <h3 className="text-sm font-black text-slate-900 mt-1">{b.name}</h3>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={(e) => { e.stopPropagation(); handleStartBeat(b._id); }}
-                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer"
-                    >
-                      <Play className="w-3.5 h-3.5" />
-                      <span>Start Beat</span>
-                    </button>
-                  </div>
 
-                  <div className="flex items-center gap-4 text-[11px] font-bold text-slate-600">
-                    <span>{b.stores?.length || 0} Stores</span>
-                    <span>{b.estimatedDistanceKm || 0} km</span>
-                    <span>~{Math.round((b.estimatedDurationMin || 0) / 60 * 10) / 10} hrs</span>
-                  </div>
+                <div className="flex items-center gap-4 text-[11px] font-bold text-slate-600">
+                  <span>{b.stores?.length || 0} Stores</span>
+                  <span>{b.estimatedDistanceKm || 0} km</span>
+                  <span>~{Math.round((b.estimatedDurationMin || 0) / 60 * 10) / 10} hrs</span>
                 </div>
-              );
-            })}
-          </div>
-
-          {previewBeat && (
-            <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5 relative z-0 overflow-hidden" style={{ isolation: 'isolate' }}>
-              <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-black text-slate-800">Route Preview: {previewBeat.name}</span>
-                <span className="text-[11px] text-slate-500">{previewStops.length} stops</span>
               </div>
-              <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100 relative z-0" />
-            </div>
-          )}
-        </>
+            );
+          })}
+        </div>
       )}
+
+      {/* Always list all Beats grouped by Shop Data (City / Zone) */}
+      {storeAreas.length > 0 ? (
+        <div className="space-y-2.5">
+          <p className="text-xs font-black uppercase text-slate-500 px-1">
+            Beats from Shop Data ({storeAreas.length})
+          </p>
+          {storeAreas.map(area => (
+            <div key={area.area} className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-slate-900 truncate">{area.area}</h3>
+                <p className="text-[11px] text-slate-500">{area.storeCount} Stores</p>
+              </div>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => handleQuickCreateAndStartBeat(`${area.area} Beat`, area.storeIds)}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Start Beat</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : availableBeats.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
+          No stores or Beats found yet. Register a store in GPS Check-In or create a Beat above.
+        </div>
+      ) : null}
     </div>
   );
 }
