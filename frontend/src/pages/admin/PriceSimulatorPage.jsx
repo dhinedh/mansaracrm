@@ -1784,28 +1784,39 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         {/* Input Bar */}
         <div className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            {/* Input 1: Product Name */}
+            {/* Input 1: Product Name + Add Button */}
             <div className="md:col-span-5 space-y-1">
               <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
                 1. Select Product Name ({availableProducts.length} Available)
               </label>
-              <select
-                value={selectedProductIdToAdd}
-                onChange={(e) => setSelectedProductIdToAdd(e.target.value)}
-                disabled={availableProducts.length === 0}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 sm:py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-xs disabled:bg-slate-100 disabled:text-slate-400"
-              >
-                <option value="">
-                  {availableProducts.length === 0
-                    ? '-- All Catalog Products Already Added --'
-                    : '-- Choose a Catalog Product --'}
-                </option>
-                {availableProducts.map(p => (
-                  <option key={p.id || p._id} value={p.id || p._id}>
-                    {p.name} (MRP: ₹{p.originalPrice || p.mrp || p.price || 0}) • {p.cartonSize || 24} pcs/ctn
+              <div className="flex items-center gap-2">
+                <select
+                  value={selectedProductIdToAdd}
+                  onChange={(e) => setSelectedProductIdToAdd(e.target.value)}
+                  disabled={availableProducts.length === 0}
+                  className="flex-1 min-w-0 bg-white border border-slate-300 rounded-xl px-3 py-2.5 sm:py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-xs disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option value="">
+                    {availableProducts.length === 0
+                      ? '-- All Catalog Products Already Added --'
+                      : '-- Choose a Catalog Product --'}
                   </option>
-                ))}
-              </select>
+                  {availableProducts.map(p => (
+                    <option key={p.id || p._id} value={p.id || p._id}>
+                      {p.name} (MRP: ₹{p.originalPrice || p.mrp || p.price || 0}) • {p.cartonSize || 24} pcs/ctn
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!selectedProductIdToAdd}
+                  onClick={handleAddSelectedProduct}
+                  className="px-3.5 py-2.5 sm:py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-black text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1 cursor-pointer shrink-0 active:scale-[0.98]"
+                >
+                  <Plus className="w-4 h-4 text-rose-400" />
+                  <span>Add</span>
+                </button>
+              </div>
             </div>
 
             {/* Input 2: Quantity & Quantity Type */}
@@ -1880,99 +1891,21 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                   ))}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="flex items-center border border-slate-300 rounded-xl bg-white shadow-xs overflow-hidden flex-1">
-                  <input
-                    type="number"
-                    min="0"
-                    max="99"
-                    step="0.5"
-                    placeholder="Margin %"
-                    value={marginPctToAdd}
-                    onChange={(e) => setMarginPctToAdd(Math.max(0, Math.min(99, parseFloat(e.target.value) || 0)))}
-                    className="w-full py-2.5 sm:py-2 px-3 text-center font-black text-xs sm:text-sm text-rose-700 focus:outline-none"
-                  />
-                  <span className="pr-3 text-xs font-black text-slate-400">%</span>
-                </div>
-
-                {/* Desktop Add Button */}
-                <button
-                  type="button"
-                  disabled={!selectedProductIdToAdd}
-                  onClick={handleAddSelectedProduct}
-                  className="hidden md:flex px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-bold text-xs rounded-xl shadow-xs transition items-center justify-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add</span>
-                </button>
+              <div className="flex items-center border border-slate-300 rounded-xl bg-white shadow-xs overflow-hidden">
+                <input
+                  type="number"
+                  min="0"
+                  max="99"
+                  step="0.5"
+                  placeholder="Margin %"
+                  value={marginPctToAdd}
+                  onChange={(e) => setMarginPctToAdd(Math.max(0, Math.min(99, parseFloat(e.target.value) || 0)))}
+                  className="w-full py-2.5 sm:py-2 px-3 text-center font-black text-xs sm:text-sm text-rose-700 focus:outline-none"
+                />
+                <span className="pr-3 text-xs font-black text-slate-400">%</span>
               </div>
             </div>
           </div>
-
-          {/* Full-Width Add Button for Mobile Devices */}
-          <div className="md:hidden pt-1">
-            <button
-              type="button"
-              disabled={!selectedProductIdToAdd}
-              onClick={handleAddSelectedProduct}
-              className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-black text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
-            >
-              <Plus className="w-4 h-4 text-rose-400" />
-              <span>Add Product to Calculation</span>
-            </button>
-          </div>
-
-          {/* Real-Time Live Calculation Preview */}
-          {selectedProductIdToAdd && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-slate-200/80 text-xs font-bold">
-              {(() => {
-                const prod = products.find(p => (p.id || p._id) === selectedProductIdToAdd);
-                if (!prod) return null;
-                const mrp = parseFloat(prod.originalPrice || prod.mrp || prod.price || 0);
-                const pac = prod.cartonSize || 24;
-                const marginPct = marginPctToAdd;
-                const marginDiscount = (mrp * (marginPct / 100));
-                const priceAfterMargin = Math.max(0, mrp - marginDiscount);
-                const isWithGstCurrent = gstMode === 'WITH_GST';
-                const gstPct = isWithGstCurrent ? Math.max(0, parseFloat(gstRate !== undefined ? gstRate : (prod.gstPercent || 5))) : 0;
-
-                let rateExcludeTax = 0;
-                let unitGst = 0;
-                let finalSellingPrice = 0;
-                let displayedRate = 0;
-
-                if (rateMode === 'EXCLUDE_TAX') {
-                  rateExcludeTax = priceAfterMargin;
-                  unitGst = isWithGstCurrent && gstPct > 0 ? Math.round((rateExcludeTax * (gstPct / 100)) * 100) / 100 : 0;
-                  finalSellingPrice = Math.round((rateExcludeTax + unitGst) * 100) / 100;
-                  displayedRate = rateExcludeTax;
-                } else {
-                  finalSellingPrice = priceAfterMargin;
-                  rateExcludeTax = isWithGstCurrent && gstPct > 0 ? Math.round((finalSellingPrice / (1 + gstPct / 100)) * 10000) / 10000 : finalSellingPrice;
-                  unitGst = Math.max(0, Math.round((finalSellingPrice - rateExcludeTax) * 10000) / 10000);
-                  displayedRate = finalSellingPrice;
-                }
-
-                return (
-                  <>
-                    <span className="text-slate-600 flex items-center gap-1.5 flex-wrap">
-                      <Info className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                      <span>
-                        Catalog MRP: <strong className="text-slate-900 font-extrabold">₹{mrp.toFixed(2)}</strong> &bull; Margin ({marginPctToAdd}%): <strong className="text-rose-600 font-extrabold">-₹{marginDiscount.toFixed(2)}</strong> &bull; Taxable Base: <strong className="text-slate-900 font-extrabold">₹{rateExcludeTax.toFixed(2)}</strong> &bull; GST ({gstPct}%): <strong className="text-emerald-700 font-extrabold">+₹{unitGst.toFixed(2)}</strong>
-                      </span>
-                    </span>
-                    <span className="text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 inline-block">
-                      {rateMode === 'EXCLUDE_TAX' ? 'Rate Excl. Tax: ' : 'Rate Incl. Tax (Selling): '}
-                      <strong className="font-black text-xs sm:text-sm">₹{displayedRate.toFixed(2)} / pc</strong>
-                      <span className="text-[11px] font-medium text-emerald-600 ml-1.5">
-                        ({rateMode === 'EXCLUDE_TAX' ? `Final (Incl. Tax): ₹${finalSellingPrice.toFixed(2)} • ` : ''}Carton: ₹{(displayedRate * pac).toFixed(2)})
-                      </span>
-                    </span>
-                  </>
-                );
-              })()}
-            </div>
-          )}
         </div>
 
         {/* ─── MOBILE VIEW: 4-COLUMN COMPACT TABLE (Screen width < 1024px) ─── */}
