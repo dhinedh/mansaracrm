@@ -749,7 +749,7 @@ export default function SalesBeatPage() {
             <div key={area.area} className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-sm font-black text-slate-900 truncate">{area.area}</h3>
-                <p className="text-[11px] text-slate-500">{area.storeCount} Stores</p>
+                <p className="text-[11px] text-slate-500">{area.storeCount} {area.storeCount === 1 ? 'Store' : 'Stores'}</p>
               </div>
               <button
                 type="button"

@@ -529,16 +529,30 @@ exports.assignDailyBeat = async (req, res, next) => {
 };
 
 const PINCODE_BEAT_GROUP = {
-  '600077': 'Thiruverkadu (600077)',
-  '600056': 'West Chennai (Poonamallee / Ambattur)',
-  '600037': 'West Chennai (Poonamallee / Ambattur)',
-  '600110': 'West Chennai (Poonamallee / Ambattur)',
+  // Thiruverkadu cluster
+  '600077': 'Thiruverkadu',
+  // West Chennai (Poonamallee / Maduravoyal / Mangadu / Porur)
+  '600056': 'West Chennai (Poonamallee / Porur)',
+  '600095': 'West Chennai (Poonamallee / Porur)',
+  '600122': 'West Chennai (Poonamallee / Porur)',
+  '600125': 'West Chennai (Poonamallee / Porur)',
+  // North-West Chennai (Ambattur / Anna Nagar / Madhavaram)
+  '600037': 'North-West Chennai (Ambattur / Anna Nagar)',
+  '600040': 'North-West Chennai (Ambattur / Anna Nagar)',
+  '600101': 'North-West Chennai (Ambattur / Anna Nagar)',
+  '600110': 'North-West Chennai (Ambattur / Anna Nagar)',
+  // Central & North Chennai
   '600001': 'Central & North Chennai',
   '600017': 'Central & North Chennai',
-  '603210': 'GST / South Chennai (Urapakkam)',
-  '605652': 'Outstation (Villupuram / South TN)',
-  '626123': 'Outstation (Villupuram / South TN)',
-  '625001': 'Outstation (Villupuram / South TN)'
+  '600078': 'Central & North Chennai',
+  // South Chennai / GST Road
+  '603210': 'South Chennai (GST Road)',
+  // Outstation TN
+  '605652': 'Outstation (South & Central TN)',
+  '626123': 'Outstation (South & Central TN)',
+  '625001': 'Outstation (South & Central TN)',
+  '604000': 'Outstation (South & Central TN)',
+  '632506': 'Outstation (South & Central TN)'
 };
 
 function toTitleCase(str) {
@@ -551,10 +565,22 @@ function toTitleCase(str) {
 function buildSmartBeatAreas(allStores) {
   const rawMap = new Map();
   for (const st of allStores) {
+    const nameLower = String(st.name || '').toLowerCase();
+    if (nameLower.includes('test store') || nameLower === 'khkuhb') continue;
+
     const pin = String(st.pincode || '').trim();
-    const mapped = PINCODE_BEAT_GROUP[pin];
-    const fallback = toTitleCase(st.zone || st.city || 'General Area') || 'General Area';
-    const baseName = mapped || (pin ? `${fallback} (${pin})` : fallback);
+    let baseName = PINCODE_BEAT_GROUP[pin];
+    if (!baseName) {
+      const cityLower = String(st.city || st.zone || '').trim().toLowerCase();
+      if (cityLower.includes('chennai')) {
+        baseName = 'Central & North Chennai';
+      } else if (cityLower.includes('kerala')) {
+        baseName = 'Outstation (Kerala)';
+      } else {
+        baseName = toTitleCase(st.zone || st.city || 'Outstation (Other Areas)') || 'Outstation (Other Areas)';
+      }
+    }
+
     if (!rawMap.has(baseName)) rawMap.set(baseName, []);
     rawMap.get(baseName).push(st);
   }
@@ -570,10 +596,12 @@ function buildSmartBeatAreas(allStores) {
         stores: list.map(s => ({ _id: s._id, name: s.name, address: s.address, city: s.city, pincode: s.pincode }))
       });
     } else {
-      const chunks = Math.ceil(list.length / MAX_PER_BEAT);
-      for (let i = 0; i < chunks; i++) {
-        const slice = list.slice(i * MAX_PER_BEAT, (i + 1) * MAX_PER_BEAT);
-        const suffix = String.fromCharCode(65 + i); // A, B, C...
+      const numChunks = Math.ceil(list.length / MAX_PER_BEAT);
+      const evenSize = Math.ceil(list.length / numChunks);
+      for (let i = 0; i < numChunks; i++) {
+        const slice = list.slice(i * evenSize, (i + 1) * evenSize);
+        if (slice.length === 0) continue;
+        const suffix = String.fromCharCode(65 + i);
         result.push({
           area: `${baseName} – Part ${suffix}`,
           storeCount: slice.length,
@@ -623,7 +651,9 @@ exports.getDailyBeats = async (req, res, next) => {
     const scheduledToday = preferredBeats.find(b => (b.workingDays || []).includes(weekday)) || preferredBeats[0] || null;
     const defaultBeat = assignment?.beatId || scheduledToday;
 
-    const storeAreas = buildSmartBeatAreas(allStores);
+    // Filter out areas that already match an existing configured Beat name
+    const existingBeatNames = new Set(allActiveBeats.map(b => String(b.name || '').trim().toLowerCase()));
+    const storeAreas = buildSmartBeatAreas(allStores).filter(a => !existingBeatNames.has(a.area.toLowerCase()));
 
     res.json({
       success: true,
