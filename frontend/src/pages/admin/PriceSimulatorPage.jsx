@@ -2361,9 +2361,6 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
               </div>
             </div>
           </div>
-          <div className="text-[11px] font-semibold text-slate-500 bg-white/80 border border-slate-200/60 px-3 py-1 rounded-xl">
-            Auto-increments &amp; sends for <span className="font-bold text-rose-700">Admin Approval</span> upon <span className="font-bold text-slate-800">Download</span>, <span className="font-bold text-slate-800">Share</span>, or <span className="font-bold text-slate-800">Save</span>
-          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2.5">
