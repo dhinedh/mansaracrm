@@ -40,8 +40,9 @@ export default function AdminBeatsPage() {
   const [routeStops, setRouteStops] = useState([]);
   const [saving, setSaving] = useState(false);
 
-  // Create Beat Form
+  // Create / Edit Beat Form
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingBeatId, setEditingBeatId] = useState(null);
   const [newName, setNewName] = useState('');
   const [newCode, setNewCode] = useState('');
   const [newTerritory, setNewTerritory] = useState('');
@@ -158,35 +159,70 @@ export default function AdminBeatsPage() {
 
   const selectedBeat = beats.find(b => b._id === selectedBeatId) || null;
 
+  const openCreateModal = () => {
+    setEditingBeatId(null);
+    setNewName('');
+    setNewCode('');
+    setNewTerritory('');
+    setNewDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+    setNewSalespersons([]);
+    setNewCenterLat('');
+    setNewCenterLng('');
+    setNewRadiusKm('5');
+    setShowCreateModal(true);
+  };
+
+  const openEditModal = (beat) => {
+    setEditingBeatId(beat._id);
+    setNewName(beat.name || '');
+    setNewCode(beat.code || '');
+    setNewTerritory(beat.territory || '');
+    setNewDays(beat.workingDays || ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+    setNewSalespersons((beat.assignedSalespersons || []).map(u => u._id || u));
+    setNewCenterLat(beat.boundary?.centerLat ?? '');
+    setNewCenterLng(beat.boundary?.centerLng ?? '');
+    setNewRadiusKm(String(beat.boundary?.radiusKm ?? 5));
+    setShowCreateModal(true);
+  };
+
   const handleCreateBeat = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await axios.post('/field-sales/beats', {
+      const payload = {
         name: newName,
         code: newCode,
         territory: newTerritory,
         workingDays: newDays,
         assignedSalespersons: newSalespersons,
         boundary: {
-          centerLat: newCenterLat ? Number(newCenterLat) : null,
-          centerLng: newCenterLng ? Number(newCenterLng) : null,
+          centerLat: newCenterLat !== '' ? Number(newCenterLat) : null,
+          centerLng: newCenterLng !== '' ? Number(newCenterLng) : null,
           radiusKm: Number(newRadiusKm) || 5
         }
-      });
+      };
+      const res = editingBeatId
+        ? await axios.put(`/field-sales/beats/${editingBeatId}`, payload)
+        : await axios.post('/field-sales/beats', payload);
       if (res.data?.success) {
         setShowCreateModal(false);
-        setNewName('');
-        setNewCode('');
-        setNewTerritory('');
-        setNewSalespersons([]);
+        setEditingBeatId(null);
         setSelectedBeatId(res.data.data._id);
         await fetchAll();
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to create Beat');
+      alert(err.response?.data?.message || 'Failed to save Beat');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUpdateStoreConfig = async (storeId, visitFrequency, storePriority) => {
+    try {
+      await axios.put(`/field-sales/beats/stores/${storeId}/config`, { visitFrequency, storePriority });
+      await fetchAll();
+    } catch (e) {
+      alert('Failed to update store config');
     }
   };
 
@@ -299,7 +335,7 @@ export default function AdminBeatsPage() {
           </button>
           <button
             type="button"
-            onClick={() => setShowCreateModal(true)}
+            onClick={openCreateModal}
             className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm"
           >
             <Plus className="w-4 h-4" />
@@ -406,6 +442,13 @@ export default function AdminBeatsPage() {
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
+                  onClick={(e) => { e.stopPropagation(); openEditModal(b); }}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
                   onClick={(e) => { e.stopPropagation(); setSelectedBeatId(b._id); setActiveTab('mapping'); }}
                   className="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
                 >
@@ -491,19 +534,42 @@ export default function AdminBeatsPage() {
             </h3>
             <div className="max-h-96 overflow-y-auto space-y-1.5">
               {(selectedBeat?.stores || []).map((st, idx) => (
-                <div key={st._id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                  <div className="min-w-0">
+                <div key={st._id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs flex-wrap">
+                  <div className="min-w-0 flex-1">
                     <div className="font-bold text-slate-900 truncate">{idx + 1}. {st.name}</div>
                     <div className="text-[11px] text-slate-500 truncate">{st.address || st.city}</div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveStore(st._id)}
-                    className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
-                    title="Remove from Beat"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <select
+                      value={st.visitFrequency || 'WEEKLY'}
+                      onChange={(e) => handleUpdateStoreConfig(st._id, e.target.value, st.storePriority || 'REGULAR')}
+                      className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-[10px] font-bold"
+                    >
+                      <option value="DAILY">Daily</option>
+                      <option value="THRICE_WEEKLY">3x/wk</option>
+                      <option value="TWICE_WEEKLY">2x/wk</option>
+                      <option value="WEEKLY">Weekly</option>
+                      <option value="MONTHLY">Monthly</option>
+                    </select>
+                    <select
+                      value={st.storePriority || 'REGULAR'}
+                      onChange={(e) => handleUpdateStoreConfig(st._id, st.visitFrequency || 'WEEKLY', e.target.value)}
+                      className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-[10px] font-bold"
+                    >
+                      <option value="HIGH">High</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="REGULAR">Regular</option>
+                      <option value="LOW">Low</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveStore(st._id)}
+                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      title="Remove from Beat"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -633,7 +699,20 @@ export default function AdminBeatsPage() {
           </form>
 
           <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-            <h3 className="text-sm font-black text-slate-900">Today's Active & Completed Beat Sessions</h3>
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h3 className="text-sm font-black text-slate-900">Today's Active & Completed Beat Sessions</h3>
+              <div className="flex flex-wrap gap-2 text-[11px] font-bold">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  Orders: ₹{(reports?.metrics?.totalOrderValue || 0).toLocaleString()}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200">
+                  Collected: ₹{(reports?.metrics?.totalPaymentsCollected || 0).toLocaleString()}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200">
+                  Missed: {reports?.metrics?.missedVisitsCount || 0}
+                </span>
+              </div>
+            </div>
             {(reports?.sessions || []).length === 0 ? (
               <p className="text-xs text-slate-500 py-8 text-center">No Beat sessions started today yet.</p>
             ) : (
@@ -669,11 +748,11 @@ export default function AdminBeatsPage() {
         </div>
       )}
 
-      {/* CREATE BEAT MODAL */}
+      {/* CREATE / EDIT BEAT MODAL */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
-          <form onSubmit={handleCreateBeat} className="bg-white rounded-2xl border border-slate-200 w-full max-w-md p-5 space-y-3 text-xs shadow-xl">
-            <h3 className="text-base font-black text-slate-900">Create New Beat</h3>
+          <form onSubmit={handleCreateBeat} className="bg-white rounded-2xl border border-slate-200 w-full max-w-md max-h-[90vh] overflow-y-auto p-5 space-y-3 text-xs shadow-xl">
+            <h3 className="text-base font-black text-slate-900">{editingBeatId ? 'Edit Beat' : 'Create New Beat'}</h3>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Beat Name *</label>
@@ -681,13 +760,34 @@ export default function AdminBeatsPage() {
               </div>
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Beat Code *</label>
-                <input required value={newCode} onChange={e => setNewCode(e.target.value)} placeholder="BT-001" className="w-full border border-slate-300 rounded-xl px-3 py-2 uppercase" />
+                <input required disabled={Boolean(editingBeatId)} value={newCode} onChange={e => setNewCode(e.target.value)} placeholder="BT-001" className="w-full border border-slate-300 rounded-xl px-3 py-2 uppercase disabled:bg-slate-100" />
               </div>
             </div>
             <div>
               <label className="block font-bold text-slate-700 mb-1">Territory / Area</label>
               <input value={newTerritory} onChange={e => setNewTerritory(e.target.value)} placeholder="Tambaram, Selaiyur, Camp Road" className="w-full border border-slate-300 rounded-xl px-3 py-2" />
             </div>
+            {salesTeam.length > 0 && (
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Assigned Salespersons</label>
+                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                  {salesTeam.map(u => {
+                    const uid = u._id || u.id;
+                    const on = newSalespersons.includes(uid);
+                    return (
+                      <button
+                        key={uid}
+                        type="button"
+                        onClick={() => setNewSalespersons(prev => on ? prev.filter(x => x !== uid) : [...prev, uid])}
+                        className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${on ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}
+                      >
+                        {u.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div>
               <label className="block font-bold text-slate-700 mb-1">Working Days</label>
               <div className="flex flex-wrap gap-1.5">
@@ -725,7 +825,7 @@ export default function AdminBeatsPage() {
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 font-black text-slate-950 cursor-pointer">
-                {saving ? 'Creating...' : 'Create Beat'}
+                {saving ? 'Saving...' : (editingBeatId ? 'Save Beat' : 'Create Beat')}
               </button>
             </div>
           </form>

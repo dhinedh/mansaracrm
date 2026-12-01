@@ -875,18 +875,28 @@ exports.getBeatReports = async (req, res, next) => {
   try {
     const BeatModel = mongoose.model('Beat');
     const BeatSessionModel = mongoose.model('BeatSession');
+    const FieldOrderModel = mongoose.model('FieldSalesOrder');
     const date = req.query.date || todayStr();
 
-    const [beats, sessions] = await Promise.all([
+    const dayStart = new Date(date + 'T00:00:00.000Z');
+    const dayEnd = new Date(date + 'T23:59:59.999Z');
+
+    const [beats, sessions, dayOrders, visitsRes] = await Promise.all([
       BeatModel.find({ status: 'ACTIVE' }).populate('assignedSalespersons', 'name phone'),
-      BeatSessionModel.find({ date }).populate('beatId', 'name code').populate('salespersonId', 'name phone')
+      BeatSessionModel.find({ date }).populate('beatId', 'name code estimatedDistanceKm').populate('salespersonId', 'name phone'),
+      FieldOrderModel.find({ createdAt: { $gte: dayStart, $lte: dayEnd } }).select('salespersonId totalAmount').lean(),
+      prisma.visit.findMany({ where: { date: { gte: dayStart, lte: dayEnd } } })
     ]);
 
+    const dayVisits = visitsRes?.data || [];
     const totalActiveBeats = beats.length;
     const totalAssignedStores = beats.reduce((sum, b) => sum + (b.stores?.length || 0), 0);
     const totalVisitedToday = sessions.reduce((sum, s) => sum + s.actualStops.filter(a => !a.skipped).length, 0);
+    const missedVisitsCount = sessions.reduce((sum, s) => sum + s.actualStops.filter(a => a.skipped).length, 0);
     const totalPlannedInSessions = sessions.reduce((sum, s) => sum + (s.plannedStops?.length || 0), 0);
-    const pendingVisits = Math.max(0, totalPlannedInSessions - totalVisitedToday);
+    const pendingVisits = Math.max(0, totalPlannedInSessions - totalVisitedToday - missedVisitsCount);
+    const totalOrderValue = dayOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+    const totalPaymentsCollected = dayVisits.reduce((sum, v) => sum + (Number(v.paymentsCollected) || 0), 0);
 
     res.json({
       success: true,
@@ -896,11 +906,34 @@ exports.getBeatReports = async (req, res, next) => {
           totalActiveBeats,
           totalAssignedStores,
           totalVisitedToday,
-          pendingVisits
+          pendingVisits,
+          missedVisitsCount,
+          totalOrderValue: Math.round(totalOrderValue),
+          totalPaymentsCollected: Math.round(totalPaymentsCollected)
         },
         sessions
       }
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.updateStoreBeatConfig = async (req, res, next) => {
+  try {
+    const { storeId } = req.params;
+    const { visitFrequency, storePriority } = req.body;
+    const StoreModel = mongoose.model('Store');
+
+    const update = {};
+    if (visitFrequency) update.visitFrequency = visitFrequency;
+    if (storePriority) update.storePriority = storePriority;
+
+    const updated = await StoreModel.findByIdAndUpdate(storeId, update, { new: true })
+      .select('name visitFrequency storePriority');
+    if (!updated) return res.status(404).json({ success: false, message: 'Store not found' });
+
+    res.json({ success: true, data: updated });
   } catch (error) {
     next(error);
   }

@@ -112,6 +112,7 @@ router.post('/beats/sessions/:sessionId/complete', beatController.completeBeatSe
 router.put('/beats/:id', beatController.updateBeat);
 router.post('/beats/:id/stores', beatController.addStoresToBeat);
 router.delete('/beats/:id/stores/:storeId', beatController.removeStoreFromBeat);
+router.put('/beats/stores/:storeId/config', beatController.updateStoreBeatConfig);
 router.get('/beats/:id/route', beatController.getBeatRoute);
 router.put('/beats/:id/route', beatController.saveBeatRoute);
 router.post('/routes/optimize', beatController.optimizeBeatRoute);
