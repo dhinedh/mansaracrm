@@ -475,7 +475,7 @@ exports.saveBeatRoute = async (req, res, next) => {
 
 exports.optimizeBeatRoute = async (req, res, next) => {
   try {
-    const { beatId, startLat, startLng, save = true } = req.body;
+    const { beatId, firstStoreId, startLat, startLng, save = true } = req.body;
     const BeatModel = mongoose.model('Beat');
     const StoreModel = mongoose.model('Store');
 
@@ -483,8 +483,20 @@ exports.optimizeBeatRoute = async (req, res, next) => {
     if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
 
     const stores = await StoreModel.find({ _id: { $in: beat.stores } }).select('name address city phone latitude longitude storePriority');
-    const optimized = nearestNeighborOptimize(stores, startLat, startLng);
-    const metrics = computeRouteMetrics(optimized);
+    let ordered;
+    if (firstStoreId) {
+      const firstStore = stores.find(s => String(s._id) === String(firstStoreId));
+      if (firstStore) {
+        const remaining = stores.filter(s => String(s._id) !== String(firstStoreId));
+        const restOptimized = nearestNeighborOptimize(remaining, firstStore.latitude, firstStore.longitude);
+        ordered = [firstStore, ...restOptimized];
+      } else {
+        ordered = nearestNeighborOptimize(stores, startLat, startLng);
+      }
+    } else {
+      ordered = nearestNeighborOptimize(stores, startLat, startLng);
+    }
+    const metrics = computeRouteMetrics(ordered);
 
     if (save) {
       beat.plannedRoute = metrics.plannedRoute;
@@ -497,7 +509,7 @@ exports.optimizeBeatRoute = async (req, res, next) => {
       success: true,
       message: 'Route optimized',
       data: {
-        orderedStoreIds: optimized.map(s => s._id),
+        orderedStoreIds: ordered.map(s => s._id),
         plannedRoute: metrics.plannedRoute,
         estimatedDistanceKm: metrics.estimatedDistanceKm,
         estimatedDurationMin: metrics.estimatedDurationMin

@@ -326,14 +326,18 @@ export default function AdminBeatsPage() {
     }
   };
 
-  const handleOptimizeRoute = async () => {
+  const handleOptimizeRoute = async (firstStoreId = null) => {
     if (!selectedBeatId) return;
     setSaving(true);
     try {
-      await axios.post('/field-sales/routes/optimize', { beatId: selectedBeatId, save: true });
+      await axios.post('/field-sales/routes/optimize', {
+        beatId: selectedBeatId,
+        ...(firstStoreId && { firstStoreId }),
+        save: true
+      });
       await fetchBeatRoute(selectedBeatId);
       await fetchAll();
-      alert('Route optimized automatically!');
+      if (!firstStoreId) alert('Route optimized automatically!');
     } catch (err) {
       alert('Failed to optimize route');
     } finally {
@@ -682,7 +686,7 @@ export default function AdminBeatsPage() {
                 <button
                   type="button"
                   disabled={saving || routeStops.length < 2}
-                  onClick={handleOptimizeRoute}
+                  onClick={() => handleOptimizeRoute()}
                   className="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -700,6 +704,24 @@ export default function AdminBeatsPage() {
               </div>
             </div>
 
+            {routeStops.length > 0 && (
+              <div className="flex items-center gap-2 bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 text-xs">
+                <span className="font-bold text-amber-900 shrink-0">First Shop (#1):</span>
+                <select
+                  value={routeStops[0]?.store?._id || ''}
+                  disabled={saving}
+                  onChange={(e) => handleOptimizeRoute(e.target.value)}
+                  className="flex-1 bg-white border border-amber-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900"
+                >
+                  {routeStops.map((s) => (
+                    <option key={s.store._id} value={s.store._id}>
+                      {s.store.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="max-h-[420px] overflow-y-auto space-y-2">
               {routeStops.map((stop, idx) => (
                 <div key={stop.store._id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
@@ -715,6 +737,17 @@ export default function AdminBeatsPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {idx > 0 && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleOptimizeRoute(stop.store._id)}
+                        className="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-black text-[10px] cursor-pointer"
+                        title="Set as First Shop & Reorder Route"
+                      >
+                        Set #1
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => moveStop(idx, -1)}

@@ -402,38 +402,6 @@ export default function SalesBeatPage() {
           </div>
         </div>
 
-        {/* Next Planned Store */}
-        {nextPlannedStop?.store && (
-          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase text-amber-800">Next Planned Store (#{nextPlannedStop.sequence})</span>
-            </div>
-            <div>
-              <h3 className="text-base font-black text-slate-900 truncate">{nextPlannedStop.store.name}</h3>
-              <p className="text-xs text-slate-600 line-clamp-2">{nextPlannedStop.store.address || nextPlannedStop.store.city}</p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => openDirections(nextPlannedStop.store)}
-                className="flex-1 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Navigation className="w-3.5 h-3.5 text-blue-600" />
-                <span>Directions</span>
-              </button>
-              <button
-                type="button"
-                disabled={actionLoading}
-                onClick={() => handleCheckInStore(nextPlannedStop.store)}
-                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Check-In</span>
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Planned Route List */}
         <div className="space-y-2">
           <h3 className="text-xs font-black uppercase text-slate-500 px-1">Beat Route ({plannedList.length} Stops)</h3>
