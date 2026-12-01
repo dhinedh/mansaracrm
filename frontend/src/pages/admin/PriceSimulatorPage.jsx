@@ -2317,13 +2317,28 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         {/* ─── GRAND TOTAL & TAX BREAKDOWN ─── */}
         {calculationSummary.items.length > 0 && (
           <div className="bg-gradient-to-r from-slate-100 via-slate-50 to-rose-50/40 border border-slate-300/80 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-1.5 shadow-2xs">
-            {/* Taxable & GST Breakdown above Grand Total */}
-            <div className="text-xs text-slate-600 font-medium">
-              Taxable: ₹{calculationSummary.subtotalWithoutGst % 1 === 0 ? calculationSummary.subtotalWithoutGst.toLocaleString('en-IN') : calculationSummary.subtotalWithoutGst.toFixed(2)} | GST ({calculationSummary.gstRate}%): ₹{calculationSummary.totalGstAmount % 1 === 0 ? calculationSummary.totalGstAmount.toLocaleString('en-IN') : calculationSummary.totalGstAmount.toFixed(2)}
-              {calculationSummary.shippingCharges > 0 && (
-                <> | Shipping: ₹{calculationSummary.shippingCharges.toFixed(2)}</>
-              )}
-            </div>
+            {/* Taxable, CGST & SGST Breakdown above Grand Total */}
+            {(() => {
+              const halfRate = +(calculationSummary.gstRate / 2).toFixed(2);
+              const cgstAmt = Math.round((calculationSummary.totalGstAmount / 2) * 100) / 100;
+              const sgstAmt = +(calculationSummary.totalGstAmount - cgstAmt).toFixed(2);
+              const fmt = (n) => (n % 1 === 0 ? n.toLocaleString('en-IN') : n.toFixed(2));
+              return (
+                <div className="text-xs text-slate-600 font-medium flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <span>Taxable: ₹{fmt(calculationSummary.subtotalWithoutGst)}</span>
+                  <span>|</span>
+                  <span>CGST ({halfRate}%): ₹{fmt(cgstAmt)}</span>
+                  <span>|</span>
+                  <span>SGST ({halfRate}%): ₹{fmt(sgstAmt)}</span>
+                  {calculationSummary.shippingCharges > 0 && (
+                    <>
+                      <span>|</span>
+                      <span>Shipping: ₹{fmt(calculationSummary.shippingCharges)}</span>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Grand Total */}
             <div className="flex items-center gap-2">
