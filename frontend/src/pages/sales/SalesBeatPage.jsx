@@ -37,6 +37,9 @@ export default function SalesBeatPage() {
   const [skipStore, setSkipStore] = useState(null);
   const [skipReason, setSkipReason] = useState('Store Closed');
   const [rescheduleDate, setRescheduleDate] = useState('');
+  const [showCreateBeat, setShowCreateBeat] = useState(false);
+  const [customBeatName, setCustomBeatName] = useState('');
+  const [customBeatStoreIds, setCustomBeatStoreIds] = useState([]);
 
   const [leafletLoaded, setLeafletLoaded] = useState(false);
   const mapRef = useRef(null);
@@ -128,6 +131,15 @@ export default function SalesBeatPage() {
   const handleStartBeat = async (beatId) => {
     setActionLoading(true);
     try {
+      let overrideReason = '';
+      if (dailyData?.isAdminAssigned && dailyData?.defaultBeat?._id && dailyData.defaultBeat._id !== beatId) {
+        const reason = window.prompt('Switching from Admin-assigned Beat. Enter reason (optional):', 'Territory adjustment');
+        if (reason === null) {
+          setActionLoading(false);
+          return;
+        }
+        overrideReason = reason;
+      }
       let latitude = 12.9249;
       let longitude = 80.1000;
       if (navigator.geolocation) {
@@ -139,11 +151,37 @@ export default function SalesBeatPage() {
           longitude = pos.coords.longitude;
         } catch (e) {}
       }
-      await axios.post('/field-sales/beats/sessions/start', { beatId, latitude, longitude });
+      await axios.post('/field-sales/beats/sessions/start', { beatId, latitude, longitude, overrideReason });
       await fetchBeatState();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to start Beat');
     } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleQuickCreateAndStartBeat = async (name, storeIds) => {
+    if (!name || !storeIds || storeIds.length === 0) {
+      alert('Please enter a Beat name and select at least 1 store');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const code = `BT-${Date.now().toString().slice(-4)}`;
+      const createRes = await axios.post('/field-sales/beats', {
+        name: name.trim(),
+        code,
+        territory: name.trim(),
+        storeIds
+      });
+      if (createRes.data?.success && createRes.data.data?._id) {
+        setShowCreateBeat(false);
+        setCustomBeatName('');
+        setCustomBeatStoreIds([]);
+        await handleStartBeat(createRes.data.data._id);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to create Beat');
       setActionLoading(false);
     }
   };
@@ -488,19 +526,95 @@ export default function SalesBeatPage() {
 
   // DAILY BEAT SELECTION & ROUTE PREVIEW
   const availableBeats = dailyData?.availableBeats || [];
+  const storeAreas = dailyData?.storeAreas || [];
+  const allStores = dailyData?.allStores || [];
   const defaultBeat = dailyData?.defaultBeat;
   const previewBeat = availableBeats.find(b => b._id === previewBeatId) || defaultBeat;
 
   return (
     <div className="max-w-2xl mx-auto space-y-4 pb-24">
-      <div>
-        <h1 className="text-lg sm:text-xl font-black text-slate-900">Select Your Beat for Today</h1>
-        <p className="text-xs text-slate-500">{dailyData?.weekday} • {dailyData?.date}</p>
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg sm:text-xl font-black text-slate-900">Select Your Beat for Today</h1>
+          <p className="text-xs text-slate-500">{dailyData?.weekday} • {dailyData?.date}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreateBeat(prev => !prev)}
+          className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer shrink-0"
+        >
+          {showCreateBeat ? 'Close' : '+ Choose / Create Beat'}
+        </button>
       </div>
 
+      {/* Quick Create / Choose Custom Beat */}
+      {showCreateBeat && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
+          <h3 className="text-sm font-black text-slate-900">Create & Start Custom Beat</h3>
+          <input
+            type="text"
+            value={customBeatName}
+            onChange={(e) => setCustomBeatName(e.target.value)}
+            placeholder="Beat / Area Name (e.g. Tambaram Beat)"
+            className="w-full border border-slate-300 rounded-xl px-3 py-2 font-medium"
+          />
+          <div className="max-h-48 overflow-y-auto space-y-1.5">
+            {allStores.map(st => {
+              const checked = customBeatStoreIds.includes(st._id);
+              return (
+                <label key={st._id} className={`flex items-center justify-between gap-2 p-2 rounded-xl border cursor-pointer ${checked ? 'bg-amber-50 border-amber-400' : 'bg-slate-50 border-slate-200'}`}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => setCustomBeatStoreIds(prev => checked ? prev.filter(id => id !== st._id) : [...prev, st._id])}
+                    />
+                    <span className="font-bold text-slate-900 truncate">{st.name}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-500 shrink-0">{st.city || st.zone || ''}</span>
+                </label>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={actionLoading || !customBeatName || customBeatStoreIds.length === 0}
+            onClick={() => handleQuickCreateAndStartBeat(customBeatName, customBeatStoreIds)}
+            className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer disabled:opacity-50"
+          >
+            Create & Start Beat ({customBeatStoreIds.length} stores)
+          </button>
+        </div>
+      )}
+
       {availableBeats.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
-          No Beats configured yet. Ask Admin to create a Beat in Beat Management.
+        <div className="space-y-3">
+          {storeAreas.length > 0 ? (
+            <>
+              <p className="text-xs font-bold text-slate-600 px-1">Choose an Area / Store Group to start today's Beat:</p>
+              {storeAreas.map(area => (
+                <div key={area.area} className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900">{area.area}</h3>
+                    <p className="text-[11px] text-slate-500">{area.storeCount} Stores available</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => handleQuickCreateAndStartBeat(`${area.area} Beat`, area.storeIds)}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Start Beat</span>
+                  </button>
+                </div>
+              ))}
+            </>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
+              No stores or Beats found yet. Register a store in GPS Check-In or create a Beat above.
+            </div>
+          )}
         </div>
       ) : (
         <>

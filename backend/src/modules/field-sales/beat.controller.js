@@ -533,12 +533,13 @@ exports.getDailyBeats = async (req, res, next) => {
     const BeatModel = mongoose.model('Beat');
     const BeatAssignmentModel = mongoose.model('BeatAssignment');
     const BeatSessionModel = mongoose.model('BeatSession');
+    const StoreModel = mongoose.model('Store');
 
     const userId = req.user.id;
     const date = req.query.date || todayStr();
     const weekday = todayWeekday();
 
-    const [assignment, activeSession, allActiveBeats] = await Promise.all([
+    const [assignment, activeSession, allActiveBeats, allStores] = await Promise.all([
       BeatAssignmentModel.findOne({ salespersonId: userId, date }).populate({
         path: 'beatId',
         populate: { path: 'stores', select: 'name address city phone latitude longitude visitFrequency storePriority' }
@@ -549,17 +550,34 @@ exports.getDailyBeats = async (req, res, next) => {
       }),
       BeatModel.find({ status: 'ACTIVE' })
         .populate('stores', 'name address city phone latitude longitude visitFrequency storePriority')
+        .sort({ name: 1 }),
+      StoreModel.find({ isActive: { $ne: false } })
+        .select('name address city zone phone latitude longitude primaryBeatId')
         .sort({ name: 1 })
     ]);
 
-    // Filter permitted beats: either explicitly assigned to salesperson, scheduled for today, or all active if unrestricted
+    // Filter permitted beats for default suggestion, but return all active beats so salesperson can choose
     const myBeats = allActiveBeats.filter(b =>
       b.assignedSalespersons.some(id => String(id) === String(userId))
     );
-    const availableBeats = myBeats.length > 0 ? myBeats : allActiveBeats;
-
-    const scheduledToday = availableBeats.find(b => (b.workingDays || []).includes(weekday)) || availableBeats[0] || null;
+    const preferredBeats = myBeats.length > 0 ? myBeats : allActiveBeats;
+    const scheduledToday = preferredBeats.find(b => (b.workingDays || []).includes(weekday)) || preferredBeats[0] || null;
     const defaultBeat = assignment?.beatId || scheduledToday;
+
+    // Group existing stores by zone/city so salesperson can quick-start an area beat even before Admin configures Beats
+    const areaMap = new Map();
+    for (const st of allStores) {
+      const areaName = (st.zone || st.city || 'General Area').trim();
+      if (!areaMap.has(areaName)) {
+        areaMap.set(areaName, { area: areaName, storeIds: [], stores: [] });
+      }
+      const entry = areaMap.get(areaName);
+      entry.storeIds.push(st._id);
+      entry.stores.push({ _id: st._id, name: st.name, address: st.address, city: st.city });
+    }
+    const storeAreas = Array.from(areaMap.values())
+      .map(a => ({ ...a, storeCount: a.storeIds.length }))
+      .sort((a, b) => b.storeCount - a.storeCount);
 
     res.json({
       success: true,
@@ -569,7 +587,9 @@ exports.getDailyBeats = async (req, res, next) => {
         defaultBeat,
         isAdminAssigned: Boolean(assignment?.assignedByAdmin),
         activeSession,
-        availableBeats
+        availableBeats: allActiveBeats,
+        storeAreas,
+        allStores
       }
     });
   } catch (error) {
