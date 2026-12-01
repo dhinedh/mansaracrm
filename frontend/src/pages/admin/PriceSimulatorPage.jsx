@@ -2415,43 +2415,6 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
           </p>
         </div>
 
-        {/* Invoice Type Selection */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 sm:p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
-          <div className="flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-rose-600 shrink-0" />
-            <div>
-              <span className="text-[11px] sm:text-xs font-black text-slate-800 uppercase tracking-wider block">Invoice Mode:</span>
-              <span className="text-[10px] text-slate-500 font-medium">
-                {rateMode === 'EXCLUDE_TAX' ? 'Rate Exclude Tax (Taxable rate displayed without GST)' : 'Rate Include Tax (MRP is GST-inclusive)'}
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setRateMode('INCLUDE_TAX')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                rateMode === 'INCLUDE_TAX'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              Rate Incl. Tax
-            </button>
-            <button
-              type="button"
-              onClick={() => setRateMode('EXCLUDE_TAX')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                rateMode === 'EXCLUDE_TAX'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              Rate Excl. Tax
-            </button>
-          </div>
-        </div>
-
         {/* Active Quotation Sequence Tracker Banner */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 sm:p-3.5 bg-gradient-to-r from-amber-50/60 via-rose-50/50 to-white border border-rose-200/80 rounded-2xl shadow-xs">
           <div className="flex items-center gap-2.5 flex-wrap">
