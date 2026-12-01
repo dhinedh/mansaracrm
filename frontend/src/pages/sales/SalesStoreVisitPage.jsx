@@ -2192,8 +2192,8 @@ export default function SalesStoreVisitPage() {
               );
             })()}
 
-            {/* 2 Main Action Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-100">
+            {/* 2 Main Action Buttons */}
+            <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-200">
               {/* Option 1: Product Sold */}
               <button
                 type="button"
@@ -2203,27 +2203,13 @@ export default function SalesStoreVisitPage() {
                   }
                   setStockSoldModalOpen(true);
                 }}
-                className="group bg-gradient-to-br from-emerald-50 via-emerald-50/40 to-white border border-emerald-200 hover:border-emerald-400 p-4 sm:p-5 rounded-2xl text-left cursor-pointer transition-all active:scale-[0.98] shadow-2xs hover:shadow-md flex flex-col justify-between"
+                className="bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 hover:border-emerald-400 px-3 py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-2xs"
               >
-                <div>
-                  <div className="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                    <ShoppingBag className="w-6 h-6 text-emerald-700" />
-                  </div>
-                  <h3 className="text-sm font-black text-slate-900 group-hover:text-emerald-700 transition-colors flex items-center gap-1.5">
-                    Product Sold
-                    <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all text-emerald-600" />
-                  </h3>
-                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
-                    Log items sold from stock, enter quantity, generate instant bill or schedule follow-up request.
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs font-bold text-emerald-700">
-                  <span>Record Sold & Bill</span>
-                  <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-lg border border-emerald-200 font-bold">Click to Open</span>
-                </div>
+                <ShoppingBag className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span className="text-xs font-black text-emerald-950 truncate">Product Sold</span>
               </button>
 
-              {/* Option 2: Return or Replace Stock */}
+              {/* Option 2: Return, Replace or Hold */}
               <button
                 type="button"
                 onClick={() => {
@@ -2235,35 +2221,18 @@ export default function SalesStoreVisitPage() {
                   }
                   setReturnReplaceModalOpen(true);
                 }}
-                className="group bg-gradient-to-br from-amber-50 via-amber-50/40 to-white border border-amber-200 hover:border-amber-400 p-4 sm:p-5 rounded-2xl text-left cursor-pointer transition-all active:scale-[0.98] shadow-2xs hover:shadow-md flex flex-col justify-between"
+                className="bg-amber-50 hover:bg-amber-100/80 border border-amber-200 hover:border-amber-400 px-3 py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-2xs"
               >
-                <div>
-                  <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                    <RotateCcw className="w-6 h-6 text-amber-700" />
-                  </div>
-                  <h3 className="text-sm font-black text-slate-900 group-hover:text-amber-700 transition-colors flex items-center gap-1.5">
-                    Return, Replace or Hold
-                    <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all text-amber-600" />
-                  </h3>
-                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
-                    Process damaged/expired stock with Return, Replace with new SKU, or put stock on Hold with reason.
-                  </p>
-                </div>
-                <div className="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs font-bold text-amber-700">
-                  <span>Return / Replace / Hold</span>
-                  <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-lg border border-amber-200 font-bold">Click to Open</span>
-                </div>
+                <RotateCcw className="w-4 h-4 text-amber-700 shrink-0" />
+                <span className="text-xs font-black text-amber-950 truncate">Return / Replace</span>
               </button>
             </div>
 
             {/* Shelf Condition Observation Form */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3.5">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-                <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                  Quick Shelf Condition Audit
-                </h3>
-                <span className="text-[10px] text-slate-500">Optional Observations</span>
-              </div>
+            <div className="pt-2 border-t border-slate-200 sm:bg-slate-50 sm:border sm:border-slate-200 sm:rounded-2xl sm:p-4 space-y-3">
+              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
+                Shelf Condition Audit
+              </h3>
 
               <form onSubmit={handleStockAuditSubmit} className="space-y-3">
                 <div>
