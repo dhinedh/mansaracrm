@@ -2034,10 +2034,6 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                             <option value="Kilograms">kg</option>
                           </select>
                         </div>
-                        <span className="text-[9px] text-slate-500 font-mono text-center leading-tight">
-                          = {item.pieces.toLocaleString()} pcs
-                          <span className="block text-[8px] text-slate-400 font-medium">({item.cartons} ctn)</span>
-                        </span>
                       </div>
                     </td>
 
