@@ -2755,74 +2755,60 @@ export default function SalesStoreVisitPage() {
 
       {/* TAB 4: ROUTINE BEAT */}
       {activeTab === 'routine_beat' && (
-        <div className="bg-white border border-slate-200 p-4 sm:p-5 rounded-2xl max-w-lg mx-auto space-y-4 shadow-xs">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🗺️</span>
-              <div>
-                <h2 className="text-sm font-black text-slate-900">Routine Beat Route Check</h2>
-              </div>
-            </div>
-          </div>
-
+        <div className="sm:bg-white sm:border sm:border-slate-200 sm:p-5 sm:rounded-2xl max-w-lg mx-auto space-y-3.5 sm:shadow-xs">
           {/* Quick-Add Additional Visit Purposes */}
-          <div className="space-y-2">
-            <span className="block text-[10px] font-black text-slate-500 uppercase tracking-wider">
-              Add Visit Activities
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => addAndSwitchPurpose('Stock Auditing', 'stock_audit')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-900 cursor-pointer active:scale-95 transition-all"
-              >
-                <span>📦</span>
-                <span>Add Stock Audit</span>
-                {(shop360Data?.stockSummary?.totalCurrentStock || 0) > 0 && (
-                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-blue-600 text-white">
-                    {shop360Data.stockSummary.totalCurrentStock} units
-                  </span>
-                )}
-                {visitPurposes.includes('Stock Auditing') && (
-                  <span className="text-[10px] font-black text-emerald-700">✓</span>
-                )}
-              </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => addAndSwitchPurpose('Stock Auditing', 'stock_audit')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-900 cursor-pointer active:scale-95 transition-all"
+            >
+              <span>📦</span>
+              <span>Stock Audit</span>
+              {(shop360Data?.stockSummary?.totalCurrentStock || 0) > 0 && (
+                <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-blue-600 text-white">
+                  {shop360Data.stockSummary.totalCurrentStock}
+                </span>
+              )}
+              {visitPurposes.includes('Stock Auditing') && (
+                <span className="text-[10px] font-black text-emerald-700">✓</span>
+              )}
+            </button>
 
-              <button
-                type="button"
-                onClick={() => addAndSwitchPurpose('Order Booking', 'order')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-900 cursor-pointer active:scale-95 transition-all"
-              >
-                <span>🛒</span>
-                <span>Add Order Booking</span>
-                {visitPurposes.includes('Order Booking') && (
-                  <span className="text-[10px] font-black text-emerald-700">✓</span>
-                )}
-              </button>
+            <button
+              type="button"
+              onClick={() => addAndSwitchPurpose('Order Booking', 'order')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-900 cursor-pointer active:scale-95 transition-all"
+            >
+              <span>🛒</span>
+              <span>Order</span>
+              {visitPurposes.includes('Order Booking') && (
+                <span className="text-[10px] font-black text-emerald-700">✓</span>
+              )}
+            </button>
 
-              <button
-                type="button"
-                onClick={() => addAndSwitchPurpose('Payment Collection', 'payment')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 cursor-pointer active:scale-95 transition-all"
-              >
-                <span>💵</span>
-                <span>Add Payment Collection</span>
-                {(shop360Data?.totalOutstanding || 0) > 0 && (
-                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-600 text-white">
-                    ₹{Math.round(shop360Data.totalOutstanding)} due
-                  </span>
-                )}
-                {visitPurposes.includes('Payment Collection') && (
-                  <span className="text-[10px] font-black text-emerald-700">✓</span>
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => addAndSwitchPurpose('Payment Collection', 'payment')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 cursor-pointer active:scale-95 transition-all"
+            >
+              <span>💵</span>
+              <span>Payment</span>
+              {(shop360Data?.totalOutstanding || 0) > 0 && (
+                <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-600 text-white">
+                  ₹{Math.round(shop360Data.totalOutstanding)}
+                </span>
+              )}
+              {visitPurposes.includes('Payment Collection') && (
+                <span className="text-[10px] font-black text-emerald-700">✓</span>
+              )}
+            </button>
           </div>
 
-          <form onSubmit={handleBeatSubmit} className="space-y-3.5 text-xs">
+          <form onSubmit={handleBeatSubmit} className="space-y-3 text-xs">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                Beat Visit Type
+                Visit Type
               </label>
               <select
                 value={beatVisitType}
@@ -2880,34 +2866,34 @@ export default function SalesStoreVisitPage() {
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                Merchant Feedback / Discussion Summary *
+                Feedback / Notes *
               </label>
               <textarea
-                rows="3"
+                rows="2"
                 required
                 value={beatFeedback}
                 onChange={(e) => setBeatFeedback(e.target.value)}
-                placeholder="Discussed competitor schemes, margin satisfaction, next purchase date..."
+                placeholder="Store feedback or discussion notes..."
                 className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 shadow-2xs"
               />
             </div>
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                Competitor Presence & Counter Observations
+                Competitor Notes
               </label>
               <input
                 type="text"
                 value={competitorNotes}
                 onChange={(e) => setCompetitorNotes(e.target.value)}
-                placeholder="Competitor brands visible on shelf or offering higher schemes..."
+                placeholder="Competitor brands or shelf notes..."
                 className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 shadow-2xs"
               />
             </div>
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                Next Suggested Beat Visit Date
+                Next Visit Date
               </label>
               <input
                 type="date"
@@ -2922,7 +2908,7 @@ export default function SalesStoreVisitPage() {
               disabled={beatSubmitting}
               className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-sm disabled:opacity-50"
             >
-              {beatSubmitting ? 'Submitting Beat Log...' : 'Record Beat Visit Log'}
+              {beatSubmitting ? 'Saving...' : 'Save Beat Log'}
             </button>
           </form>
         </div>
