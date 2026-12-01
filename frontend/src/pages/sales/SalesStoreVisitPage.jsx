@@ -90,7 +90,8 @@ export default function SalesStoreVisitPage() {
   // Stock Actions: Product Sold Modal
   const [stockSoldModalOpen, setStockSoldModalOpen] = useState(false);
   const [soldProductId, setSoldProductId] = useState('');
-  const [soldQty, setSoldQty] = useState(1);
+  const [soldQty, setSoldQty] = useState(0);
+  const [availableStockInput, setAvailableStockInput] = useState(0);
   const [soldPaymentMethod, setSoldPaymentMethod] = useState('CASH');
   const [soldShowFollowUp, setSoldShowFollowUp] = useState(false);
   const [soldFollowUpDate, setSoldFollowUpDate] = useState('');
@@ -560,13 +561,25 @@ export default function SalesStoreVisitPage() {
   };
 
   const handleGenerateBillForSold = async () => {
-    const selectedItem = catalogue.find(item => item._id === (soldProductId || catalogue[0]?._id));
-    if (!selectedItem) {
-      alert('Please select a sold product.');
+    const stockList = (shop360Data?.stockSummary?.productsBreakdown || []).filter(
+      item => (item.currentStock || item.suppliedStock || 0) > 0
+    );
+    const activeId = String(soldProductId || stockList[0]?.productId || stockList[0]?._id || catalogue[0]?._id || '');
+    const stockItem = stockList.find(item => String(item.productId || item._id || item.id) === activeId);
+    const catalogItem = catalogue.find(item => String(item._id || item.id) === activeId);
+    const productName = stockItem?.productName || catalogItem?.name;
+    const productId = stockItem?.productId || catalogItem?._id || activeId;
+
+    if (!productId || !productName) {
+      alert('Please select a product.');
       return;
     }
-    const qty = parseInt(soldQty, 10) || 1;
-    const price = parseFloat(selectedItem.mrp || selectedItem.price || 0);
+    const qty = parseInt(soldQty, 10) || 0;
+    if (qty <= 0) {
+      alert('Available stock must be less than current stock to calculate sold quantity.');
+      return;
+    }
+    const price = parseFloat(catalogItem?.mrp || catalogItem?.price || stockItem?.price || 0);
 
     setSoldSubmitting(true);
     try {
@@ -574,8 +587,8 @@ export default function SalesStoreVisitPage() {
         storeId: store?._id,
         dealerId: store?.dealerId?._id || store?.dealerId,
         items: [{
-          productId: selectedItem._id,
-          productName: selectedItem.name,
+          productId,
+          productName,
           quantity: qty,
           unitPrice: price,
           totalPrice: qty * price
@@ -583,14 +596,15 @@ export default function SalesStoreVisitPage() {
         paymentMethod: soldPaymentMethod,
         billingReason: 'Shelf Stock Sold Out',
         resultStatus: 'ORDER_BOOKED',
-        notes: `Instant bill for product sold from stock at ${store?.name}`
+        notes: `Instant bill for product sold from stock at ${store?.name} (Available updated: ${availableStockInput})`
       };
 
       const res = await axios.post('/field-sales/invoices/issue', payload);
       if (res.data?.success) {
         alert(`Bill generated successfully! Invoice #${res.data.data.invoiceNumber} for ₹${(qty * price).toFixed(2)}`);
         setStockSoldModalOpen(false);
-        setSoldQty(1);
+        setSoldQty(0);
+        setAvailableStockInput(0);
         fetchCustomer360(store._id);
       }
     } catch (err) {
@@ -2194,19 +2208,30 @@ export default function SalesStoreVisitPage() {
 
             {/* 2 Main Action Buttons */}
             <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-200">
-              {/* Option 1: Product Sold */}
+              {/* Option 1: Update Available Stock */}
               <button
                 type="button"
                 onClick={() => {
-                  if (!soldProductId && catalogue.length > 0) {
-                    setSoldProductId(catalogue[0]._id);
+                  const stockList = (shop360Data?.stockSummary?.productsBreakdown || []).filter(
+                    item => (item.currentStock || item.suppliedStock || 0) > 0
+                  );
+                  const firstStock = stockList[0];
+                  if (firstStock) {
+                    const initStock = firstStock.currentStock || firstStock.suppliedStock || 0;
+                    setSoldProductId(firstStock.productId || firstStock._id || firstStock.id);
+                    setAvailableStockInput(initStock);
+                    setSoldQty(0);
+                  } else if (catalogue.length > 0) {
+                    setSoldProductId(catalogue[0]._id || catalogue[0].id);
+                    setAvailableStockInput(0);
+                    setSoldQty(0);
                   }
                   setStockSoldModalOpen(true);
                 }}
                 className="bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 hover:border-emerald-400 px-3 py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-2xs"
               >
                 <ShoppingBag className="w-4 h-4 text-emerald-700 shrink-0" />
-                <span className="text-xs font-black text-emerald-950 truncate">Product Sold</span>
+                <span className="text-xs font-black text-emerald-950 truncate">Update Stock</span>
               </button>
 
               {/* Option 2: Return, Replace or Hold */}
@@ -2438,7 +2463,7 @@ export default function SalesStoreVisitPage() {
                   <ShoppingBag className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">Product Sold - Generate Bill / Follow Up</h3>
+                  <h3 className="text-sm font-black text-slate-900">Update Available Stock</h3>
                   <p className="text-[11px] text-slate-500">
                     Store: <span className="text-emerald-700 font-bold">{store.name}</span>
                   </p>
@@ -2453,63 +2478,119 @@ export default function SalesStoreVisitPage() {
               </button>
             </div>
 
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
-                  Select Sold Product *
-                </label>
-                <select
-                  value={soldProductId || catalogue[0]?._id}
-                  onChange={(e) => setSoldProductId(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 font-medium shadow-2xs"
-                >
-                  {catalogue.map((p, idx) => (
-                    <option key={p._id ? `${p._id}-${idx}` : `sold-opt-${idx}`} value={p._id || p.id}>
-                      {p.name} — ₹{p.price !== undefined && p.price !== null && p.price !== '' ? p.price : (p.mrp || 0)} / {p.unit || 'PCS'}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            {(() => {
+              const stockList = (shop360Data?.stockSummary?.productsBreakdown || []).filter(
+                item => (item.currentStock || item.suppliedStock || 0) > 0
+              );
+              const productOptions = stockList.length > 0
+                ? stockList.map(item => ({
+                    id: String(item.productId || item._id || item.id),
+                    name: item.productName,
+                    currentStock: item.currentStock || item.suppliedStock || 0,
+                    price: parseFloat(
+                      catalogue.find(c => String(c._id || c.id) === String(item.productId || item._id || item.id))?.mrp ||
+                      catalogue.find(c => String(c._id || c.id) === String(item.productId || item._id || item.id))?.price ||
+                      item.price ||
+                      0
+                    ),
+                    unit: item.unit || 'PCS'
+                  }))
+                : catalogue.map(p => ({
+                    id: String(p._id || p.id),
+                    name: p.name,
+                    currentStock: 0,
+                    price: parseFloat(p.mrp || p.price || 0),
+                    unit: p.unit || 'PCS'
+                  }));
 
-              <div>
-                <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
-                  Quantity Sold *
-                </label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSoldQty(prev => Math.max(1, (parseInt(prev, 10) || 1) - 1))}
-                    className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer active:scale-95"
-                  >
-                    -
-                  </button>
-                  <input
-                    type="number"
-                    min="1"
-                    value={soldQty}
-                    onChange={(e) => setSoldQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    className="flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-center text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500 font-mono shadow-2xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setSoldQty(prev => (parseInt(prev, 10) || 0) + 1)}
-                    className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer active:scale-95"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
+              const activeOpt = productOptions.find(o => o.id === String(soldProductId)) || productOptions[0];
+              const currentStock = activeOpt?.currentStock || 0;
+              const availVal = Math.max(0, Math.min(currentStock > 0 ? currentStock : 9999, parseInt(availableStockInput, 10) || 0));
+              const calcSold = Math.max(0, currentStock - availVal);
+              const total = calcSold * (activeOpt?.price || 0);
 
-              {(() => {
-                const p = catalogue.find(item => String(item._id || item.id) === String(soldProductId || catalogue[0]?._id || catalogue[0]?.id));
-                const price = parseFloat(p?.price !== undefined && p?.price !== null && p?.price !== '' ? p.price : (p?.mrp || 0));
-                const total = (parseInt(soldQty, 10) || 1) * price;
-                return (
+              return (
+                <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+                  <div>
+                    <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
+                      Select Product *
+                    </label>
+                    <select
+                      value={activeOpt?.id || ''}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        const nextOpt = productOptions.find(o => o.id === nextId);
+                        const nextCur = nextOpt?.currentStock || 0;
+                        setSoldProductId(nextId);
+                        setAvailableStockInput(nextCur);
+                        setSoldQty(0);
+                      }}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-500 font-medium shadow-2xs"
+                    >
+                      {productOptions.map((opt, idx) => (
+                        <option key={`${opt.id}-${idx}`} value={opt.id}>
+                          {opt.name} — Current: {opt.currentStock} {opt.unit} (₹{opt.price})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="font-bold text-slate-700 uppercase text-[11px]">
+                        Available Stock Now *
+                      </label>
+                      <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-lg border border-blue-200">
+                        Current: {currentStock} {activeOpt?.unit || 'PCS'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.max(0, availVal - 1);
+                          setAvailableStockInput(next);
+                          setSoldQty(Math.max(0, currentStock - next));
+                        }}
+                        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer active:scale-95"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        min="0"
+                        max={currentStock > 0 ? currentStock : undefined}
+                        value={availableStockInput}
+                        onChange={(e) => {
+                          const raw = parseInt(e.target.value, 10);
+                          const next = isNaN(raw) ? 0 : Math.max(0, currentStock > 0 ? Math.min(currentStock, raw) : raw);
+                          setAvailableStockInput(next);
+                          setSoldQty(Math.max(0, currentStock - next));
+                        }}
+                        className="flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-center text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500 font-mono shadow-2xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = currentStock > 0 ? Math.min(currentStock, availVal + 1) : availVal + 1;
+                          setAvailableStockInput(next);
+                          setSoldQty(Math.max(0, currentStock - next));
+                        }}
+                        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer active:scale-95"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex items-center justify-between shadow-2xs">
                     <div>
-                      <p className="font-bold text-slate-900 text-xs">{p?.name || 'Selected Product'}</p>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        Rate: ₹{price.toFixed(2)} × {soldQty} {p?.unit || 'PCS'}
+                      <span className="text-[10px] text-emerald-800 uppercase font-bold block">Auto-Calculated Sold</span>
+                      <p className="font-black text-slate-900 text-sm font-mono mt-0.5">
+                        {calcSold} {activeOpt?.unit || 'PCS'}
+                        <span className="text-[11px] font-medium text-slate-500 ml-1.5">
+                          ({currentStock} &minus; {availVal})
+                        </span>
                       </p>
                     </div>
                     <div className="text-right">
@@ -2517,8 +2598,6 @@ export default function SalesStoreVisitPage() {
                       <span className="text-base font-black text-emerald-700 font-mono">₹{total.toFixed(2)}</span>
                     </div>
                   </div>
-                );
-              })()}
 
               <div>
                 <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
@@ -2592,12 +2671,14 @@ export default function SalesStoreVisitPage() {
                 )}
               </div>
             </div>
+              );
+            })()}
 
             <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row gap-2.5">
               <button
                 type="button"
                 onClick={handleGenerateBillForSold}
-                disabled={soldSubmitting}
+                disabled={soldSubmitting || soldQty <= 0}
                 className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2.5 px-4 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-md shadow-emerald-600/20 disabled:opacity-50 flex items-center justify-center gap-1.5"
               >
                 <Receipt className="w-4 h-4" />
