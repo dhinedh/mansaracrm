@@ -87,6 +87,7 @@ const SalesDashboard = lazy(() => import('./pages/sales/SalesDashboard'));
 const SalesVisitsPage = lazy(() => import('./pages/sales/SalesVisitsPage'));
 const SalesGpsCheckInPage = lazy(() => import('./pages/sales/SalesGpsCheckInPage'));
 const SalesCheckInPurposePage = lazy(() => import('./pages/sales/SalesCheckInPurposePage'));
+const SalesBeatPage = lazy(() => import('./pages/sales/SalesBeatPage'));
 const SalesProductsPage = lazy(() => import('./pages/sales/SalesProductsPage'));
 const SalesOrdersPage = lazy(() => import('./pages/sales/SalesOrdersPage'));
 const SalesCollectionsPage = lazy(() => import('./pages/sales/SalesCollectionsPage'));
@@ -560,6 +561,7 @@ export default function App() {
           <Route path="dashboard" element={<SalesDashboard />} />
           <Route path="checkin" element={<SalesGpsCheckInPage />} />
           <Route path="checkin/purpose" element={<SalesCheckInPurposePage />} />
+          <Route path="beat" element={<SalesBeatPage />} />
           <Route path="gps" element={<Navigate to="/sales/checkin" replace />} />
           <Route path="visits" element={<SalesVisitsPage />} />
           <Route path="store-visit" element={<SalesStoreVisitPage />} />

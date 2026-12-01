@@ -494,6 +494,10 @@ const StoreSchema = new Schema({
   isLocationVerified: { type: Boolean, default: false },
   locationStatus: { type: String, enum: ['PENDING_COORDINATES', 'COORDINATES_CAPTURED', 'VERIFIED'], default: 'PENDING_COORDINATES' },
   manualAddress: { type: String },
+  primaryBeatId: { type: Schema.Types.ObjectId, ref: 'Beat', default: null },
+  visitFrequency: { type: String, enum: ['DAILY', 'THRICE_WEEKLY', 'TWICE_WEEKLY', 'WEEKLY', 'MONTHLY'], default: 'WEEKLY' },
+  storePriority: { type: String, enum: ['HIGH', 'MEDIUM', 'REGULAR', 'LOW'], default: 'REGULAR' },
+  gpsAccuracy: { type: Number, default: null },
   addressVerificationNotes: { type: String },
   // B2C Stock Configuration (freeze workflow)
   stockStatus: { type: String, enum: ['DRAFT', 'FROZEN'], default: 'DRAFT' },
@@ -1742,6 +1746,85 @@ RawMaterialItemSchema.virtual('category', {
 });
 
 
+// Beat & Route Management Schemas
+const BeatSchema = new Schema({
+  name: { type: String, required: true, trim: true },
+  code: { type: String, required: true, unique: true, trim: true, uppercase: true },
+  territory: { type: String, default: '' },
+  assignedSalespersons: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+  workingDays: { type: [String], default: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] },
+  boundary: {
+    centerLat: { type: Number, default: null },
+    centerLng: { type: Number, default: null },
+    radiusKm: { type: Number, default: 5 },
+    polygon: { type: [[Number]], default: [] } // [[lat, lng], ...]
+  },
+  stores: [{ type: Schema.Types.ObjectId, ref: 'Store' }],
+  plannedRoute: [{
+    storeId: { type: Schema.Types.ObjectId, ref: 'Store', required: true },
+    sequence: { type: Number, required: true },
+    distanceFromPrevKm: { type: Number, default: 0 },
+    etaMin: { type: Number, default: 0 }
+  }],
+  estimatedDistanceKm: { type: Number, default: 0 },
+  estimatedDurationMin: { type: Number, default: 0 },
+  status: { type: String, enum: ['ACTIVE', 'INACTIVE'], default: 'ACTIVE' },
+  createdBy: { type: Schema.Types.ObjectId, ref: 'User' }
+}, {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+
+const BeatAssignmentSchema = new Schema({
+  beatId: { type: Schema.Types.ObjectId, ref: 'Beat', required: true },
+  salespersonId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  date: { type: String, required: true }, // YYYY-MM-DD
+  dayOfWeek: { type: String },
+  assignedByAdmin: { type: Boolean, default: true },
+  overrideReason: { type: String, default: '' },
+  status: { type: String, enum: ['ASSIGNED', 'STARTED', 'COMPLETED', 'OVERRIDDEN'], default: 'ASSIGNED' }
+}, {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+
+const BeatSessionSchema = new Schema({
+  beatId: { type: Schema.Types.ObjectId, ref: 'Beat', required: true },
+  salespersonId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  date: { type: String, required: true }, // YYYY-MM-DD
+  startTime: { type: Date, default: Date.now },
+  endTime: { type: Date, default: null },
+  startLat: { type: Number, default: null },
+  startLng: { type: Number, default: null },
+  endLat: { type: Number, default: null },
+  endLng: { type: Number, default: null },
+  status: { type: String, enum: ['IN_PROGRESS', 'COMPLETED'], default: 'IN_PROGRESS' },
+  plannedStops: [{
+    storeId: { type: Schema.Types.ObjectId, ref: 'Store' },
+    sequence: { type: Number }
+  }],
+  actualStops: [{
+    storeId: { type: Schema.Types.ObjectId, ref: 'Store' },
+    sequence: { type: Number },
+    visitId: { type: String },
+    visitedAt: { type: Date },
+    skipped: { type: Boolean, default: false },
+    skipReason: { type: String, default: '' },
+    deviationReason: { type: String, default: '' }
+  }],
+  totalDistanceKm: { type: Number, default: 0 }
+}, {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+
+const Beat = mongoose.model('Beat', BeatSchema, 'beats');
+const BeatAssignment = mongoose.model('BeatAssignment', BeatAssignmentSchema, 'beat_assignments');
+const BeatSession = mongoose.model('BeatSession', BeatSessionSchema, 'beat_sessions');
+
 // Compile Models
 const User = mongoose.model('User', UserSchema, 'users');
 const Dealer = mongoose.model('Dealer', DealerSchema, 'dealers');
@@ -2976,6 +3059,9 @@ const prisma = {
   marketingEvent: new PrismaCollectionWrapper('MarketingEvent'),
   bulkUploadHistory: new PrismaCollectionWrapper('BulkUploadHistory'),
   storeStock: new PrismaCollectionWrapper('StoreStock'),
+  beat: new PrismaCollectionWrapper('Beat'),
+  beatAssignment: new PrismaCollectionWrapper('BeatAssignment'),
+  beatSession: new PrismaCollectionWrapper('BeatSession'),
 
   $transaction: async (fn) => {
     // Run transactions sequentially on standalone local MongoDB instances

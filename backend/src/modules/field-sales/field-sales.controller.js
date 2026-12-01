@@ -449,6 +449,34 @@ exports.checkOutVisit = async (req, res, next) => {
       }
     }
 
+    // B2. Record stop completion in active BeatSession if one is running today
+    if (storeId && visit.salespersonId) {
+      try {
+        const BeatSessionModel = mongoose.model('BeatSession');
+        const today = new Date().toISOString().split('T')[0];
+        const activeSession = await BeatSessionModel.findOne({
+          salespersonId: visit.salespersonId,
+          date: today,
+          status: 'IN_PROGRESS'
+        });
+        if (activeSession) {
+          const idx = activeSession.actualStops.findIndex(a => String(a.storeId) === String(storeId));
+          const stopObj = {
+            storeId,
+            sequence: idx >= 0 ? activeSession.actualStops[idx].sequence : activeSession.actualStops.length + 1,
+            visitId: String(id),
+            visitedAt: new Date(),
+            skipped: false
+          };
+          if (idx >= 0) activeSession.actualStops[idx] = stopObj;
+          else activeSession.actualStops.push(stopObj);
+          await activeSession.save();
+        }
+      } catch (e) {
+        console.warn('BeatSession stop sync skipped:', e.message);
+      }
+    }
+
     // C. Safely cascade collected payments to open invoices
     let remainingPayment = parseFloat(paymentsCollected || 0);
     if (remainingPayment > 0 && storeId) {

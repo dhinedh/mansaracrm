@@ -1,0 +1,459 @@
+// src/pages/sales/SalesBeatPage.jsx
+import React, { useState, useEffect, useRef } from 'react';
+import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
+import {
+  MapPin, Navigation, Play, CheckCircle2, Clock, Store,
+  ArrowRight, Flag, RefreshCw, ChevronRight, AlertCircle
+} from 'lucide-react';
+
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return new Promise((resolve) => {
+    if (!document.getElementById('leaflet-css')) {
+      const link = document.createElement('link');
+      link.id = 'leaflet-css';
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+    }
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.onload = () => resolve();
+    document.body.appendChild(script);
+  });
+}
+
+export default function SalesBeatPage() {
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [dailyData, setDailyData] = useState(null);
+  const [activeSessionData, setActiveSessionData] = useState(null);
+  const [previewBeatId, setPreviewBeatId] = useState('');
+  const [previewStops, setPreviewStops] = useState([]);
+  const [selectedStopId, setSelectedStopId] = useState(null);
+  const [eodSummary, setEodSummary] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const [leafletLoaded, setLeafletLoaded] = useState(false);
+  const mapRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const layerRef = useRef(null);
+
+  const fetchBeatState = async () => {
+    setLoading(true);
+    try {
+      const [dailyRes, activeRes] = await Promise.all([
+        axios.get('/field-sales/beats/daily'),
+        axios.get('/field-sales/beats/sessions/active')
+      ]);
+      if (dailyRes.data?.success) {
+        setDailyData(dailyRes.data.data);
+        const defId = dailyRes.data.data.defaultBeat?._id;
+        if (defId && !previewBeatId) setPreviewBeatId(defId);
+      }
+      if (activeRes.data?.success && activeRes.data.hasActiveSession) {
+        setActiveSessionData(activeRes.data.data);
+        if (activeRes.data.data.beat?._id) {
+          setPreviewBeatId(activeRes.data.data.beat._id);
+        }
+      } else {
+        setActiveSessionData(null);
+      }
+    } catch (err) {
+      console.error('Failed to load daily beats:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBeatState();
+    loadLeaflet().then(() => setLeafletLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    if (!previewBeatId) return;
+    axios.get(`/field-sales/beats/${previewBeatId}/route`)
+      .then(res => {
+        if (res.data?.success) setPreviewStops(res.data.data.stops || []);
+      })
+      .catch(() => {});
+  }, [previewBeatId]);
+
+  useEffect(() => {
+    if (!leafletLoaded || !mapRef.current || previewStops.length === 0) return;
+    const L = window.L;
+    if (!mapInstanceRef.current) {
+      mapInstanceRef.current = L.map(mapRef.current).setView([12.9249, 80.1000], 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+      }).addTo(mapInstanceRef.current);
+      layerRef.current = L.layerGroup().addTo(mapInstanceRef.current);
+    }
+    const layer = layerRef.current;
+    layer.clearLayers();
+
+    const coords = [];
+    previewStops.forEach((stop, idx) => {
+      const st = stop.store;
+      if (st?.latitude != null && st?.longitude != null) {
+        const pt = [Number(st.latitude), Number(st.longitude)];
+        coords.push(pt);
+        const isSel = selectedStopId === st._id;
+        const icon = L.divIcon({
+          className: 'sales-stop-pin',
+          html: `<div style="background:${isSel ? '#0f172a' : '#f59e0b'};color:${isSel ? '#fff' : '#0f172a'};font-weight:900;width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:11px;">${idx + 1}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+        const marker = L.marker(pt, { icon }).bindPopup(`<b>#${idx + 1} ${st.name}</b><br/>${st.address || ''}`);
+        marker.on('click', () => setSelectedStopId(st._id));
+        marker.addTo(layer);
+      }
+    });
+
+    if (coords.length > 1) {
+      L.polyline(coords, { color: '#d97706', weight: 3, dashArray: '6 4' }).addTo(layer);
+    }
+    if (coords.length > 0) {
+      mapInstanceRef.current.fitBounds(coords, { padding: [25, 25] });
+    }
+    setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
+  }, [leafletLoaded, previewStops, selectedStopId]);
+
+  const handleStartBeat = async (beatId) => {
+    setActionLoading(true);
+    try {
+      let latitude = 12.9249;
+      let longitude = 80.1000;
+      if (navigator.geolocation) {
+        try {
+          const pos = await new Promise((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 4000 })
+          );
+          latitude = pos.coords.latitude;
+          longitude = pos.coords.longitude;
+        } catch (e) {}
+      }
+      await axios.post('/field-sales/beats/sessions/start', { beatId, latitude, longitude });
+      await fetchBeatState();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to start Beat');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCompleteBeat = async () => {
+    if (!activeSessionData?.session?._id) return;
+    setActionLoading(true);
+    try {
+      const res = await axios.post(`/field-sales/beats/sessions/${activeSessionData.session._id}/complete`, {});
+      if (res.data?.success) {
+        setEodSummary(res.data.data.summary);
+        setActiveSessionData(null);
+      }
+    } catch (err) {
+      alert('Failed to complete Beat');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCheckInStore = async (st) => {
+    if (!st) return;
+    setActionLoading(true);
+    try {
+      const res = await axios.post('/field-sales/visits/check-in', {
+        storeId: st._id,
+        dealerId: st.dealerId?._id || st.dealerId,
+        visitorName: 'Sales Representative',
+        purpose: 'AUTO',
+        latitude: st.latitude || 12.9249,
+        longitude: st.longitude || 80.1000,
+        remarks: `Beat Check-In at ${st.name}`
+      });
+      if (res.data?.success) {
+        const visit = res.data.data;
+        const activeData = {
+          visit,
+          store: st,
+          purpose: visit.purpose || 'Routine Beat',
+          startedAt: new Date().toISOString()
+        };
+        localStorage.setItem('mansara_active_visit', JSON.stringify(activeData));
+        navigate(`/sales/store-visit/${st._id}`, { state: activeData });
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Check-in failed');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openDirections = (st) => {
+    if (st?.latitude != null && st?.longitude != null) {
+      window.open(`https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`, '_blank');
+    } else if (st?.address) {
+      window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(st.address)}`, '_blank');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="py-16 text-center text-xs font-bold text-slate-500">Loading Today's Beat...</div>
+    );
+  }
+
+  // END-OF-DAY SUMMARY VIEW
+  if (eodSummary) {
+    return (
+      <div className="max-w-lg mx-auto space-y-4 pb-20">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-2">
+          <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
+          <h2 className="text-lg font-black text-slate-900">Daily Beat Completed!</h2>
+          <p className="text-xs text-slate-600">{eodSummary.beatName}</p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 text-center">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+            <div className="text-xl font-black text-slate-900">{eodSummary.visited} / {eodSummary.totalAssigned}</div>
+            <div className="text-[11px] font-bold text-slate-500">Stores Visited</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+            <div className="text-xl font-black text-amber-600">{eodSummary.actualDistanceKm} km</div>
+            <div className="text-[11px] font-bold text-slate-500">Distance Covered</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+            <div className="text-xl font-black text-emerald-600">{eodSummary.ordersTaken}</div>
+            <div className="text-[11px] font-bold text-slate-500">Orders Taken</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5">
+            <div className="text-xl font-black text-blue-600">{eodSummary.paymentCollections}</div>
+            <div className="text-[11px] font-bold text-slate-500">Payments Collected</div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => { setEodSummary(null); fetchBeatState(); }}
+          className="w-full py-3 rounded-xl bg-slate-900 text-white font-black text-xs cursor-pointer"
+        >
+          Back to Daily Beats
+        </button>
+      </div>
+    );
+  }
+
+  // ACTIVE BEAT DASHBOARD
+  if (activeSessionData) {
+    const { beat, totalStores, completedCount, remainingCount, progressPct, nextPlannedStop, plannedList } = activeSessionData;
+    return (
+      <div className="max-w-2xl mx-auto space-y-4 pb-24">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                Today's Active Beat • In Progress
+              </span>
+              <h1 className="text-lg font-black text-slate-900 mt-1">{beat?.name}</h1>
+            </div>
+            <button
+              type="button"
+              disabled={actionLoading}
+              onClick={handleCompleteBeat}
+              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer"
+            >
+              Finish Beat
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center pt-1">
+            <div className="bg-slate-50 rounded-xl p-2.5">
+              <div className="text-lg font-black text-slate-900">{totalStores}</div>
+              <div className="text-[10px] font-bold text-slate-500">Total</div>
+            </div>
+            <div className="bg-emerald-50 rounded-xl p-2.5">
+              <div className="text-lg font-black text-emerald-700">{completedCount}</div>
+              <div className="text-[10px] font-bold text-emerald-700">Completed</div>
+            </div>
+            <div className="bg-amber-50 rounded-xl p-2.5">
+              <div className="text-lg font-black text-amber-700">{remainingCount}</div>
+              <div className="text-[10px] font-bold text-amber-700">Remaining</div>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between text-[11px] font-bold text-slate-600">
+              <span>Beat Progress</span>
+              <span>{progressPct}%</span>
+            </div>
+            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div className="h-full bg-emerald-500 transition-all" style={{ width: `${progressPct}%` }} />
+            </div>
+          </div>
+        </div>
+
+        {/* Next Planned Store */}
+        {nextPlannedStop?.store && (
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase text-amber-800">Next Planned Store (#{nextPlannedStop.sequence})</span>
+            </div>
+            <div>
+              <h3 className="text-base font-black text-slate-900">{nextPlannedStop.store.name}</h3>
+              <p className="text-xs text-slate-600">{nextPlannedStop.store.address || nextPlannedStop.store.city}</p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => openDirections(nextPlannedStop.store)}
+                className="flex-1 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Navigation className="w-3.5 h-3.5 text-blue-600" />
+                <span>Directions</span>
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={() => handleCheckInStore(nextPlannedStop.store)}
+                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Check-In</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Route Map */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-2.5">
+          <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100" />
+        </div>
+
+        {/* Planned Route List */}
+        <div className="space-y-2">
+          <h3 className="text-xs font-black uppercase text-slate-500 px-1">Planned Route Stops</h3>
+          {plannedList.map((item) => (
+            <div
+              key={item.store._id}
+              onClick={() => setSelectedStopId(item.store._id)}
+              className={`p-3 rounded-2xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                item.status === 'COMPLETED'
+                  ? 'bg-emerald-50/50 border-emerald-200'
+                  : selectedStopId === item.store._id
+                  ? 'bg-amber-50 border-amber-400'
+                  : 'bg-white border-slate-200'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className={`w-6 h-6 rounded-full font-black flex items-center justify-center shrink-0 text-[11px] ${
+                  item.status === 'COMPLETED' ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-800'
+                }`}>
+                  {item.sequence}
+                </span>
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 truncate">{item.store.name}</div>
+                  <div className="text-[11px] text-slate-500 truncate">{item.store.address || item.store.city}</div>
+                </div>
+              </div>
+              {item.status === 'COMPLETED' ? (
+                <span className="text-[10px] font-black text-emerald-700 shrink-0">Visited ✓</span>
+              ) : (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); openDirections(item.store); }}
+                    className="p-1.5 rounded-lg bg-slate-100 text-blue-600 cursor-pointer"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleCheckInStore(item.store); }}
+                    className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black cursor-pointer"
+                  >
+                    Check-In
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // DAILY BEAT SELECTION & ROUTE PREVIEW
+  const availableBeats = dailyData?.availableBeats || [];
+  const defaultBeat = dailyData?.defaultBeat;
+  const previewBeat = availableBeats.find(b => b._id === previewBeatId) || defaultBeat;
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-4 pb-24">
+      <div>
+        <h1 className="text-lg sm:text-xl font-black text-slate-900">Select Your Beat for Today</h1>
+        <p className="text-xs text-slate-500">{dailyData?.weekday} • {dailyData?.date}</p>
+      </div>
+
+      {availableBeats.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
+          No Beats configured yet. Ask Admin to create a Beat in Beat Management.
+        </div>
+      ) : (
+        <>
+          <div className="space-y-2.5">
+            {availableBeats.map(b => {
+              const isDefault = defaultBeat?._id === b._id;
+              const isSelected = previewBeat?._id === b._id;
+              return (
+                <div
+                  key={b._id}
+                  onClick={() => setPreviewBeatId(b._id)}
+                  className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-2 ${
+                    isSelected ? 'bg-amber-50/60 border-amber-500' : 'bg-white border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-900 text-white">
+                        {isDefault && dailyData?.isAdminAssigned ? 'Admin Assigned' : b.code}
+                      </span>
+                      <h3 className="text-sm font-black text-slate-900 mt-1">{b.name}</h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={(e) => { e.stopPropagation(); handleStartBeat(b._id); }}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Start Beat</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-4 text-[11px] font-bold text-slate-600">
+                    <span>{b.stores?.length || 0} Stores</span>
+                    <span>{b.estimatedDistanceKm || 0} km</span>
+                    <span>~{Math.round((b.estimatedDurationMin || 0) / 60 * 10) / 10} hrs</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {previewBeat && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-black text-slate-800">Route Preview: {previewBeat.name}</span>
+                <span className="text-[11px] text-slate-500">{previewStops.length} stops</span>
+              </div>
+              <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100" />
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

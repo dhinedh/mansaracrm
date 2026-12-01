@@ -503,6 +503,14 @@ export default function SalesGpsCheckInPage() {
       const res = await axios.post('/field-sales/shops', payload);
       if (res.data?.success) {
         const createdShop = res.data.data;
+        // Auto-assign newly registered store to matching Beat boundary via GPS
+        try {
+          await axios.post('/field-sales/stores/auto-assign-beat', {
+            storeId: createdShop._id,
+            latitude: currentCoords?.latitude,
+            longitude: currentCoords?.longitude
+          });
+        } catch (e) {}
         setRegisterModalOpen(false);
         // Refresh shops list
         await fetchShops(currentCoords?.latitude, currentCoords?.longitude);

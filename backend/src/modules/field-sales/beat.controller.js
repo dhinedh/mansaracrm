@@ -1,0 +1,899 @@
+const mongoose = require('mongoose');
+const prisma = require('../../config/database');
+
+// ─── GEO & ROUTE HELPERS ─────────────────────────────────────────────────────
+
+function toRad(deg) {
+  return (deg * Math.PI) / 180;
+}
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  if (
+    lat1 == null || lng1 == null || lat2 == null || lng2 == null ||
+    Number.isNaN(Number(lat1)) || Number.isNaN(Number(lng1)) ||
+    Number.isNaN(Number(lat2)) || Number.isNaN(Number(lng2))
+  ) {
+    return 0;
+  }
+  const R = 6371;
+  const dLat = toRad(Number(lat2) - Number(lat1));
+  const dLng = toRad(Number(lng2) - Number(lng1));
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(Number(lat1))) * Math.cos(toRad(Number(lat2))) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 100) / 100;
+}
+
+function pointInPolygon(lat, lng, polygon) {
+  if (!Array.isArray(polygon) || polygon.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = Number(polygon[i][0]);
+    const yi = Number(polygon[i][1]);
+    const xj = Number(polygon[j][0]);
+    const yj = Number(polygon[j][1]);
+    const intersect =
+      yi > lng !== yj > lng &&
+      lat < ((xj - xi) * (lng - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function computeRouteMetrics(orderedStores) {
+  let totalDist = 0;
+  let totalEtaMin = 0;
+  const plannedRoute = orderedStores.map((st, idx) => {
+    let dist = 0;
+    if (idx > 0) {
+      const prev = orderedStores[idx - 1];
+      dist = haversineKm(prev.latitude, prev.longitude, st.latitude, st.longitude);
+    }
+    const travelMin = dist > 0 ? Math.max(3, Math.round(dist * 2.8)) : 0;
+    const stopServiceMin = 15;
+    totalDist += dist;
+    totalEtaMin += travelMin + stopServiceMin;
+    return {
+      storeId: st._id,
+      sequence: idx + 1,
+      distanceFromPrevKm: dist,
+      etaMin: travelMin
+    };
+  });
+
+  return {
+    plannedRoute,
+    estimatedDistanceKm: Math.round(totalDist * 100) / 100,
+    estimatedDurationMin: totalEtaMin
+  };
+}
+
+function nearestNeighborOptimize(stores, startLat, startLng) {
+  if (!stores || stores.length <= 1) return stores || [];
+  const remaining = [...stores];
+  const ordered = [];
+
+  let curLat = startLat != null ? Number(startLat) : Number(remaining[0].latitude || 0);
+  let curLng = startLng != null ? Number(startLng) : Number(remaining[0].longitude || 0);
+
+  if (startLat == null || startLng == null) {
+    const first = remaining.shift();
+    ordered.push(first);
+    curLat = Number(first.latitude || 0);
+    curLng = Number(first.longitude || 0);
+  }
+
+  while (remaining.length > 0) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const s = remaining[i];
+      const d = (s.latitude != null && s.longitude != null)
+        ? haversineKm(curLat, curLng, s.latitude, s.longitude)
+        : 99999;
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    const chosen = remaining.splice(bestIdx, 1)[0];
+    ordered.push(chosen);
+    if (chosen.latitude != null && chosen.longitude != null) {
+      curLat = Number(chosen.latitude);
+      curLng = Number(chosen.longitude);
+    }
+  }
+  return ordered;
+}
+
+function todayStr() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function todayWeekday() {
+  return new Date().toLocaleDateString('en-US', { weekday: 'short' }); // Mon, Tue...
+}
+
+// ─── 1. BEAT MANAGEMENT (ADMIN) ──────────────────────────────────────────────
+
+exports.createBeat = async (req, res, next) => {
+  try {
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+    const {
+      name,
+      code,
+      territory,
+      assignedSalespersons = [],
+      workingDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      boundary = {},
+      storeIds = [],
+      status = 'ACTIVE'
+    } = req.body;
+
+    if (!name || !code) {
+      return res.status(400).json({ success: false, message: 'Beat name and code are required' });
+    }
+
+    const existing = await BeatModel.findOne({ code: String(code).trim().toUpperCase() });
+    if (existing) {
+      return res.status(409).json({ success: false, message: `Beat code ${code} already exists` });
+    }
+
+    const stores = storeIds.length > 0
+      ? await StoreModel.find({ _id: { $in: storeIds } }).select('name latitude longitude')
+      : [];
+
+    const metrics = computeRouteMetrics(stores);
+
+    const beat = await BeatModel.create({
+      name: name.trim(),
+      code: String(code).trim().toUpperCase(),
+      territory: territory || '',
+      assignedSalespersons,
+      workingDays,
+      boundary: {
+        centerLat: boundary.centerLat ?? null,
+        centerLng: boundary.centerLng ?? null,
+        radiusKm: boundary.radiusKm ?? 5,
+        polygon: Array.isArray(boundary.polygon) ? boundary.polygon : []
+      },
+      stores: stores.map(s => s._id),
+      plannedRoute: metrics.plannedRoute,
+      estimatedDistanceKm: metrics.estimatedDistanceKm,
+      estimatedDurationMin: metrics.estimatedDurationMin,
+      status,
+      createdBy: req.user?.id
+    });
+
+    if (stores.length > 0) {
+      const sIds = stores.map(s => s._id);
+      await BeatModel.updateMany({ _id: { $ne: beat._id } }, { $pull: { stores: { $in: sIds }, plannedRoute: { storeId: { $in: sIds } } } });
+      await StoreModel.updateMany({ _id: { $in: sIds } }, { primaryBeatId: beat._id });
+    }
+
+    res.status(201).json({ success: true, message: 'Beat created successfully', data: beat });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.listBeats = async (req, res, next) => {
+  try {
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+
+    const [beats, unassignedStores, allStores] = await Promise.all([
+      BeatModel.find({})
+        .populate('assignedSalespersons', 'name email phone')
+        .populate('stores', 'name address city phone latitude longitude visitFrequency storePriority locationStatus')
+        .sort({ createdAt: -1 }),
+      StoreModel.find({ $or: [{ primaryBeatId: null }, { primaryBeatId: { $exists: false } }], isActive: { $ne: false } })
+        .select('name address city phone latitude longitude locationStatus'),
+      StoreModel.find({ isActive: { $ne: false } })
+        .select('name address city phone latitude longitude primaryBeatId visitFrequency storePriority locationStatus')
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        beats,
+        unassignedStores,
+        allStores
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.updateBeat = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const BeatModel = mongoose.model('Beat');
+    const { name, territory, assignedSalespersons, workingDays, boundary, status } = req.body;
+
+    const updateData = {};
+    if (name !== undefined) updateData.name = name.trim();
+    if (territory !== undefined) updateData.territory = territory;
+    if (assignedSalespersons !== undefined) updateData.assignedSalespersons = assignedSalespersons;
+    if (workingDays !== undefined) updateData.workingDays = workingDays;
+    if (boundary !== undefined) updateData.boundary = boundary;
+    if (status !== undefined) updateData.status = status;
+
+    const updated = await BeatModel.findByIdAndUpdate(id, updateData, { new: true })
+      .populate('assignedSalespersons', 'name email phone')
+      .populate('stores', 'name address city phone latitude longitude');
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'Beat not found' });
+    }
+    res.json({ success: true, message: 'Beat updated successfully', data: updated });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.addStoresToBeat = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { storeIds = [] } = req.body;
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+
+    const beat = await BeatModel.findById(id);
+    if (!beat) {
+      return res.status(404).json({ success: false, message: 'Beat not found' });
+    }
+
+    // Enforce single primary Beat per store
+    await BeatModel.updateMany(
+      { _id: { $ne: beat._id } },
+      { $pull: { stores: { $in: storeIds }, plannedRoute: { storeId: { $in: storeIds } } } }
+    );
+    await StoreModel.updateMany({ _id: { $in: storeIds } }, { primaryBeatId: beat._id });
+
+    const existingIds = new Set(beat.stores.map(s => String(s)));
+    for (const sid of storeIds) {
+      if (!existingIds.has(String(sid))) {
+        beat.stores.push(sid);
+      }
+    }
+
+    const stores = await StoreModel.find({ _id: { $in: beat.stores } }).select('name latitude longitude');
+    const orderMap = new Map(beat.plannedRoute.map(r => [String(r.storeId), r.sequence]));
+    stores.sort((a, b) => (orderMap.get(String(a._id)) || 9999) - (orderMap.get(String(b._id)) || 9999));
+
+    const metrics = computeRouteMetrics(stores);
+    beat.plannedRoute = metrics.plannedRoute;
+    beat.estimatedDistanceKm = metrics.estimatedDistanceKm;
+    beat.estimatedDurationMin = metrics.estimatedDurationMin;
+    await beat.save();
+
+    res.json({ success: true, message: 'Stores assigned to beat', data: beat });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.removeStoreFromBeat = async (req, res, next) => {
+  try {
+    const { id, storeId } = req.params;
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+
+    const beat = await BeatModel.findById(id);
+    if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
+
+    beat.stores = beat.stores.filter(s => String(s) !== String(storeId));
+    beat.plannedRoute = beat.plannedRoute.filter(r => String(r.storeId) !== String(storeId));
+
+    const stores = await StoreModel.find({ _id: { $in: beat.stores } }).select('name latitude longitude');
+    const orderMap = new Map(beat.plannedRoute.map(r => [String(r.storeId), r.sequence]));
+    stores.sort((a, b) => (orderMap.get(String(a._id)) || 9999) - (orderMap.get(String(b._id)) || 9999));
+
+    const metrics = computeRouteMetrics(stores);
+    beat.plannedRoute = metrics.plannedRoute;
+    beat.estimatedDistanceKm = metrics.estimatedDistanceKm;
+    beat.estimatedDurationMin = metrics.estimatedDurationMin;
+    await beat.save();
+
+    await StoreModel.findByIdAndUpdate(storeId, { primaryBeatId: null });
+    res.json({ success: true, message: 'Store removed from beat', data: beat });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.autoAssignBeatForStore = async (req, res, next) => {
+  try {
+    const { storeId, latitude, longitude } = req.body;
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+
+    const store = storeId ? await StoreModel.findById(storeId) : null;
+    const lat = latitude != null ? Number(latitude) : store?.latitude;
+    const lng = longitude != null ? Number(longitude) : store?.longitude;
+
+    if (lat == null || lng == null) {
+      return res.json({ success: true, assigned: false, reason: 'NO_GPS', message: 'GPS unavailable — placed in Unassigned queue' });
+    }
+
+    const activeBeats = await BeatModel.find({ status: 'ACTIVE' });
+    let matchedBeat = null;
+
+    // 1. Polygon Geofencing Match
+    const polygonMatches = activeBeats.filter(b => pointInPolygon(lat, lng, b.boundary?.polygon));
+    if (polygonMatches.length >= 1) {
+      matchedBeat = polygonMatches[0];
+    }
+
+    // 2. Radius Fallback Match
+    if (!matchedBeat) {
+      let bestDist = Infinity;
+      for (const b of activeBeats) {
+        if (b.boundary?.centerLat != null && b.boundary?.centerLng != null) {
+          const d = haversineKm(lat, lng, b.boundary.centerLat, b.boundary.centerLng);
+          const rad = b.boundary.radiusKm || 5;
+          if (d <= rad && d < bestDist) {
+            bestDist = d;
+            matchedBeat = b;
+          }
+        }
+      }
+    }
+
+    if (!matchedBeat) {
+      return res.json({
+        success: true,
+        assigned: false,
+        reason: 'OUTSIDE_BEATS',
+        message: 'Store is outside all Beat boundaries — placed in Unassigned queue'
+      });
+    }
+
+    if (store) {
+      await BeatModel.updateMany({ _id: { $ne: matchedBeat._id } }, { $pull: { stores: store._id, plannedRoute: { storeId: store._id } } });
+      if (!matchedBeat.stores.some(s => String(s) === String(store._id))) {
+        matchedBeat.stores.push(store._id);
+      }
+      store.primaryBeatId = matchedBeat._id;
+      await store.save();
+
+      const stores = await StoreModel.find({ _id: { $in: matchedBeat.stores } }).select('name latitude longitude');
+      const metrics = computeRouteMetrics(stores);
+      matchedBeat.plannedRoute = metrics.plannedRoute;
+      matchedBeat.estimatedDistanceKm = metrics.estimatedDistanceKm;
+      matchedBeat.estimatedDurationMin = metrics.estimatedDurationMin;
+      await matchedBeat.save();
+    }
+
+    res.json({
+      success: true,
+      assigned: true,
+      beat: { _id: matchedBeat._id, name: matchedBeat.name, code: matchedBeat.code, storeCount: matchedBeat.stores.length }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ─── 2. ROUTE MANAGEMENT & OPTIMIZATION ──────────────────────────────────────
+
+exports.getBeatRoute = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const BeatModel = mongoose.model('Beat');
+    const beat = await BeatModel.findById(id)
+      .populate('stores', 'name address city phone latitude longitude visitFrequency storePriority')
+      .populate('assignedSalespersons', 'name phone');
+
+    if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
+
+    const storeMap = new Map(beat.stores.map(s => [String(s._id), s]));
+    const stops = (beat.plannedRoute || [])
+      .map(r => ({
+        sequence: r.sequence,
+        distanceFromPrevKm: r.distanceFromPrevKm,
+        etaMin: r.etaMin,
+        store: storeMap.get(String(r.storeId)) || null
+      }))
+      .filter(s => s.store);
+
+    // Append any stores in beat.stores not yet in plannedRoute
+    const plannedIds = new Set(stops.map(s => String(s.store._id)));
+    for (const st of beat.stores) {
+      if (!plannedIds.has(String(st._id))) {
+        stops.push({ sequence: stops.length + 1, distanceFromPrevKm: 0, etaMin: 0, store: st });
+      }
+    }
+
+    res.json({
+      success: true,
+      data: {
+        beat: {
+          _id: beat._id,
+          name: beat.name,
+          code: beat.code,
+          territory: beat.territory,
+          estimatedDistanceKm: beat.estimatedDistanceKm,
+          estimatedDurationMin: beat.estimatedDurationMin,
+          boundary: beat.boundary
+        },
+        stops
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.saveBeatRoute = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { orderedStoreIds = [] } = req.body;
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+
+    const beat = await BeatModel.findById(id);
+    if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
+
+    const stores = await StoreModel.find({ _id: { $in: orderedStoreIds } }).select('name latitude longitude');
+    const storeMap = new Map(stores.map(s => [String(s._id), s]));
+    const orderedStores = orderedStoreIds.map(sid => storeMap.get(String(sid))).filter(Boolean);
+
+    const metrics = computeRouteMetrics(orderedStores);
+    beat.plannedRoute = metrics.plannedRoute;
+    beat.estimatedDistanceKm = metrics.estimatedDistanceKm;
+    beat.estimatedDurationMin = metrics.estimatedDurationMin;
+    await beat.save();
+
+    res.json({ success: true, message: 'Planned route saved', data: beat });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.optimizeBeatRoute = async (req, res, next) => {
+  try {
+    const { beatId, startLat, startLng, save = true } = req.body;
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+
+    const beat = await BeatModel.findById(beatId);
+    if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
+
+    const stores = await StoreModel.find({ _id: { $in: beat.stores } }).select('name address city phone latitude longitude storePriority');
+    const optimized = nearestNeighborOptimize(stores, startLat, startLng);
+    const metrics = computeRouteMetrics(optimized);
+
+    if (save) {
+      beat.plannedRoute = metrics.plannedRoute;
+      beat.estimatedDistanceKm = metrics.estimatedDistanceKm;
+      beat.estimatedDurationMin = metrics.estimatedDurationMin;
+      await beat.save();
+    }
+
+    res.json({
+      success: true,
+      message: 'Route optimized',
+      data: {
+        orderedStoreIds: optimized.map(s => s._id),
+        plannedRoute: metrics.plannedRoute,
+        estimatedDistanceKm: metrics.estimatedDistanceKm,
+        estimatedDurationMin: metrics.estimatedDurationMin
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ─── 3. DAILY BEAT ASSIGNMENT & ACTIVE SESSION ───────────────────────────────
+
+exports.assignDailyBeat = async (req, res, next) => {
+  try {
+    const { beatId, salespersonId, date = todayStr(), overrideReason = '' } = req.body;
+    const BeatAssignmentModel = mongoose.model('BeatAssignment');
+    const BeatModel = mongoose.model('Beat');
+
+    const beat = await BeatModel.findById(beatId);
+    if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
+
+    const existing = await BeatAssignmentModel.findOne({ salespersonId, date });
+    let assignment;
+    if (existing) {
+      existing.beatId = beatId;
+      existing.assignedByAdmin = req.user?.role === 'ADMIN';
+      existing.overrideReason = overrideReason;
+      existing.status = 'ASSIGNED';
+      assignment = await existing.save();
+    } else {
+      assignment = await BeatAssignmentModel.create({
+        beatId,
+        salespersonId,
+        date,
+        dayOfWeek: todayWeekday(),
+        assignedByAdmin: req.user?.role === 'ADMIN',
+        overrideReason,
+        status: 'ASSIGNED'
+      });
+    }
+
+    res.json({ success: true, message: 'Daily Beat assigned', data: assignment });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getDailyBeats = async (req, res, next) => {
+  try {
+    const BeatModel = mongoose.model('Beat');
+    const BeatAssignmentModel = mongoose.model('BeatAssignment');
+    const BeatSessionModel = mongoose.model('BeatSession');
+
+    const userId = req.user.id;
+    const date = req.query.date || todayStr();
+    const weekday = todayWeekday();
+
+    const [assignment, activeSession, allActiveBeats] = await Promise.all([
+      BeatAssignmentModel.findOne({ salespersonId: userId, date }).populate({
+        path: 'beatId',
+        populate: { path: 'stores', select: 'name address city phone latitude longitude visitFrequency storePriority' }
+      }),
+      BeatSessionModel.findOne({ salespersonId: userId, date, status: 'IN_PROGRESS' }).populate({
+        path: 'beatId',
+        populate: { path: 'stores', select: 'name address city phone latitude longitude visitFrequency storePriority' }
+      }),
+      BeatModel.find({ status: 'ACTIVE' })
+        .populate('stores', 'name address city phone latitude longitude visitFrequency storePriority')
+        .sort({ name: 1 })
+    ]);
+
+    // Filter permitted beats: either explicitly assigned to salesperson, scheduled for today, or all active if unrestricted
+    const myBeats = allActiveBeats.filter(b =>
+      b.assignedSalespersons.some(id => String(id) === String(userId))
+    );
+    const availableBeats = myBeats.length > 0 ? myBeats : allActiveBeats;
+
+    const scheduledToday = availableBeats.find(b => (b.workingDays || []).includes(weekday)) || availableBeats[0] || null;
+    const defaultBeat = assignment?.beatId || scheduledToday;
+
+    res.json({
+      success: true,
+      data: {
+        date,
+        weekday,
+        defaultBeat,
+        isAdminAssigned: Boolean(assignment?.assignedByAdmin),
+        activeSession,
+        availableBeats
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.startBeatSession = async (req, res, next) => {
+  try {
+    const { beatId, latitude, longitude, overrideReason = '' } = req.body;
+    const BeatModel = mongoose.model('Beat');
+    const BeatSessionModel = mongoose.model('BeatSession');
+    const BeatAssignmentModel = mongoose.model('BeatAssignment');
+
+    const userId = req.user.id;
+    const date = todayStr();
+
+    const existingActive = await BeatSessionModel.findOne({ salespersonId: userId, date, status: 'IN_PROGRESS' });
+    if (existingActive) {
+      return res.json({ success: true, message: 'Beat session already in progress', data: existingActive });
+    }
+
+    const beat = await BeatModel.findById(beatId).populate('stores', 'name address city phone latitude longitude');
+    if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
+
+    const plannedStops = (beat.plannedRoute && beat.plannedRoute.length > 0)
+      ? beat.plannedRoute.map(r => ({ storeId: r.storeId, sequence: r.sequence }))
+      : beat.stores.map((s, idx) => ({ storeId: s._id, sequence: idx + 1 }));
+
+    const session = await BeatSessionModel.create({
+      beatId: beat._id,
+      salespersonId: userId,
+      date,
+      startTime: new Date(),
+      startLat: latitude ? Number(latitude) : null,
+      startLng: longitude ? Number(longitude) : null,
+      status: 'IN_PROGRESS',
+      plannedStops,
+      actualStops: []
+    });
+
+    await BeatAssignmentModel.findOneAndUpdate(
+      { salespersonId: userId, date },
+      { beatId: beat._id, status: 'STARTED', ...(overrideReason && { overrideReason }) },
+      { upsert: true, new: true }
+    );
+
+    res.status(201).json({ success: true, message: 'Beat session started', data: session });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getActiveBeatSession = async (req, res, next) => {
+  try {
+    const BeatSessionModel = mongoose.model('BeatSession');
+    const userId = req.user.id;
+    const date = req.query.date || todayStr();
+
+    const session = await BeatSessionModel.findOne({ salespersonId: userId, date, status: 'IN_PROGRESS' })
+      .populate({
+        path: 'beatId',
+        populate: { path: 'stores', select: 'name address city phone latitude longitude visitFrequency storePriority' }
+      });
+
+    if (!session) {
+      return res.json({ success: true, hasActiveSession: false, data: null });
+    }
+
+    const beat = session.beatId;
+    const storeMap = new Map((beat?.stores || []).map(s => [String(s._id), s]));
+    const visitedIds = new Set(session.actualStops.filter(a => !a.skipped).map(a => String(a.storeId)));
+    const skippedIds = new Set(session.actualStops.filter(a => a.skipped).map(a => String(a.storeId)));
+
+    const plannedList = (session.plannedStops || [])
+      .map(p => ({
+        sequence: p.sequence,
+        store: storeMap.get(String(p.storeId)) || null,
+        status: visitedIds.has(String(p.storeId)) ? 'COMPLETED' : skippedIds.has(String(p.storeId)) ? 'SKIPPED' : 'PENDING'
+      }))
+      .filter(p => p.store);
+
+    const totalStores = plannedList.length;
+    const completedCount = plannedList.filter(p => p.status === 'COMPLETED').length;
+    const pendingList = plannedList.filter(p => p.status === 'PENDING');
+    const nextPlannedStop = pendingList[0] || null;
+    const progressPct = totalStores > 0 ? Math.round((completedCount / totalStores) * 100) : 0;
+
+    res.json({
+      success: true,
+      hasActiveSession: true,
+      data: {
+        session,
+        beat,
+        totalStores,
+        completedCount,
+        remainingCount: pendingList.length,
+        progressPct,
+        nextPlannedStop,
+        plannedList
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.recordStopInSession = async (req, res, next) => {
+  try {
+    const { sessionId } = req.params;
+    const { storeId, visitId, skipped = false, skipReason = '', deviationReason = '' } = req.body;
+    const BeatSessionModel = mongoose.model('BeatSession');
+
+    const session = await BeatSessionModel.findById(sessionId);
+    if (!session) return res.status(404).json({ success: false, message: 'Beat session not found' });
+
+    const existingIdx = session.actualStops.findIndex(a => String(a.storeId) === String(storeId));
+    const stopEntry = {
+      storeId,
+      sequence: existingIdx >= 0 ? session.actualStops[existingIdx].sequence : session.actualStops.length + 1,
+      visitId: visitId || null,
+      visitedAt: new Date(),
+      skipped: Boolean(skipped),
+      skipReason,
+      deviationReason
+    };
+
+    if (existingIdx >= 0) {
+      session.actualStops[existingIdx] = stopEntry;
+    } else {
+      session.actualStops.push(stopEntry);
+    }
+
+    await session.save();
+    res.json({ success: true, message: 'Stop recorded in beat session', data: session });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.completeBeatSession = async (req, res, next) => {
+  try {
+    const { sessionId } = req.params;
+    const { latitude, longitude } = req.body;
+    const BeatSessionModel = mongoose.model('BeatSession');
+    const BeatAssignmentModel = mongoose.model('BeatAssignment');
+    const FieldOrderModel = mongoose.model('FieldSalesOrder');
+
+    const session = await BeatSessionModel.findById(sessionId).populate('beatId');
+    if (!session) return res.status(404).json({ success: false, message: 'Beat session not found' });
+
+    session.status = 'COMPLETED';
+    session.endTime = new Date();
+    if (latitude) session.endLat = Number(latitude);
+    if (longitude) session.endLng = Number(longitude);
+    await session.save();
+
+    await BeatAssignmentModel.findOneAndUpdate(
+      { salespersonId: session.salespersonId, date: session.date },
+      { status: 'COMPLETED' }
+    );
+
+    // Compute real End-of-Day summary from database records
+    const dayStart = new Date(session.date + 'T00:00:00.000Z');
+    const dayEnd = new Date(session.date + 'T23:59:59.999Z');
+
+    const [{ data: visits }, ordersCount] = await Promise.all([
+      prisma.visit.findMany({
+        where: { salespersonId: String(session.salespersonId), date: { gte: dayStart, lte: dayEnd } }
+      }),
+      FieldOrderModel.countDocuments({
+        salespersonId: session.salespersonId,
+        createdAt: { $gte: dayStart, $lte: dayEnd }
+      })
+    ]);
+
+    const visitedCount = session.actualStops.filter(a => !a.skipped).length;
+    const totalAssigned = session.plannedStops.length;
+    const notVisitedCount = Math.max(0, totalAssigned - visitedCount);
+    const stockAuditsCount = (visits || []).filter(v => (v.purpose || '').includes('Stock Audit')).length;
+    const paymentCollectionsCount = (visits || []).filter(v => (v.paymentsCollected || 0) > 0 || (v.purpose || '').includes('Payment')).length;
+    const followUpsCount = (visits || []).filter(v => v.revisitDate != null).length;
+
+    res.json({
+      success: true,
+      message: 'Beat completed',
+      data: {
+        session,
+        summary: {
+          beatName: session.beatId?.name || 'Active Beat',
+          totalAssigned,
+          visited: visitedCount,
+          notVisited: notVisitedCount,
+          actualDistanceKm: session.totalDistanceKm || session.beatId?.estimatedDistanceKm || 0,
+          ordersTaken: ordersCount,
+          stockAudits: stockAuditsCount,
+          paymentCollections: paymentCollectionsCount,
+          followUpsCreated: followUpsCount
+        }
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ─── 4. NEARBY STORES & POST-CHECKOUT RECOMMENDATIONS ────────────────────────
+
+exports.getNearbyStores = async (req, res, next) => {
+  try {
+    const { lat, lng, beatId, excludeStoreId } = req.query;
+    const BeatModel = mongoose.model('Beat');
+    const BeatSessionModel = mongoose.model('BeatSession');
+    const StoreModel = mongoose.model('Store');
+
+    const userId = req.user.id;
+    const date = todayStr();
+
+    const activeSession = await BeatSessionModel.findOne({ salespersonId: userId, date, status: 'IN_PROGRESS' });
+    const targetBeatId = beatId || activeSession?.beatId;
+
+    let candidateStores = [];
+    let plannedOrderMap = new Map();
+    let visitedSet = new Set();
+
+    if (activeSession) {
+      activeSession.actualStops.filter(a => !a.skipped).forEach(a => visitedSet.add(String(a.storeId)));
+      activeSession.plannedStops.forEach(p => plannedOrderMap.set(String(p.storeId), p.sequence));
+    }
+
+    if (targetBeatId) {
+      const beat = await BeatModel.findById(targetBeatId).populate('stores', 'name address city phone latitude longitude storePriority');
+      if (beat) {
+        candidateStores = beat.stores || [];
+        if (plannedOrderMap.size === 0) {
+          (beat.plannedRoute || []).forEach(r => plannedOrderMap.set(String(r.storeId), r.sequence));
+        }
+      }
+    } else {
+      candidateStores = await StoreModel.find({ isActive: { $ne: false } })
+        .select('name address city phone latitude longitude storePriority')
+        .limit(50);
+    }
+
+    const curLat = lat != null ? Number(lat) : null;
+    const curLng = lng != null ? Number(lng) : null;
+
+    const pendingStores = candidateStores
+      .filter(s => String(s._id) !== String(excludeStoreId) && !visitedSet.has(String(s._id)))
+      .map(s => {
+        const distKm = (curLat != null && curLng != null && s.latitude != null && s.longitude != null)
+          ? haversineKm(curLat, curLng, s.latitude, s.longitude)
+          : null;
+        const etaMin = distKm != null ? Math.max(3, Math.round(distKm * 2.8)) : null;
+        return {
+          _id: s._id,
+          name: s.name,
+          address: s.address,
+          city: s.city,
+          phone: s.phone,
+          latitude: s.latitude,
+          longitude: s.longitude,
+          plannedSequence: plannedOrderMap.get(String(s._id)) || null,
+          distanceKm: distKm,
+          etaMin,
+          status: 'PENDING'
+        };
+      });
+
+    // A. Next Planned Store (lowest plannedSequence among pending)
+    const byPlan = [...pendingStores].sort((a, b) => (a.plannedSequence || 9999) - (b.plannedSequence || 9999));
+    const nextPlannedStore = byPlan[0] || null;
+
+    // B. Nearby Pending Stores (sorted by GPS distance)
+    const nearbyPendingStores = [...pendingStores]
+      .sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999))
+      .slice(0, 6);
+
+    res.json({
+      success: true,
+      data: {
+        nextPlannedStore,
+        nearbyPendingStores,
+        totalPending: pendingStores.length
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ─── 5. ADMIN BEAT PERFORMANCE & LIVE MONITORING ─────────────────────────────
+
+exports.getBeatReports = async (req, res, next) => {
+  try {
+    const BeatModel = mongoose.model('Beat');
+    const BeatSessionModel = mongoose.model('BeatSession');
+    const date = req.query.date || todayStr();
+
+    const [beats, sessions] = await Promise.all([
+      BeatModel.find({ status: 'ACTIVE' }).populate('assignedSalespersons', 'name phone'),
+      BeatSessionModel.find({ date }).populate('beatId', 'name code').populate('salespersonId', 'name phone')
+    ]);
+
+    const totalActiveBeats = beats.length;
+    const totalAssignedStores = beats.reduce((sum, b) => sum + (b.stores?.length || 0), 0);
+    const totalVisitedToday = sessions.reduce((sum, s) => sum + s.actualStops.filter(a => !a.skipped).length, 0);
+    const totalPlannedInSessions = sessions.reduce((sum, s) => sum + (s.plannedStops?.length || 0), 0);
+    const pendingVisits = Math.max(0, totalPlannedInSessions - totalVisitedToday);
+
+    res.json({
+      success: true,
+      data: {
+        date,
+        metrics: {
+          totalActiveBeats,
+          totalAssignedStores,
+          totalVisitedToday,
+          pendingVisits
+        },
+        sessions
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};

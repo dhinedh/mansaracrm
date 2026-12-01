@@ -1,6 +1,7 @@
 // src/modules/field-sales/field-sales.routes.js
 const express = require('express');
 const fieldSalesController = require('./field-sales.controller');
+const beatController = require('./beat.controller');
 const { verifyToken } = require('../../middleware/auth');
 
 const router = express.Router();
@@ -97,4 +98,24 @@ router.get('/admin/performance', fieldSalesController.getAdminPerformance);
 router.get('/admin/visits/today', fieldSalesController.getAdminTodayVisits);
 router.post('/admin/visits/allocate', fieldSalesController.allocateStoreVisit);
 router.put('/admin/visits/:id/status', fieldSalesController.updateAdminVisitStatus);
+
+// Beat & Route Management System
+router.post('/beats', beatController.createBeat);
+router.get('/beats', beatController.listBeats);
+router.get('/beats/daily', beatController.getDailyBeats);
+router.get('/beats/reports', beatController.getBeatReports);
+router.post('/beats/assignments', beatController.assignDailyBeat);
+router.post('/beats/sessions/start', beatController.startBeatSession);
+router.get('/beats/sessions/active', beatController.getActiveBeatSession);
+router.post('/beats/sessions/:sessionId/stop', beatController.recordStopInSession);
+router.post('/beats/sessions/:sessionId/complete', beatController.completeBeatSession);
+router.put('/beats/:id', beatController.updateBeat);
+router.post('/beats/:id/stores', beatController.addStoresToBeat);
+router.delete('/beats/:id/stores/:storeId', beatController.removeStoreFromBeat);
+router.get('/beats/:id/route', beatController.getBeatRoute);
+router.put('/beats/:id/route', beatController.saveBeatRoute);
+router.post('/routes/optimize', beatController.optimizeBeatRoute);
+router.get('/stores/nearby', beatController.getNearbyStores);
+router.post('/stores/auto-assign-beat', beatController.autoAssignBeatForStore);
+
 module.exports = router;

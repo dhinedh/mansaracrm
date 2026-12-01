@@ -26,6 +26,7 @@ export default function SalesStoreVisitPage() {
     return p.split('&').map(s => s.trim()).filter(Boolean);
   });
   const [directCheckInLoading, setDirectCheckInLoading] = useState(false);
+  const [postCheckoutInfo, setPostCheckoutInfo] = useState(null);
   const [activeTab, setActiveTab] = useState(() => {
     const p = location.state?.purpose || 'Routine Beat';
     if (p.includes('Initial Visit')) return 'initial_visit';
@@ -799,8 +800,28 @@ export default function SalesStoreVisitPage() {
       const res = await axios.post(`/field-sales/visits/${visitId}/check-out`, payload);
       if (res.data?.success) {
         localStorage.removeItem('mansara_active_visit');
-        alert('Store visit checked out successfully & DAR report updated!');
-        navigate('/sales/visits');
+        setCheckoutModalOpen(false);
+        let nextPlannedStore = null;
+        let nearbyPendingStores = [];
+        try {
+          const nearbyRes = await axios.get('/field-sales/stores/nearby', {
+            params: {
+              lat: store?.latitude,
+              lng: store?.longitude,
+              excludeStoreId: store?._id || store?.id
+            }
+          });
+          if (nearbyRes.data?.success) {
+            nextPlannedStore = nearbyRes.data.data.nextPlannedStore;
+            nearbyPendingStores = nearbyRes.data.data.nearbyPendingStores || [];
+          }
+        } catch (e) {}
+
+        setPostCheckoutInfo({
+          storeName: store?.name || 'Store',
+          nextPlannedStore,
+          nearbyPendingStores
+        });
       }
     } catch (err) {
       alert(err.response?.data?.message || 'Check-out failed');
@@ -808,6 +829,113 @@ export default function SalesStoreVisitPage() {
       setCheckoutSubmitting(false);
     }
   };
+
+  // Post-Checkout Next Stop & Nearby Pending Stores Screen
+  if (postCheckoutInfo) {
+    const { storeName, nextPlannedStore, nearbyPendingStores } = postCheckoutInfo;
+    const goToNextStore = async (st, isDeviation = false) => {
+      if (isDeviation && nextPlannedStore && st._id !== nextPlannedStore._id) {
+        if (!window.confirm(`"${st.name}" is out of planned route sequence. Check in here instead?`)) return;
+      }
+      try {
+        const res = await axios.post('/field-sales/visits/check-in', {
+          storeId: st._id,
+          visitorName: 'Sales Representative',
+          purpose: 'AUTO',
+          latitude: st.latitude || 12.9249,
+          longitude: st.longitude || 80.1000,
+          remarks: `Next Stop Check-In at ${st.name}`
+        });
+        if (res.data?.success) {
+          const visit = res.data.data;
+          const activeData = {
+            visit,
+            store: st,
+            purpose: visit.purpose || 'Routine Beat',
+            startedAt: new Date().toISOString()
+          };
+          localStorage.setItem('mansara_active_visit', JSON.stringify(activeData));
+          setPostCheckoutInfo(null);
+          navigate(`/sales/store-visit/${st._id}`, { state: activeData });
+        }
+      } catch (err) {
+        alert(err.response?.data?.message || 'Check-in failed');
+      }
+    };
+
+    const openDir = (st) => {
+      if (st?.latitude != null && st?.longitude != null) {
+        window.open(`https://www.google.com/maps/dir/?api=1&destination=${st.latitude},${st.longitude}`, '_blank');
+      }
+    };
+
+    return (
+      <div className="max-w-lg mx-auto py-6 px-3 pb-24 space-y-4">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3">
+          <CheckCircle2 className="w-8 h-8 text-emerald-600 shrink-0" />
+          <div>
+            <h2 className="text-sm font-black text-slate-900">Visit Completed: {storeName}</h2>
+            <p className="text-[11px] text-emerald-700 font-medium">DAR report & check-out saved.</p>
+          </div>
+        </div>
+
+        {nextPlannedStore && (
+          <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-2.5">
+            <span className="text-[10px] font-black uppercase text-amber-800">
+              Next Planned Store {nextPlannedStore.plannedSequence ? `(#${nextPlannedStore.plannedSequence})` : ''}
+            </span>
+            <div>
+              <h3 className="text-sm font-black text-slate-900">{nextPlannedStore.name}</h3>
+              <p className="text-[11px] text-slate-600">
+                {nextPlannedStore.distanceKm != null ? `${nextPlannedStore.distanceKm} km • ~${nextPlannedStore.etaMin} min` : (nextPlannedStore.address || nextPlannedStore.city)}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => openDir(nextPlannedStore)} className="flex-1 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer">
+                Directions
+              </button>
+              <button type="button" onClick={() => goToNextStore(nextPlannedStore, false)} className="flex-1 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-black cursor-pointer">
+                Check-In
+              </button>
+            </div>
+          </div>
+        )}
+
+        {nearbyPendingStores.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="text-xs font-black uppercase text-slate-500 px-1">Nearby Pending Stores</h3>
+            {nearbyPendingStores.map(st => (
+              <div key={st._id} className="bg-white border border-slate-200 rounded-2xl p-3 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 truncate">{st.name}</div>
+                  <div className="text-[11px] text-slate-500">
+                    {st.distanceKm != null ? `${st.distanceKm} km • ~${st.etaMin} min` : (st.city || 'Pending')}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onClick={() => openDir(st)} className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-blue-700 font-bold cursor-pointer">
+                    Map
+                  </button>
+                  <button type="button" onClick={() => goToNextStore(st, true)} className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black cursor-pointer">
+                    Check-In
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex gap-2 pt-2">
+          <button type="button" onClick={() => navigate('/sales/beat')} className="flex-1 py-3 rounded-xl bg-slate-900 text-white text-xs font-black cursor-pointer">
+            View Daily Beat
+          </button>
+          <button type="button" onClick={() => navigate('/sales/visits')} className="flex-1 py-3 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold cursor-pointer">
+            Back to Visits
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // Loading or Missing Store Fallback
   if (loading) {

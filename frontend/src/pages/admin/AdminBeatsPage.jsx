@@ -1,231 +1,736 @@
 // src/pages/admin/AdminBeatsPage.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { 
-  MapPin, Users, Store, CheckCircle2, Search, 
-  Calendar, ArrowRight, Save, Layers, Edit3 
+import {
+  MapPin, Users, Store, CheckCircle2, Plus, ArrowUp, ArrowDown,
+  Save, Sparkles, Navigation, Calendar, Trash2, RefreshCw, Layers, Activity
 } from 'lucide-react';
 
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return new Promise((resolve) => {
+    if (!document.getElementById('leaflet-css')) {
+      const link = document.createElement('link');
+      link.id = 'leaflet-css';
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+    }
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.onload = () => resolve();
+    document.body.appendChild(script);
+  });
+}
+
 export default function AdminBeatsPage() {
-  const [beatsData, setBeatsData] = useState(null);
+  const [activeTab, setActiveTab] = useState('beats'); // 'beats' | 'mapping' | 'route' | 'monitor'
+  const [beats, setBeats] = useState([]);
+  const [unassignedStores, setUnassignedStores] = useState([]);
+  const [allStores, setAllStores] = useState([]);
+  const [salesTeam, setSalesTeam] = useState([]);
+  const [reports, setReports] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [selectedExecutiveId, setSelectedExecutiveId] = useState('');
-  const [beatRouteName, setBeatRouteName] = useState('');
-  const [assignedZones, setAssignedZones] = useState('');
+
+  // Selected Beat for Mapping / Route
+  const [selectedBeatId, setSelectedBeatId] = useState('');
+  const [selectedStoreIdsToAdd, setSelectedStoreIdsToAdd] = useState([]);
+  const [routeStops, setRouteStops] = useState([]);
   const [saving, setSaving] = useState(false);
 
-  const fetchBeats = async () => {
+  // Create Beat Form
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newCode, setNewCode] = useState('');
+  const [newTerritory, setNewTerritory] = useState('');
+  const [newDays, setNewDays] = useState(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+  const [newSalespersons, setNewSalespersons] = useState([]);
+  const [newCenterLat, setNewCenterLat] = useState('');
+  const [newCenterLng, setNewCenterLng] = useState('');
+  const [newRadiusKm, setNewRadiusKm] = useState('5');
+
+  // Daily Assignment
+  const [assignBeatId, setAssignBeatId] = useState('');
+  const [assignSalespersonId, setAssignSalespersonId] = useState('');
+  const [assignDate, setAssignDate] = useState(() => new Date().toISOString().split('T')[0]);
+
+  // Leaflet Map refs
+  const [leafletLoaded, setLeafletLoaded] = useState(false);
+  const mapRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const layerRef = useRef(null);
+
+  const fetchAll = async () => {
     setLoading(true);
     try {
-      const res = await axios.get('/field-sales/admin/beats');
-      if (res.data?.success) {
-        setBeatsData(res.data.data);
-        if (res.data.data.beats?.length > 0) {
-          const first = res.data.data.beats[0];
-          setSelectedExecutiveId(first.salesperson?._id || first.profile?.userId?._id);
-          setBeatRouteName(first.assignedBeat || 'Beat Route A');
-          setAssignedZones(first.assignedZones?.join(', ') || 'Chennai North');
+      const [beatsRes, teamRes, repRes] = await Promise.all([
+        axios.get('/field-sales/beats'),
+        axios.get('/field-sales/admin/team').catch(() => ({ data: { data: [] } })),
+        axios.get('/field-sales/beats/reports').catch(() => ({ data: { data: null } }))
+      ]);
+
+      if (beatsRes.data?.success) {
+        const d = beatsRes.data.data;
+        setBeats(d.beats || []);
+        setUnassignedStores(d.unassignedStores || []);
+        setAllStores(d.allStores || []);
+        if (!selectedBeatId && d.beats?.length > 0) {
+          setSelectedBeatId(d.beats[0]._id);
+          setAssignBeatId(d.beats[0]._id);
         }
       }
+      const teamList = teamRes.data?.data || [];
+      setSalesTeam(teamList);
+      if (!assignSalespersonId && teamList.length > 0) {
+        setAssignSalespersonId(teamList[0]._id || teamList[0].id);
+      }
+      if (repRes.data?.success) {
+        setReports(repRes.data.data);
+      }
     } catch (err) {
-      console.error('Error fetching beats:', err);
+      console.error('Error loading Beat management data:', err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchBeats();
+    fetchAll();
+    loadLeaflet().then(() => setLeafletLoaded(true));
   }, []);
 
-  const handleSelectExecutive = (item) => {
-    const uid = item.salesperson?._id || item.profile?.userId?._id || item.profile?.userId;
-    setSelectedExecutiveId(uid);
-    setBeatRouteName(item.assignedBeat || '');
-    setAssignedZones(item.assignedZones?.join(', ') || '');
+  const fetchBeatRoute = async (bId) => {
+    if (!bId) return;
+    try {
+      const res = await axios.get(`/field-sales/beats/${bId}/route`);
+      if (res.data?.success) {
+        setRouteStops(res.data.data.stops || []);
+      }
+    } catch (e) {
+      console.warn('Route fetch error:', e);
+    }
   };
 
-  const handleSaveBeat = async (e) => {
-    e.preventDefault();
-    if (!selectedExecutiveId || !beatRouteName) return;
+  useEffect(() => {
+    if (selectedBeatId) fetchBeatRoute(selectedBeatId);
+  }, [selectedBeatId]);
 
+  // Render Leaflet Route Map
+  useEffect(() => {
+    if (activeTab !== 'route' || !leafletLoaded || !mapRef.current) return;
+    const L = window.L;
+    if (!mapInstanceRef.current) {
+      mapInstanceRef.current = L.map(mapRef.current).setView([12.9249, 80.1000], 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+      }).addTo(mapInstanceRef.current);
+      layerRef.current = L.layerGroup().addTo(mapInstanceRef.current);
+    }
+    const layer = layerRef.current;
+    layer.clearLayers();
+
+    const coords = [];
+    routeStops.forEach((stop, idx) => {
+      const st = stop.store;
+      if (st?.latitude != null && st?.longitude != null) {
+        const pt = [Number(st.latitude), Number(st.longitude)];
+        coords.push(pt);
+        const icon = L.divIcon({
+          className: 'beat-stop-pin',
+          html: `<div style="background:#f59e0b;color:#0f172a;font-weight:900;width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:11px;">${idx + 1}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+        L.marker(pt, { icon }).bindPopup(`<b>#${idx + 1} ${st.name}</b><br/>${st.address || ''}`).addTo(layer);
+      }
+    });
+
+    if (coords.length > 1) {
+      L.polyline(coords, { color: '#d97706', weight: 3, dashArray: '6 4' }).addTo(layer);
+    }
+    if (coords.length > 0) {
+      mapInstanceRef.current.fitBounds(coords, { padding: [30, 30] });
+    }
+    setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
+  }, [activeTab, leafletLoaded, routeStops]);
+
+  const selectedBeat = beats.find(b => b._id === selectedBeatId) || null;
+
+  const handleCreateBeat = async (e) => {
+    e.preventDefault();
     setSaving(true);
     try {
-      const zonesArray = assignedZones.split(',').map(z => z.trim()).filter(Boolean);
-      const res = await axios.post('/field-sales/admin/beats/assign', {
-        salespersonId: selectedExecutiveId,
-        activeBeatRoute: beatRouteName,
-        assignedZones: zonesArray
+      const res = await axios.post('/field-sales/beats', {
+        name: newName,
+        code: newCode,
+        territory: newTerritory,
+        workingDays: newDays,
+        assignedSalespersons: newSalespersons,
+        boundary: {
+          centerLat: newCenterLat ? Number(newCenterLat) : null,
+          centerLng: newCenterLng ? Number(newCenterLng) : null,
+          radiusKm: Number(newRadiusKm) || 5
+        }
       });
-
       if (res.data?.success) {
-        alert('Beat route and territory mapping saved!');
-        fetchBeats();
+        setShowCreateModal(false);
+        setNewName('');
+        setNewCode('');
+        setNewTerritory('');
+        setNewSalespersons([]);
+        setSelectedBeatId(res.data.data._id);
+        await fetchAll();
       }
     } catch (err) {
-      alert('Failed to update beat route');
+      alert(err.response?.data?.message || 'Failed to create Beat');
     } finally {
       setSaving(false);
     }
   };
 
-  const beats = beatsData?.beats || [];
-  const stores = beatsData?.stores || [];
+  const handleAssignStores = async () => {
+    if (!selectedBeatId || selectedStoreIdsToAdd.length === 0) return;
+    setSaving(true);
+    try {
+      await axios.post(`/field-sales/beats/${selectedBeatId}/stores`, { storeIds: selectedStoreIdsToAdd });
+      setSelectedStoreIdsToAdd([]);
+      await fetchAll();
+      await fetchBeatRoute(selectedBeatId);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to assign stores');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemoveStore = async (storeId) => {
+    if (!selectedBeatId) return;
+    try {
+      await axios.delete(`/field-sales/beats/${selectedBeatId}/stores/${storeId}`);
+      await fetchAll();
+      await fetchBeatRoute(selectedBeatId);
+    } catch (err) {
+      alert('Failed to remove store');
+    }
+  };
+
+  const moveStop = (idx, dir) => {
+    const target = idx + dir;
+    if (target < 0 || target >= routeStops.length) return;
+    const copy = [...routeStops];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(target, 0, item);
+    setRouteStops(copy.map((s, i) => ({ ...s, sequence: i + 1 })));
+  };
+
+  const handleSaveRoute = async () => {
+    if (!selectedBeatId) return;
+    setSaving(true);
+    try {
+      await axios.put(`/field-sales/beats/${selectedBeatId}/route`, {
+        orderedStoreIds: routeStops.map(s => s.store._id)
+      });
+      await fetchBeatRoute(selectedBeatId);
+      await fetchAll();
+      alert('Route sequence saved!');
+    } catch (err) {
+      alert('Failed to save route');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleOptimizeRoute = async () => {
+    if (!selectedBeatId) return;
+    setSaving(true);
+    try {
+      await axios.post('/field-sales/routes/optimize', { beatId: selectedBeatId, save: true });
+      await fetchBeatRoute(selectedBeatId);
+      await fetchAll();
+      alert('Route optimized automatically!');
+    } catch (err) {
+      alert('Failed to optimize route');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAssignDailyBeat = async (e) => {
+    e.preventDefault();
+    if (!assignBeatId || !assignSalespersonId) return;
+    setSaving(true);
+    try {
+      await axios.post('/field-sales/beats/assignments', {
+        beatId: assignBeatId,
+        salespersonId: assignSalespersonId,
+        date: assignDate
+      });
+      alert('Daily Beat assigned to salesperson!');
+      fetchAll();
+    } catch (err) {
+      alert('Failed to assign daily beat');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div>
-        <h1 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">
-          Beat & Route Master Planning
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Cluster retail shops into daily beat routes (Monday–Saturday) and allocate territories to sales executives
-        </p>
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+            Beat & Route Management
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Define sales territories, map stores, optimize visit routes & monitor field execution
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={fetchAll}
+            className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create Beat</span>
+          </button>
+        </div>
       </div>
 
-      {/* Overview Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
-          <span className="text-xs font-bold text-slate-400 uppercase">Total Field Beats</span>
-          <div className="text-2xl font-black text-slate-800 mt-1">{beats.length} Active Routes</div>
-          <p className="text-[10px] text-slate-500 mt-0.5">Assigned to sales executives</p>
+      {/* KPI Row */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 p-4 rounded-2xl">
+          <span className="text-[11px] font-bold text-slate-400 uppercase">Active Beats</span>
+          <div className="text-2xl font-black text-slate-900 mt-1">{beats.length}</div>
         </div>
-
-        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
-          <span className="text-xs font-bold text-slate-400 uppercase">Total Retail Stores</span>
-          <div className="text-2xl font-black text-amber-600 mt-1">{stores.length} Retail Outlets</div>
-          <p className="text-[10px] text-slate-500 mt-0.5">Mapped to distributors</p>
+        <div className="bg-white border border-slate-200 p-4 rounded-2xl">
+          <span className="text-[11px] font-bold text-slate-400 uppercase">Mapped Stores</span>
+          <div className="text-2xl font-black text-emerald-600 mt-1">{allStores.length - unassignedStores.length}</div>
         </div>
-
-        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
-          <span className="text-xs font-bold text-slate-400 uppercase">Coverage Balance</span>
-          <div className="text-2xl font-black text-emerald-600 mt-1">100% Territory Covered</div>
-          <p className="text-[10px] text-slate-500 mt-0.5">No unassigned retail zones</p>
+        <div className="bg-white border border-slate-200 p-4 rounded-2xl">
+          <span className="text-[11px] font-bold text-slate-400 uppercase">Unassigned Queue</span>
+          <div className="text-2xl font-black text-amber-600 mt-1">{unassignedStores.length}</div>
+        </div>
+        <div className="bg-white border border-slate-200 p-4 rounded-2xl">
+          <span className="text-[11px] font-bold text-slate-400 uppercase">Visited Today</span>
+          <div className="text-2xl font-black text-blue-600 mt-1">{reports?.metrics?.totalVisitedToday ?? 0}</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Beat Roster List */}
-        <div className="bg-white border border-slate-200 p-5 rounded-3xl shadow-sm space-y-4">
-          <h3 className="text-sm font-black text-slate-800 pb-3 border-b border-slate-100 flex items-center justify-between">
-            <span>Salesperson Beats Roster</span>
-            <span className="text-xs text-slate-400 font-normal">Select to edit</span>
-          </h3>
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {[
+          { id: 'beats', label: '1. Beats & Territories', icon: Layers },
+          { id: 'mapping', label: '2. Store Mapping', icon: Store },
+          { id: 'route', label: '3. Route Planner & Map', icon: Navigation },
+          { id: 'monitor', label: '4. Daily Assign & Monitor', icon: Activity }
+        ].map(t => {
+          const Icon = t.icon;
+          const active = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+                active ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-          <div className="space-y-2">
-            {beats.map((b, idx) => {
-              const uid = b.salesperson?._id || b.profile?.userId?._id || b.profile?.userId;
-              const isSelected = selectedExecutiveId === uid;
-              return (
-                <div
-                  key={idx}
-                  onClick={() => handleSelectExecutive(b)}
-                  className={`p-3.5 rounded-2xl border cursor-pointer transition-all ${
-                    isSelected
-                      ? 'bg-rose-50 border-rose-300 shadow-sm'
-                      : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200/80'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-black text-slate-800">
-                      {b.salesperson?.name || 'Sales Officer'}
-                    </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-200">
-                      {b.profile?.employeeCode || 'SALES'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-rose-600 font-semibold flex items-center gap-1.5 mt-1">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>{b.assignedBeat || 'Unassigned'}</span>
-                  </p>
+      {/* TAB 1: BEATS LIST */}
+      {activeTab === 'beats' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {beats.length === 0 ? (
+            <div className="col-span-full bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs text-slate-500">
+              No Beats created yet. Click <b>Create Beat</b> to define your first sales territory.
+            </div>
+          ) : beats.map(b => (
+            <div
+              key={b._id}
+              onClick={() => setSelectedBeatId(b._id)}
+              className={`bg-white border rounded-2xl p-4 space-y-3 cursor-pointer transition-all ${
+                selectedBeatId === b._id ? 'border-amber-500 ring-2 ring-amber-500/20' : 'border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                    {b.code}
+                  </span>
+                  <h3 className="text-sm font-black text-slate-900 mt-1">{b.name}</h3>
+                  <p className="text-[11px] text-slate-500">{b.territory || 'General Territory'}</p>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${b.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                  {b.status}
+                </span>
+              </div>
 
-        {/* Right 2 cols: Edit Beat Assignment & Stores in Beat */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Edit Beat Assignment Card */}
-          <div className="bg-white border border-slate-200 p-6 rounded-3xl shadow-sm space-y-4">
-            <h3 className="text-sm font-black text-slate-800 pb-3 border-b border-slate-100">
-              Configure Selected Beat Route
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+                <div>
+                  <div className="text-sm font-black text-slate-900">{b.stores?.length || 0}</div>
+                  <div className="text-[10px] text-slate-500">Stores</div>
+                </div>
+                <div>
+                  <div className="text-sm font-black text-slate-900">{b.estimatedDistanceKm || 0} km</div>
+                  <div className="text-[10px] text-slate-500">Distance</div>
+                </div>
+                <div>
+                  <div className="text-sm font-black text-slate-900">{Math.round((b.estimatedDurationMin || 0) / 60 * 10) / 10} hr</div>
+                  <div className="text-[10px] text-slate-500">Est. Time</div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {(b.workingDays || []).map(d => (
+                  <span key={d} className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d}</span>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setSelectedBeatId(b._id); setActiveTab('mapping'); }}
+                  className="flex-1 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+                >
+                  Map Stores
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setSelectedBeatId(b._id); setActiveTab('route'); }}
+                  className="flex-1 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-800 border border-amber-200 cursor-pointer"
+                >
+                  Plan Route
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* TAB 2: STORE MAPPING */}
+      {activeTab === 'mapping' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Left: Unassigned Stores Queue */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-black text-slate-900">Unassigned Stores ({unassignedStores.length})</h3>
+              <div className="flex items-center gap-2">
+                <select
+                  value={selectedBeatId}
+                  onChange={(e) => setSelectedBeatId(e.target.value)}
+                  className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold"
+                >
+                  {beats.map(b => <option key={b._id} value={b._id}>{b.name} ({b.code})</option>)}
+                </select>
+                <button
+                  type="button"
+                  disabled={saving || selectedStoreIdsToAdd.length === 0 || !selectedBeatId}
+                  onClick={handleAssignStores}
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-black disabled:opacity-50 cursor-pointer"
+                >
+                  Add to Beat ({selectedStoreIdsToAdd.length})
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-96 overflow-y-auto space-y-1.5">
+              {unassignedStores.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">All active stores are assigned to a Beat.</p>
+              ) : unassignedStores.map(st => {
+                const checked = selectedStoreIdsToAdd.includes(st._id);
+                return (
+                  <label
+                    key={st._id}
+                    className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border cursor-pointer text-xs ${
+                      checked ? 'bg-amber-50 border-amber-400' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setSelectedStoreIdsToAdd(prev =>
+                          checked ? prev.filter(id => id !== st._id) : [...prev, st._id]
+                        )}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">{st.name}</div>
+                        <div className="text-[11px] text-slate-500 truncate">{st.address || st.city}</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                      {st.latitude ? `${Number(st.latitude).toFixed(3)}, ${Number(st.longitude).toFixed(3)}` : 'No GPS'}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Selected Beat Stores */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <h3 className="text-sm font-black text-slate-900">
+              {selectedBeat ? `${selectedBeat.name} — Assigned Stores (${selectedBeat.stores?.length || 0})` : 'Select a Beat'}
             </h3>
-
-            <form onSubmit={handleSaveBeat} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 uppercase mb-1">Beat Route Title / Schedule *</label>
-                <input
-                  type="text"
-                  required
-                  value={beatRouteName}
-                  onChange={(e) => setBeatRouteName(e.target.value)}
-                  placeholder="e.g. Beat B - T. Nagar & Kodambakkam Retail Circuit"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-rose-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 uppercase mb-1">Assigned Commercial Zones</label>
-                <input
-                  type="text"
-                  value={assignedZones}
-                  onChange={(e) => setAssignedZones(e.target.value)}
-                  placeholder="Chennai Central, T.Nagar, Vadapalani"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-rose-500"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 px-5 rounded-xl text-xs flex items-center gap-2 cursor-pointer transition-all shadow-md active:scale-95"
-              >
-                <Save className="w-4 h-4" />
-                <span>{saving ? 'Saving...' : 'Update Beat Assignment'}</span>
-              </button>
-            </form>
-          </div>
-
-          {/* Stores in Database sample table */}
-          <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-700">
-                Registered Retail Stores ({stores.length})
-              </h3>
-              <span className="text-xs text-slate-400">Available for beat clustering</span>
-            </div>
-
-            <div className="max-h-60 overflow-y-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 uppercase font-black text-[10px] tracking-wider sticky top-0 border-b border-slate-200">
-                  <tr>
-                    <th className="px-4 py-2.5">Shop Name</th>
-                    <th className="px-4 py-2.5">Phone</th>
-                    <th className="px-4 py-2.5">Address / Area</th>
-                    <th className="px-4 py-2.5">Category</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {stores.slice(0, 15).map((s) => (
-                    <tr key={s._id} className="hover:bg-slate-50">
-                      <td className="px-4 py-2 font-bold text-slate-800">{s.name}</td>
-                      <td className="px-4 py-2 text-slate-500">{s.phone}</td>
-                      <td className="px-4 py-2 truncate max-w-xs">{s.address || 'Chennai'}</td>
-                      <td className="px-4 py-2">
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
-                          {s.category || 'Retail'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="max-h-96 overflow-y-auto space-y-1.5">
+              {(selectedBeat?.stores || []).map((st, idx) => (
+                <div key={st._id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">{idx + 1}. {st.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{st.address || st.city}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveStore(st._id)}
+                    className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    title="Remove from Beat"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* TAB 3: ROUTE PLANNER & MAP */}
+      {activeTab === 'route' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <select
+                value={selectedBeatId}
+                onChange={(e) => setSelectedBeatId(e.target.value)}
+                className="bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
+              >
+                {beats.map(b => <option key={b._id} value={b._id}>{b.name} ({b.stores?.length || 0} stores)</option>)}
+              </select>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saving || routeStops.length < 2}
+                  onClick={handleOptimizeRoute}
+                  className="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Auto-Optimize</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSaveRoute}
+                  className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>Save Route</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-[420px] overflow-y-auto space-y-2">
+              {routeStops.map((stop, idx) => (
+                <div key={stop.store._id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-6 h-6 rounded-full bg-amber-500 text-slate-950 font-black flex items-center justify-center shrink-0 text-[11px]">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 truncate">{stop.store.name}</div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {stop.distanceFromPrevKm > 0 ? `${stop.distanceFromPrevKm} km from prev • ~${stop.etaMin} min` : 'Start stop'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => moveStop(idx, -1)}
+                      disabled={idx === 0}
+                      className="p-1 rounded bg-white border border-slate-200 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveStop(idx, 1)}
+                      disabled={idx === routeStops.length - 1}
+                      className="p-1 rounded bg-white border border-slate-200 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-2xl p-3">
+            <div ref={mapRef} className="w-full h-[460px] rounded-xl bg-slate-100" />
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: DAILY ASSIGNMENT & LIVE MONITOR */}
+      {activeTab === 'monitor' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <form onSubmit={handleAssignDailyBeat} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
+            <h3 className="text-sm font-black text-slate-900">Assign Daily Beat</h3>
+            <div>
+              <label className="block font-bold text-slate-600 mb-1">Salesperson</label>
+              <select
+                value={assignSalespersonId}
+                onChange={(e) => setAssignSalespersonId(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 font-medium"
+              >
+                {salesTeam.map(u => <option key={u._id || u.id} value={u._id || u.id}>{u.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-600 mb-1">Beat</label>
+              <select
+                value={assignBeatId}
+                onChange={(e) => setAssignBeatId(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 font-medium"
+              >
+                {beats.map(b => <option key={b._id} value={b._id}>{b.name} ({b.stores?.length || 0} stores)</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-600 mb-1">Date</label>
+              <input
+                type="date"
+                value={assignDate}
+                onChange={(e) => setAssignDate(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
+            >
+              Assign Beat
+            </button>
+          </form>
+
+          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+            <h3 className="text-sm font-black text-slate-900">Today's Active & Completed Beat Sessions</h3>
+            {(reports?.sessions || []).length === 0 ? (
+              <p className="text-xs text-slate-500 py-8 text-center">No Beat sessions started today yet.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {reports.sessions.map(s => {
+                  const total = s.plannedStops?.length || 0;
+                  const done = s.actualStops?.filter(a => !a.skipped).length || 0;
+                  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+                  return (
+                    <div key={s._id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <span className="font-black text-slate-900">{s.salespersonId?.name || 'Salesperson'}</span>
+                          <span className="text-slate-500"> • {s.beatId?.name} ({s.beatId?.code})</span>
+                        </div>
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${s.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {s.status}
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-600">
+                        <span>{done} / {total} Stores Visited ({pct}%)</span>
+                        <span>Started {new Date(s.startTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* CREATE BEAT MODAL */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateBeat} className="bg-white rounded-2xl border border-slate-200 w-full max-w-md p-5 space-y-3 text-xs shadow-xl">
+            <h3 className="text-base font-black text-slate-900">Create New Beat</h3>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Beat Name *</label>
+                <input required value={newName} onChange={e => setNewName(e.target.value)} placeholder="Tambaram Beat" className="w-full border border-slate-300 rounded-xl px-3 py-2" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Beat Code *</label>
+                <input required value={newCode} onChange={e => setNewCode(e.target.value)} placeholder="BT-001" className="w-full border border-slate-300 rounded-xl px-3 py-2 uppercase" />
+              </div>
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Territory / Area</label>
+              <input value={newTerritory} onChange={e => setNewTerritory(e.target.value)} placeholder="Tambaram, Selaiyur, Camp Road" className="w-full border border-slate-300 rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Working Days</label>
+              <div className="flex flex-wrap gap-1.5">
+                {DAYS.map(d => {
+                  const on = newDays.includes(d);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setNewDays(prev => on ? prev.filter(x => x !== d) : [...prev, d])}
+                      className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer ${on ? 'bg-amber-500 text-slate-950 border-amber-500' : 'bg-white text-slate-600 border-slate-200'}`}
+                    >
+                      {d}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Center Lat</label>
+                <input type="number" step="any" value={newCenterLat} onChange={e => setNewCenterLat(e.target.value)} placeholder="12.9249" className="w-full border border-slate-300 rounded-xl px-2.5 py-2" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Center Lng</label>
+                <input type="number" step="any" value={newCenterLng} onChange={e => setNewCenterLng(e.target.value)} placeholder="80.1000" className="w-full border border-slate-300 rounded-xl px-2.5 py-2" />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Radius (km)</label>
+                <input type="number" step="any" value={newRadiusKm} onChange={e => setNewRadiusKm(e.target.value)} className="w-full border border-slate-300 rounded-xl px-2.5 py-2" />
+              </div>
+            </div>
+            <div className="flex items-center gap-2 pt-2">
+              <button type="button" onClick={() => setShowCreateModal(false)} className="flex-1 py-2.5 rounded-xl bg-slate-100 font-bold text-slate-700 cursor-pointer">
+                Cancel
+              </button>
+              <button type="submit" disabled={saving} className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 font-black text-slate-950 cursor-pointer">
+                {saving ? 'Creating...' : 'Create Beat'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
