@@ -33,15 +33,20 @@ function numberToWords(num) {
  * Columns: S.No | HSN | Item | NET WT(G) | Rate(Rs.) | PAC | WT/CTN(Kg) | CTNS | TOT. QTY | TOTAL NT WT(Kg) | PRICE
  */
 const buildInvoiceHtml = (company, invoice) => {
-  // Read Mansara logo from disk fallback
+  // Read Mansara logo and authorised signature from disk fallback
   let diskLogoBase64 = '';
+  let diskSignatureBase64 = '';
   try {
     const logoPath = path.join(__dirname, '../../public/logo.png');
     if (fs.existsSync(logoPath)) {
       diskLogoBase64 = fs.readFileSync(logoPath).toString('base64');
     }
+    const sigPath = path.join(__dirname, '../../public/authorised-signature.png');
+    if (fs.existsSync(sigPath)) {
+      diskSignatureBase64 = fs.readFileSync(sigPath).toString('base64');
+    }
   } catch (err) {
-    console.error('Logo read error:', err);
+    console.error('Logo/Signature read error:', err);
   }
 
   const isRetail = !!invoice.store;
@@ -398,10 +403,14 @@ const buildInvoiceHtml = (company, invoice) => {
 
       <!-- Under Account Details: Signature -->
       <div style="padding:8px 14px 10px 14px;text-align:right;margin-top:auto;">
-        <div style="font-size:10px;font-weight:700;font-style:italic;color:#D6295A;">For ${billerName}.</div>
-        <div style="font-size:10px;font-style:italic;color:#333;margin-top:20px;margin-bottom:2px;">${signatoryName}</div>
-        <div style="font-size:9px;color:#555;">${signatoryTitle}</div>
-        <div style="font-size:9px;font-weight:700;text-decoration:underline;margin-top:2px;">Authorized signature</div>
+        ${diskSignatureBase64 ? `
+          <img src="data:image/png;base64,${diskSignatureBase64}" style="max-height:66px;max-width:210px;object-fit:contain;display:inline-block;mix-blend-mode:multiply;" alt="For ${billerName} - Authorised Signatory" />
+        ` : `
+          <div style="font-size:10px;font-weight:700;font-style:italic;color:#D6295A;">For ${billerName}.</div>
+          <div style="font-size:10px;font-style:italic;color:#333;margin-top:20px;margin-bottom:2px;">${signatoryName}</div>
+          <div style="font-size:9px;color:#555;">${signatoryTitle}</div>
+          <div style="font-size:9px;font-weight:700;text-decoration:underline;margin-top:2px;">Authorized signature</div>
+        `}
       </div>
     </div>
   </div>
@@ -698,9 +707,20 @@ const buildSimpleRetailInvoiceHtml = (company, invoice) => {
 
       <!-- Under Account Details: Signature -->
       <div style="padding:8px 14px 10px 14px;text-align:right;margin-top:auto;">
-        <div style="font-size:10px;font-weight:700;font-style:italic;color:#D6295A;">For ${billerName}.</div>
-        <div style="font-size:10px;font-style:italic;color:#333;margin-top:20px;margin-bottom:2px;">Authorised Signatory</div>
-        <div style="font-size:9px;font-weight:700;text-decoration:underline;">Authorised Signature</div>
+        ${(() => {
+          try {
+            const sigPath = path.join(__dirname, '../../public/authorised-signature.png');
+            if (fs.existsSync(sigPath)) {
+              const sigB64 = fs.readFileSync(sigPath).toString('base64');
+              return `<img src="data:image/png;base64,${sigB64}" style="max-height:62px;max-width:195px;object-fit:contain;display:inline-block;mix-blend-mode:multiply;" alt="For ${billerName} - Authorised Signatory" />`;
+            }
+          } catch (_) {}
+          return `
+            <div style="font-size:10px;font-weight:700;font-style:italic;color:#D6295A;">For ${billerName}.</div>
+            <div style="font-size:10px;font-style:italic;color:#333;margin-top:20px;margin-bottom:2px;">Authorised Signatory</div>
+            <div style="font-size:9px;font-weight:700;text-decoration:underline;">Authorised Signature</div>
+          `;
+        })()}
       </div>
     </div>
   </div>
