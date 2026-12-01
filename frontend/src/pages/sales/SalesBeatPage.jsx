@@ -56,8 +56,6 @@ export default function SalesBeatPage() {
       ]);
       if (dailyRes.data?.success) {
         setDailyData(dailyRes.data.data);
-        const defId = dailyRes.data.data.defaultBeat?._id;
-        if (defId && !previewBeatId) setPreviewBeatId(defId);
       }
       if (activeRes.data?.success && activeRes.data.hasActiveSession) {
         setActiveSessionData(activeRes.data.data);
@@ -357,18 +355,13 @@ export default function SalesBeatPage() {
     return (
       <div className="max-w-2xl mx-auto space-y-4 pb-24">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                Today's Active Beat • In Progress
-              </span>
-              <h1 className="text-lg font-black text-slate-900 mt-1">{beat?.name}</h1>
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-base sm:text-lg font-black text-slate-900 truncate min-w-0">{beat?.name}</h1>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowChangeBeatModal(true)}
-                className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
+                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer whitespace-nowrap"
               >
                 Change Beat
               </button>
@@ -376,7 +369,7 @@ export default function SalesBeatPage() {
                 type="button"
                 disabled={actionLoading}
                 onClick={handleCompleteBeat}
-                className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer whitespace-nowrap"
               >
                 Finish Beat
               </button>
@@ -441,14 +434,9 @@ export default function SalesBeatPage() {
           </div>
         )}
 
-        {/* Route Map */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-2.5 relative z-0 overflow-hidden" style={{ isolation: 'isolate' }}>
-          <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100 relative z-0" />
-        </div>
-
         {/* Planned Route List */}
         <div className="space-y-2">
-          <h3 className="text-xs font-black uppercase text-slate-500 px-1">Planned Route Stops</h3>
+          <h3 className="text-xs font-black uppercase text-slate-500 px-1">Beat Route ({plannedList.length} Stops)</h3>
           {plannedList.map((item) => (
             <div
               key={item.store._id}
@@ -503,6 +491,11 @@ export default function SalesBeatPage() {
               )}
             </div>
           ))}
+        </div>
+
+        {/* Route Map */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-2.5 relative z-0 overflow-hidden" style={{ isolation: 'isolate' }}>
+          <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100 relative z-0" />
         </div>
 
         {/* Unplanned / Newly Added Beat Stores available to add to Today's Route */}
@@ -642,7 +635,7 @@ export default function SalesBeatPage() {
   );
   const allStores = dailyData?.allStores || [];
   const defaultBeat = dailyData?.defaultBeat;
-  const previewBeat = availableBeats.find(b => b._id === previewBeatId) || defaultBeat;
+  const previewBeat = availableBeats.find(b => b._id === previewBeatId) || null;
 
   return (
     <div className="max-w-2xl mx-auto space-y-4 pb-24">
