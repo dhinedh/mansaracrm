@@ -128,7 +128,6 @@ export default function SalesStoreVisitPage() {
     setExpandedStoreOrderIds(prev => ({ ...prev, [ordId]: !prev[ordId] }));
   };
   const [pendingOrdersDropdownOpen, setPendingOrdersDropdownOpen] = useState(false);
-  const [selectedPendingOrder, setSelectedPendingOrder] = useState(null);
 
   // Live Timer Interval
   const timerRef = useRef(null);
@@ -1671,38 +1670,96 @@ export default function SalesStoreVisitPage() {
                 </div>
 
                 {pendingOrdersDropdownOpen && (
-                  <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                  <div className="space-y-1.5 max-h-80 overflow-y-auto">
                     {shop360Data.fieldOrders.map(ord => {
                       const ordKey = ord._id || ord.id;
+                      const isExpanded = !!expandedStoreOrderIds[ordKey];
                       const totalUnits = (ord.items || []).reduce((sum, it) => sum + (it.quantity || 0), 0);
 
                       return (
-                        <button
+                        <div
                           key={ordKey}
-                          type="button"
-                          onClick={() => setSelectedPendingOrder(ord)}
-                          className="w-full border border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 rounded-xl px-2.5 py-2 bg-white flex items-center justify-between gap-2 shadow-2xs cursor-pointer transition-colors text-left"
+                          className="border border-slate-200 rounded-xl bg-white overflow-hidden shadow-2xs"
                         >
-                          <span className="font-mono text-[11px] font-black text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
-                            #{ord.orderNumber}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => toggleStoreOrderExpand(ordKey)}
+                            className="w-full px-2.5 py-2 flex items-center justify-between gap-2 hover:bg-amber-50/40 cursor-pointer transition-colors text-left"
+                          >
+                            <span className="font-mono text-[11px] font-black text-slate-900 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
+                              #{ord.orderNumber}
+                            </span>
 
-                          <div className="flex items-center gap-1.5 text-[10px] text-slate-600 min-w-0 whitespace-nowrap">
-                            <span className="text-slate-400">
-                              {new Date(ord.createdAt).toLocaleDateString('en-IN', {
-                                day: '2-digit', month: 'short'
-                              })}
-                            </span>
-                            <span>&bull;</span>
-                            <span className="font-black text-slate-900">
-                              ₹{(ord.totalAmount || 0).toFixed(2)}
-                            </span>
-                            <span className="text-slate-400 hidden sm:inline">
-                              ({totalUnits} units)
-                            </span>
-                            <ChevronRight className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                          </div>
-                        </button>
+                            <div className="flex items-center gap-1.5 text-[10px] text-slate-600 min-w-0 whitespace-nowrap">
+                              <span className="text-slate-400">
+                                {new Date(ord.createdAt).toLocaleDateString('en-IN', {
+                                  day: '2-digit', month: 'short'
+                                })}
+                              </span>
+                              <span>&bull;</span>
+                              <span className="font-black text-slate-900">
+                                ₹{(ord.totalAmount || 0).toFixed(2)}
+                              </span>
+                              <ChevronDown className={`w-3.5 h-3.5 text-amber-700 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                            </div>
+                          </button>
+
+                          {isExpanded && (
+                            <div className="border-t border-slate-100 bg-slate-50/60 px-2.5 py-2 space-y-1.5">
+                              <div className="flex items-center justify-between text-[10px] text-slate-500">
+                                <span>
+                                  {(ord.items || []).length} SKUs &bull; {totalUnits} units
+                                </span>
+                                {ord.totalMarginSavings > 0 && (
+                                  <span className="font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                    Margin: ₹{ord.totalMarginSavings.toFixed(2)}
+                                  </span>
+                                )}
+                              </div>
+
+                              {(ord.adminNotes || ord.dispatchDetails) && (
+                                <div className="text-[10px] bg-white border border-slate-200 rounded-lg p-2 space-y-0.5">
+                                  {ord.adminNotes && (
+                                    <p className="text-slate-800">
+                                      <span className="font-black text-rose-600">Admin Remarks: </span>
+                                      <span className="font-medium italic">"{ord.adminNotes}"</span>
+                                    </p>
+                                  )}
+                                  {ord.dispatchDetails && (
+                                    <p className="text-slate-800">
+                                      <span className="font-black text-purple-600">Dispatch Info: </span>
+                                      <span className="font-mono text-[9px]">{ord.dispatchDetails}</span>
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+
+                              <div className="space-y-1">
+                                {(ord.items || []).map((it, idx) => (
+                                  <div
+                                    key={idx}
+                                    className="bg-white border border-slate-200/80 rounded-lg px-2 py-1.5 text-[10px] flex items-center justify-between gap-2"
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-slate-800 truncate">{it.productName}</p>
+                                      <p className="text-[9px] text-slate-400">
+                                        MRP: ₹{it.mrp || it.price} {it.marginPct > 0 ? `· ${it.marginPct}% margin` : ''}
+                                      </p>
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                      <span className="font-bold text-slate-800 font-mono">
+                                        {it.quantity} x ₹{it.unitPrice || it.price}
+                                      </span>
+                                      <span className="text-[9px] font-black text-amber-700 font-mono block">
+                                        ₹{(it.lineTotal || (it.quantity * (it.unitPrice || it.price))).toFixed(2)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -3381,96 +3438,6 @@ export default function SalesStoreVisitPage() {
         </div>
       )}
 
-      {/* ─── MODAL: PENDING ORDER DETAILS ───────────────────────────────────── */}
-      {selectedPendingOrder && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
-          <div className="bg-white border border-slate-200 rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[88vh] overflow-hidden flex flex-col shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-amber-50/60">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-lg border border-slate-200">
-                  #{selectedPendingOrder.orderNumber}
-                </span>
-                <span className="text-[11px] text-slate-500 font-medium">
-                  {new Date(selectedPendingOrder.createdAt).toLocaleDateString('en-IN', {
-                    day: '2-digit', month: 'short',
-                    hour: '2-digit', minute: '2-digit'
-                  })}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPendingOrder(null)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 sm:p-5 space-y-3 overflow-y-auto">
-              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs">
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Order Total</span>
-                  <span className="text-base font-black text-slate-900 font-mono">
-                    ₹{(selectedPendingOrder.totalAmount || 0).toFixed(2)}
-                  </span>
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] text-slate-500 block">
-                    {(selectedPendingOrder.items || []).length} SKUs &bull;{' '}
-                    {(selectedPendingOrder.items || []).reduce((sum, it) => sum + (it.quantity || 0), 0)} units
-                  </span>
-                  {selectedPendingOrder.totalMarginSavings > 0 && (
-                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 inline-block mt-0.5">
-                      Margin: ₹{selectedPendingOrder.totalMarginSavings.toFixed(2)}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {(selectedPendingOrder.adminNotes || selectedPendingOrder.dispatchDetails) && (
-                <div className="text-[11px] bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1">
-                  {selectedPendingOrder.adminNotes && (
-                    <p className="text-slate-800">
-                      <span className="font-black text-rose-600">Admin Remarks: </span>
-                      <span className="font-medium italic">"{selectedPendingOrder.adminNotes}"</span>
-                    </p>
-                  )}
-                  {selectedPendingOrder.dispatchDetails && (
-                    <p className="text-slate-800">
-                      <span className="font-black text-purple-600">Dispatch Info: </span>
-                      <span className="font-mono text-[10px]">{selectedPendingOrder.dispatchDetails}</span>
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="space-y-1.5">
-                {(selectedPendingOrder.items || []).map((it, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-white border border-slate-200 rounded-xl p-2.5 text-xs flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-800 truncate">{it.productName}</p>
-                      <p className="text-[10px] text-slate-400">
-                        MRP: ₹{it.mrp || it.price} {it.marginPct > 0 ? `· ${it.marginPct}% margin` : ''}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="font-bold text-slate-800 font-mono text-[11px]">
-                        {it.quantity} x ₹{it.unitPrice || it.price}
-                      </span>
-                      <span className="text-[10px] font-black text-amber-700 font-mono block">
-                        ₹{(it.lineTotal || (it.quantity * (it.unitPrice || it.price))).toFixed(2)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
