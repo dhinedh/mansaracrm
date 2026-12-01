@@ -1441,15 +1441,6 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
       {/* ─── CUSTOMER / TRADE PARTNER SELECTION & GST CONFIGURATION ──────── */}
       <div className={`${isSalesPerson ? 'relative' : 'sticky top-0 z-30'} bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-md space-y-3 sm:space-y-4`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-100 pb-2.5 sm:pb-3">
-          <div>
-            <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
-              <Store className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>Customer / Trade Partner</span>
-            </h2>
-          </div>
-        </div>
-
         {/* Customer Search Box & Selected Customer Display */}
         <div className="space-y-2">
           <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
@@ -1710,11 +1701,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
       <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 shadow-xs space-y-4 sm:space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-100 pb-3 sm:pb-4">
           <div>
-            <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
-              <Calculator className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>Select Product &bull; Enter Qty &bull; Set Margin %</span>
-            </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[11px] text-slate-500">
               MRP is GST-inclusive. Margin is deducted from MRP to get Final Selling Price.
             </p>
           </div>
