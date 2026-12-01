@@ -1180,14 +1180,14 @@ export default function SalesStoreVisitPage() {
             />
 
             {!initialPhotoPreview ? (
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                  <Camera className="w-3.5 h-3.5 text-amber-600" />
+              <div className="flex items-center justify-between gap-2 bg-amber-50/80 border border-amber-300/90 rounded-xl px-3 py-2">
+                <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-amber-600" />
                   <span>Photo Proof</span>
                 </span>
                 <label
                   htmlFor="initial-visit-camera-input"
-                  className="shrink-0 text-[11px] bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold px-3 py-1.5 rounded-xl border border-amber-200 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                  className="shrink-0 text-xs bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3.5 py-1.5 rounded-xl shadow-sm shadow-amber-500/20 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Snap / Upload</span>
