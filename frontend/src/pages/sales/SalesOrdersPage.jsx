@@ -274,20 +274,20 @@ export default function SalesOrdersPage() {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
             Sales & Order Management
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Modules 18–23: Order Booking, Quick Reorder, Quotations, Tracking & Amendments
+          <p className="text-xs text-slate-500 mt-0.5">
+            Order booking, quotations, tracking & amendments
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setAmendModalOpen(true)}
-          className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 cursor-pointer transition-all shadow-xs"
+          className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center justify-center sm:justify-start gap-2 cursor-pointer transition-all shadow-xs"
         >
           <AlertCircle className="w-4 h-4 text-amber-600" />
           <span>Request Amendment / Return</span>
@@ -295,21 +295,21 @@ export default function SalesOrdersPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-3 overflow-x-auto">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
           onClick={() => handleTabClick('new')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'new' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'new' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
-          Create Sales Order
+          Create Order
         </button>
         <button
           type="button"
           onClick={() => handleTabClick('orders')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'orders' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'orders' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
           Booked Orders ({bookedOrders.length})
@@ -317,8 +317,8 @@ export default function SalesOrdersPage() {
         <button
           type="button"
           onClick={() => handleTabClick('quotations')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'quotations' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'quotations' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
           Quotations ({quotations.length})
@@ -326,27 +326,27 @@ export default function SalesOrdersPage() {
         <button
           type="button"
           onClick={() => handleTabClick('amendments')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'amendments' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'amendments' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
-          Amendments & Returns ({amendments.length})
+          Returns ({amendments.length})
         </button>
       </div>
 
-      {/* Tab 1: New Sales Order Creation (Module 18, 19) */}
+      {/* Tab 1: New Sales Order Creation */}
       {activeTab === 'new' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left 2 Cols: Product Picker */}
           <div className="lg:col-span-2 space-y-4">
-            <div className="bg-slate-800/80 border border-white/10 p-4 rounded-2xl space-y-3">
-              <label className="block text-xs font-bold text-slate-300 uppercase">
+            <div className="bg-white border border-slate-200 p-4 rounded-2xl space-y-2.5 shadow-xs">
+              <label className="block text-xs font-bold text-slate-700 uppercase">
                 1. Select Retail Customer Shop
               </label>
               <select
                 value={selectedShopId}
                 onChange={(e) => setSelectedShopId(e.target.value)}
-                className="w-full bg-slate-900 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 font-medium focus:outline-none focus:border-amber-500"
               >
                 {shops.map((s) => (
                   <option key={s._id} value={s._id}>{s.name} - {s.address || 'Chennai'}</option>
@@ -354,24 +354,24 @@ export default function SalesOrdersPage() {
               </select>
             </div>
 
-            <div className="bg-slate-800/80 border border-white/10 p-4 rounded-2xl space-y-3">
-              <h3 className="text-xs font-bold text-slate-300 uppercase">
+            <div className="bg-white border border-slate-200 p-4 rounded-2xl space-y-3 shadow-xs">
+              <h3 className="text-xs font-bold text-slate-700 uppercase">
                 2. Tap Products to Add to Order
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-96 overflow-y-auto pr-1">
                 {products.map((p) => (
                   <div
                     key={p._id}
-                    className="p-3 bg-slate-900/60 border border-white/5 rounded-xl flex items-center justify-between hover:border-amber-500/40 transition-all"
+                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between hover:border-amber-400 transition-all"
                   >
-                    <div>
-                      <h4 className="text-xs font-bold text-white line-clamp-1">{p.name}</h4>
-                      <p className="text-[11px] text-amber-400 font-semibold mt-0.5">₹{p.mrp}</p>
+                    <div className="min-w-0 pr-2">
+                      <h4 className="text-xs font-bold text-slate-900 line-clamp-1">{p.name}</h4>
+                      <p className="text-[11px] text-amber-700 font-bold mt-0.5">₹{p.mrp}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleAddItem(p._id)}
-                      className="p-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-lg cursor-pointer active:scale-95 transition-all"
+                      className="p-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-lg cursor-pointer active:scale-95 transition-all shrink-0"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -382,31 +382,31 @@ export default function SalesOrdersPage() {
           </div>
 
           {/* Right Col: Order Cart & Summary */}
-          <div className="bg-slate-800/90 border border-white/10 p-5 rounded-3xl flex flex-col justify-between h-fit space-y-4">
+          <div className="bg-white border border-slate-200 p-5 rounded-3xl flex flex-col justify-between h-fit space-y-4 shadow-xs">
             <div>
-              <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-3">
-                <h3 className="text-sm font-black text-white">Order Summary</h3>
-                <span className="text-xs text-amber-400 font-bold">{orderItems.length} Items</span>
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
+                <h3 className="text-sm font-black text-slate-900">Order Summary</h3>
+                <span className="text-xs text-amber-700 font-bold">{orderItems.length} Items</span>
               </div>
 
               {orderItems.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">
+                <div className="py-8 text-center text-xs text-slate-500">
                   No items added yet. Click (+) on any product to add.
                 </div>
               ) : (
                 <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                   {orderItems.map((item) => (
-                    <div key={item.productId} className="flex items-center justify-between text-xs py-1.5 border-b border-white/5">
+                    <div key={item.productId} className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100">
                       <div className="max-w-[140px] truncate">
-                        <span className="font-semibold text-white">{item.productName}</span>
-                        <div className="text-[10px] text-slate-400">₹{item.unitPrice} × {item.quantity}</div>
+                        <span className="font-semibold text-slate-900">{item.productName}</span>
+                        <div className="text-[10px] text-slate-500">₹{item.unitPrice} × {item.quantity}</div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">₹{item.unitPrice * item.quantity}</span>
+                        <span className="font-bold text-slate-900">₹{item.unitPrice * item.quantity}</span>
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(item.productId)}
-                          className="text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
+                          className="text-rose-500 hover:text-rose-700 p-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -417,16 +417,16 @@ export default function SalesOrdersPage() {
               )}
             </div>
 
-            <div className="space-y-3 pt-3 border-t border-white/10">
-              <div className="flex justify-between text-xs text-slate-400">
+            <div className="space-y-3 pt-3 border-t border-slate-100">
+              <div className="flex justify-between text-xs text-slate-500">
                 <span>Subtotal:</span>
-                <span className="text-white font-bold">₹{orderSubtotal.toLocaleString('en-IN')}</span>
+                <span className="text-slate-900 font-bold">₹{orderSubtotal.toLocaleString('en-IN')}</span>
               </div>
-              <div className="flex justify-between text-xs text-slate-400">
+              <div className="flex justify-between text-xs text-slate-500">
                 <span>Estimated GST (5%):</span>
-                <span className="text-white font-bold">₹{(orderSubtotal * 0.05).toLocaleString('en-IN')}</span>
+                <span className="text-slate-900 font-bold">₹{(orderSubtotal * 0.05).toLocaleString('en-IN')}</span>
               </div>
-              <div className="flex justify-between text-sm font-black text-amber-400 pt-1 border-t border-white/10">
+              <div className="flex justify-between text-sm font-black text-amber-700 pt-1 border-t border-slate-100">
                 <span>Order Grand Total:</span>
                 <span>₹{(orderSubtotal * 1.05).toLocaleString('en-IN')}</span>
               </div>
@@ -436,14 +436,14 @@ export default function SalesOrdersPage() {
                 value={orderNotes}
                 onChange={(e) => setOrderNotes(e.target.value)}
                 placeholder="Delivery instructions / notes..."
-                className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
               ></textarea>
 
               <button
                 type="button"
                 onClick={handleSubmitOrder}
                 disabled={orderSubmitting || orderItems.length === 0}
-                className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-amber-500/20 active:scale-95 transition-all disabled:opacity-50"
+                className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-amber-500/20 active:scale-95 transition-all disabled:opacity-50"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>{orderSubmitting ? 'Booking Order...' : 'Submit Sales Order'}</span>
@@ -456,27 +456,29 @@ export default function SalesOrdersPage() {
       {/* Tab: Booked Orders (Salesperson Traceability) */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-400">
-              Live status and fulfillment tracking for all secondary sales orders booked by you.
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              Live status and fulfillment tracking for your booked orders.
             </p>
             <button
+              type="button"
               onClick={fetchData}
-              className="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1.5 cursor-pointer"
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs text-amber-800 font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Refresh Orders</span>
+              <span>Refresh</span>
             </button>
           </div>
 
           {bookedOrders.length === 0 ? (
-            <div className="bg-slate-800/80 border border-white/10 rounded-2xl p-12 text-center">
-              <ShoppingBag className="w-12 h-12 text-slate-500 mx-auto mb-3" />
-              <h3 className="text-sm font-bold text-white mb-1">No Orders Booked Yet</h3>
-              <p className="text-xs text-slate-400 max-w-sm mx-auto mb-4">
-                Use the "Create Sales Order" tab to take spot bookings from retail stores.
+            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-xs">
+              <ShoppingBag className="w-10 h-10 text-slate-400 mx-auto mb-3" />
+              <h3 className="text-sm font-bold text-slate-900 mb-1">No Orders Booked Yet</h3>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
+                Use the "Create Order" tab to take spot bookings from retail stores.
               </p>
               <button
+                type="button"
                 onClick={() => setActiveTab('new')}
                 className="bg-amber-500 text-slate-950 text-xs font-black px-4 py-2 rounded-xl cursor-pointer"
               >
@@ -604,45 +606,45 @@ export default function SalesOrdersPage() {
           </div>
 
           {filteredQuotes.length === 0 ? (
-            <div className="bg-slate-800/80 border border-white/10 rounded-2xl p-8 text-center text-slate-400">
-              <FileText className="w-10 h-10 text-slate-500 mx-auto mb-2" />
-              <p className="font-bold text-white text-sm">
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-500 shadow-xs">
+              <FileText className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+              <p className="font-bold text-slate-900 text-sm">
                 {quoteStatusFilter === 'PENDING' ? 'No pending quotations' : quoteStatusFilter === 'APPROVED' ? 'No approved quotations yet' : 'No quotations created yet'}
               </p>
-              <p className="text-xs text-slate-400 mt-1">Use the "Book New Order" form to draft a commercial quote for review.</p>
+              <p className="text-xs text-slate-500 mt-1">Draft a commercial quote from a store visit or order.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredQuotes.map((q) => (
-                <div key={q._id} className="bg-slate-800/80 border border-white/10 p-5 rounded-2xl space-y-3 hover:border-amber-500/30 transition flex flex-col justify-between">
+                <div key={q._id} className="bg-white border border-slate-200 p-5 rounded-2xl space-y-3 hover:border-amber-400 transition flex flex-col justify-between shadow-xs">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-white/10 text-slate-200">
+                      <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                         {q.quotationNo}
                       </span>
                       <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase ${
-                        q.status === 'APPROVED' ? 'bg-emerald-500/20 text-emerald-400' :
-                        q.status === 'REJECTED' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/10 text-amber-400'
+                        q.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' :
+                        q.status === 'REJECTED' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
                       }`}>
                         {q.status}
                       </span>
                     </div>
 
                     <div>
-                      <h3 className="text-sm font-black text-white">{q.customerName}</h3>
+                      <h3 className="text-sm font-black text-slate-900">{q.customerName}</h3>
                       {q.customerPhone && (
-                        <p className="text-[11px] text-slate-400 font-mono mt-0.5">Ph: {q.customerPhone}</p>
+                        <p className="text-[11px] text-slate-500 font-mono mt-0.5">Ph: {q.customerPhone}</p>
                       )}
-                      <p className="text-[10px] text-slate-400 mt-0.5">
+                      <p className="text-[10px] text-slate-500 mt-0.5">
                         {q.items?.length || 0} {q.items?.length === 1 ? 'Item' : 'Items'} &bull; {new Date(q.createdAt || Date.now()).toLocaleDateString('en-IN')}
                       </p>
                     </div>
                   </div>
 
-                  <div className="space-y-2.5 pt-2 border-t border-white/10">
+                  <div className="space-y-2.5 pt-2 border-t border-slate-100">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-400">Total Value:</span>
-                      <span className="font-black text-amber-400 text-sm">₹{(q.grandTotal || 0).toLocaleString('en-IN')}</span>
+                      <span className="text-slate-500">Total Value:</span>
+                      <span className="font-black text-amber-700 text-sm">₹{(q.grandTotal || 0).toLocaleString('en-IN')}</span>
                     </div>
 
                     {/* Quick Action Buttons */}
@@ -686,11 +688,11 @@ export default function SalesOrdersPage() {
         );
       })()}
 
-      {/* Tab 3: Amendments & Returns (Module 22, 23) */}
+      {/* Tab 3: Amendments & Returns */}
       {activeTab === 'amendments' && (
-        <div className="bg-slate-800/80 border border-white/10 rounded-2xl overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-x-auto shadow-xs">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900/60 text-slate-400 uppercase font-black text-[10px] tracking-wider border-b border-white/10">
+            <thead className="bg-slate-50 text-slate-500 uppercase font-black text-[10px] tracking-wider border-b border-slate-200">
               <tr>
                 <th className="px-4 py-3">Reference No</th>
                 <th className="px-4 py-3">Type</th>
@@ -699,27 +701,27 @@ export default function SalesOrdersPage() {
                 <th className="px-4 py-3">Date</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5 text-slate-200">
+            <tbody className="divide-y divide-slate-100 text-slate-700">
               {amendments.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan="5" className="px-4 py-8 text-center text-slate-500">
                     No amendment or return requests logged.
                   </td>
                 </tr>
               ) : (
                 amendments.map((a) => (
-                  <tr key={a._id} className="hover:bg-white/5">
-                    <td className="px-4 py-3 font-mono font-bold text-white">{a.referenceNo}</td>
+                  <tr key={a._id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3 font-mono font-bold text-slate-900">{a.referenceNo}</td>
                     <td className="px-4 py-3">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                         {a.requestType}
                       </span>
                     </td>
-                    <td className="px-4 py-3 max-w-xs truncate text-slate-400">{a.reason}</td>
+                    <td className="px-4 py-3 max-w-xs truncate text-slate-500">{a.reason}</td>
                     <td className="px-4 py-3">
-                      <span className="text-[10px] font-bold text-amber-400 uppercase">{a.status}</span>
+                      <span className="text-[10px] font-bold text-amber-700 uppercase">{a.status}</span>
                     </td>
-                    <td className="px-4 py-3 text-slate-400 font-mono">
+                    <td className="px-4 py-3 text-slate-500 font-mono">
                       {new Date(a.createdAt).toLocaleDateString()}
                     </td>
                   </tr>
@@ -732,26 +734,26 @@ export default function SalesOrdersPage() {
 
       {/* Amendment Modal */}
       {amendModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-white/10 w-full max-w-md rounded-3xl p-6 shadow-2xl relative">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 w-full max-w-md rounded-3xl p-6 shadow-2xl relative">
             <button
               type="button"
               onClick={() => setAmendModalOpen(false)}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl bg-white/5"
+              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <h3 className="text-base font-black text-white mb-1">Request Order Amendment / Return</h3>
-            <p className="text-xs text-slate-400 mb-4">Submit cancellation, item quantity amendment or replacement request</p>
+            <h3 className="text-base font-black text-slate-900 mb-1">Request Order Amendment / Return</h3>
+            <p className="text-xs text-slate-500 mb-4">Submit cancellation, item quantity amendment or replacement request</p>
 
             <form onSubmit={handleSubmitAmendment} className="space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-300 uppercase mb-1">Request Type *</label>
+                <label className="block font-bold text-slate-700 uppercase mb-1">Request Type *</label>
                 <select
                   value={amendType}
                   onChange={(e) => setAmendType(e.target.value)}
-                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
                 >
                   <option value="AMENDMENT">Order Quantity Amendment</option>
                   <option value="CANCELLATION">Order Cancellation</option>
@@ -760,14 +762,14 @@ export default function SalesOrdersPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-300 uppercase mb-1">Order / Invoice Reference No *</label>
+                <label className="block font-bold text-slate-700 uppercase mb-1">Order / Invoice Reference No *</label>
                 <input
                   type="text"
                   required
                   value={amendRefNo}
                   onChange={(e) => setAmendRefNo(e.target.value)}
                   placeholder="e.g. SO-123456 or MF-INV-0038"
-                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
