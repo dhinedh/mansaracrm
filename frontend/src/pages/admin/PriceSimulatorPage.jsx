@@ -132,6 +132,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
     weight: 100
   });
   const [savingQuickProduct, setSavingQuickProduct] = useState(false);
+  const [isCustomerDetailsOpen, setIsCustomerDetailsOpen] = useState(false);
 
   // ─── QUOTATION MODAL ────────────────────────────────────────────────────────
   const [showQuotationModal, setShowQuotationModal] = useState(false);
@@ -1443,34 +1444,76 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
       <div className={`${isSalesPerson ? 'relative' : 'sticky top-0 z-30'} bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-md space-y-3 sm:space-y-4`}>
         {/* Customer Search Box & Selected Customer Display */}
         <div className="space-y-2">
-          <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
-            Search Customer (Dealer, Store, or Person)
-          </label>
+          {!selectedCustomer && (
+            <label className="block text-[10px] uppercase font-black text-slate-500 tracking-wider">
+              Search Customer (Dealer, Store, or Person)
+            </label>
+          )}
 
           {selectedCustomer ? (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl sm:rounded-2xl">
-              <div className="flex items-start sm:items-center gap-3">
-                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center font-black text-base sm:text-lg shrink-0 ${
-                  selectedCustomer.type === 'DEALER'
-                    ? 'bg-rose-600 text-white'
-                    : selectedCustomer.type === 'STORE'
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-indigo-600 text-white'
-                }`}>
-                  {selectedCustomer.type === 'DEALER' ? (
-                    <Building2 className="w-5 h-5" />
-                  ) : selectedCustomer.type === 'STORE' ? (
-                    <Store className="w-5 h-5" />
-                  ) : (
-                    <User className="w-5 h-5" />
-                  )}
+            <div className="p-3 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl sm:rounded-2xl space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCustomerDetailsOpen(prev => !prev)}
+                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center font-black shrink-0 ${
+                    selectedCustomer.type === 'DEALER'
+                      ? 'bg-rose-600 text-white'
+                      : selectedCustomer.type === 'STORE'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-indigo-600 text-white'
+                  }`}>
+                    {selectedCustomer.type === 'DEALER' ? (
+                      <Building2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                    ) : selectedCustomer.type === 'STORE' ? (
+                      <Store className="w-4 h-4 sm:w-5 sm:h-5" />
+                    ) : (
+                      <User className="w-4 h-4 sm:w-5 sm:h-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-black text-slate-900 text-xs sm:text-sm truncate">
+                        {selectedCustomer.companyName || selectedCustomer.name}
+                      </span>
+                      <ChevronDown className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${isCustomerDetailsOpen ? 'rotate-180' : ''}`} />
+                    </div>
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCustomer(null);
+                      setCustomerSearchQuery('');
+                      setIsCustomerDropdownOpen(true);
+                      setIsCustomerDetailsOpen(false);
+                    }}
+                    className="px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer shadow-xs"
+                  >
+                    Change
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomerDetailsOpen(false);
+                      handleClearCustomer();
+                    }}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-xl transition cursor-pointer"
+                    title="Remove customer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    <span className="font-black text-slate-900 text-xs sm:text-sm truncate">
-                      {selectedCustomer.companyName || selectedCustomer.name}
-                    </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider ${
+              </div>
+
+              {isCustomerDetailsOpen && (
+                <div className="pt-3 border-t border-slate-200/80 space-y-3">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
                       selectedCustomer.type === 'DEALER'
                         ? 'bg-rose-100 text-rose-700'
                         : selectedCustomer.type === 'STORE'
@@ -1480,49 +1523,42 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                       {selectedCustomer.type === 'DEALER' ? 'Dealer' : selectedCustomer.type === 'STORE' ? 'Retail Store' : 'Walk-in'}
                     </span>
                     {selectedCustomer.allocatedMargin !== undefined && (
-                      <span className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 shadow-2xs">
-                        <span>Allocated Margin:</span>
-                        <span className="text-rose-700">{selectedCustomer.allocatedMargin}%</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300">
+                        Margin: {selectedCustomer.allocatedMargin}%
                       </span>
-                    )}
-                    {selectedCustomer.gstNumber && (
-                      <span className="text-[9px] sm:text-[10px] font-mono font-bold bg-white text-slate-600 border border-slate-200 px-1.5 py-0.5 rounded-md">
-                        GST: {selectedCustomer.gstNumber}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] sm:text-xs text-slate-500 font-medium mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5">
-                    {selectedCustomer.name && selectedCustomer.name !== selectedCustomer.companyName && (
-                      <span className="text-slate-700 font-bold">Contact: {selectedCustomer.name}</span>
                     )}
                     {selectedCustomer.phone && <span>📞 {selectedCustomer.phone}</span>}
                     {selectedCustomer.city && <span>📍 {selectedCustomer.city}</span>}
-                    {selectedCustomer.address && <span className="truncate max-w-[200px] sm:max-w-none">• {selectedCustomer.address}</span>}
-                  </p>
-                </div>
-              </div>
+                  </div>
 
-              <div className="flex items-center gap-2 self-end sm:self-auto shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-200/60 w-full sm:w-auto justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedCustomer(null);
-                    setCustomerSearchQuery('');
-                    setIsCustomerDropdownOpen(true);
-                  }}
-                  className="px-3 py-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition cursor-pointer shadow-xs"
-                >
-                  Change Customer
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearCustomer}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 rounded-xl transition cursor-pointer"
-                  title="Remove customer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+                        Address
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedCustomer.address || ''}
+                        onChange={(e) => setSelectedCustomer(prev => ({ ...prev, address: e.target.value }))}
+                        placeholder="Enter billing / delivery address"
+                        className="w-full px-3 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-rose-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+                        GST Number
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedCustomer.gstNumber || ''}
+                        onChange={(e) => setSelectedCustomer(prev => ({ ...prev, gstNumber: e.target.value.toUpperCase() }))}
+                        placeholder="Enter GSTIN (optional)"
+                        className="w-full px-3 py-2 text-xs font-mono font-bold text-slate-900 uppercase bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-rose-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="relative" ref={customerDropdownRef}>
