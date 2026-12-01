@@ -1779,72 +1779,76 @@ export default function SalesStoreVisitPage() {
                     return (
                       <div
                         key={prodId ? `${prodId}-${idx}` : `catalog-prod-${idx}`}
-                        className="bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5 hover:border-slate-300 transition-colors"
+                        className="bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 space-y-1 hover:border-slate-300 transition-colors"
                       >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-xs text-slate-900 truncate">{product.name || 'Unnamed Product'}</p>
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5 flex-wrap">
-                            <span className="font-mono font-black text-amber-700 text-xs">₹{effectivePrice.toFixed(2)}</span>
-                            {mrp > effectivePrice && (
-                              <span className="text-[10px] text-slate-400 line-through">₹{mrp.toFixed(2)}</span>
-                            )}
-                            {itemMargin > 0 && (
-                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-                                {itemMargin}% off
-                              </span>
-                            )}
-                            <span>&bull;</span>
-                            <span>{product.unit || 'PCS'}</span>
-                            {product.cartonSize && <span>({product.cartonSize}/ctn)</span>}
-                          </div>
-                        </div>
+                        {/* Top Line: Product Name + Add/Qty Controls on Same Line */}
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="font-bold text-xs text-slate-900 truncate min-w-0 flex-1">
+                            {product.name || 'Unnamed Product'}
+                          </p>
 
-                        {/* Quantity Stepper & Margin Control */}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {qty > 0 && (
-                            <div className="flex items-center border border-amber-300 rounded-xl bg-white px-1.5 py-1 shadow-2xs" title="Adjust Margin % for this SKU">
-                              <input
-                                type="number"
-                                min="0"
-                                max="99"
-                                step="0.5"
-                                value={itemMargin}
-                                onChange={(e) => updateItemMargin(prodId, parseFloat(e.target.value) || 0)}
-                                className="w-8 text-xs font-black text-amber-700 text-center focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              />
-                              <span className="text-[10px] font-bold text-slate-400">%</span>
-                            </div>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {qty > 0 && (
+                              <div className="flex items-center border border-amber-300 rounded-xl bg-white px-1.5 py-0.5 shadow-2xs" title="Adjust Margin % for this SKU">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="99"
+                                  step="0.5"
+                                  value={itemMargin}
+                                  onChange={(e) => updateItemMargin(prodId, parseFloat(e.target.value) || 0)}
+                                  className="w-8 text-xs font-black text-amber-700 text-center focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                />
+                                <span className="text-[10px] font-bold text-slate-400">%</span>
+                              </div>
+                            )}
 
-                          {qty > 0 ? (
-                            <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl p-1">
-                              <button
-                                type="button"
-                                onClick={() => updateCartItem(product, -1)}
-                                className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center justify-center cursor-pointer active:scale-95"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span className="text-xs font-mono font-black text-slate-900 px-1">
-                                {qty}
-                              </span>
+                            {qty > 0 ? (
+                              <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-xl p-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartItem(product, -1)}
+                                  className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center justify-center cursor-pointer active:scale-95"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="text-xs font-mono font-black text-slate-900 px-1">
+                                  {qty}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartItem(product, 1)}
+                                  className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center justify-center cursor-pointer active:scale-95"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : (
                               <button
                                 type="button"
                                 onClick={() => updateCartItem(product, 1)}
-                                className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold flex items-center justify-center cursor-pointer active:scale-95"
+                                className="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-2xs whitespace-nowrap"
                               >
-                                <Plus className="w-3 h-3" />
+                                + Add
                               </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => updateCartItem(product, 1)}
-                              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer active:scale-95 transition-all shadow-2xs whitespace-nowrap"
-                            >
-                              + Add
-                            </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Bottom Line: Price & Unit */}
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 flex-wrap">
+                          <span className="font-mono font-black text-amber-700 text-xs">₹{effectivePrice.toFixed(2)}</span>
+                          {mrp > effectivePrice && (
+                            <span className="text-[10px] text-slate-400 line-through">₹{mrp.toFixed(2)}</span>
                           )}
+                          {itemMargin > 0 && (
+                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
+                              {itemMargin}% off
+                            </span>
+                          )}
+                          <span>&bull;</span>
+                          <span>{product.unit || 'PCS'}</span>
+                          {product.cartonSize && <span>({product.cartonSize}/ctn)</span>}
                         </div>
                       </div>
                     );
