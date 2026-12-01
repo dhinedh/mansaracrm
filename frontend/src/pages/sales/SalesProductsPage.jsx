@@ -200,40 +200,62 @@ export default function SalesProductsPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {filteredProducts.map((p) => (
-              <div 
-                key={p._id} 
-                className="bg-white border border-slate-200 hover:border-amber-400 p-4 rounded-2xl flex flex-col justify-between transition-all shadow-xs"
-              >
-                <div>
-                  <div className="w-full h-32 bg-slate-100 rounded-xl overflow-hidden mb-3 flex items-center justify-center border border-slate-200">
-                    {p.images?.[0] ? (
-                      <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover" />
-                    ) : (
-                      <Package className="w-10 h-10 text-slate-400" />
-                    )}
-                  </div>
-
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 uppercase">
-                    {p.category?.name || 'General'}
-                  </span>
-                  <h3 className="text-sm font-black text-slate-900 mt-1.5">{p.name}</h3>
-                  <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">{p.description || 'Premium Mansara FMCG Product'}</p>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] text-slate-400 uppercase">Retail MRP</span>
-                    <div className="text-base font-black text-amber-600">₹{(p.mrp || 0).toLocaleString('en-IN')}</div>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] text-slate-400 uppercase">Pack / Carton</span>
-                    <div className="text-xs font-bold text-slate-700">{p.unit || '10 Pcs/Box'}</div>
-                  </div>
-                </div>
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+            {filteredProducts.length === 0 ? (
+              <div className="p-12 text-center text-slate-400 text-xs font-bold">
+                No products found matching your search.
               </div>
-            ))}
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left border-collapse min-w-[640px]">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                      <th className="py-3.5 px-4 w-12">#</th>
+                      <th className="py-3.5 px-4">Product</th>
+                      <th className="py-3.5 px-4">Category</th>
+                      <th className="py-3.5 px-4 text-center">Pack / Carton</th>
+                      <th className="py-3.5 px-4 text-right">Retail MRP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredProducts.map((p, idx) => (
+                      <tr key={p._id} className="hover:bg-amber-50/40 transition-colors">
+                        <td className="py-3 px-4 font-bold text-slate-400">{idx + 1}</td>
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                              {p.images?.[0] ? (
+                                <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover" />
+                              ) : (
+                                <Package className="w-4 h-4 text-slate-400" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-black text-slate-900 text-xs sm:text-sm truncate">{p.name}</div>
+                              <div className="text-[11px] text-slate-500 truncate max-w-md">
+                                {p.sku ? <span className="font-mono font-semibold text-slate-600 mr-2">{p.sku}</span> : null}
+                                {p.description || 'Premium Mansara FMCG Product'}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 uppercase">
+                            {p.category?.name || 'General'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center font-bold text-slate-700 whitespace-nowrap">
+                          {p.unit || '10 Pcs/Box'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-black text-amber-600 text-sm whitespace-nowrap">
+                          ₹{(p.mrp || 0).toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
