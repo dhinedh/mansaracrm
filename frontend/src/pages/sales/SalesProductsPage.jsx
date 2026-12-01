@@ -289,20 +289,16 @@ export default function SalesProductsPage() {
                       return (
                         <tr key={p._id} className="hover:bg-amber-50/40 transition-colors">
                           <td className="py-3 px-4">
-                            <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                                {p.images?.[0] ? (
-                                  <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover" />
-                                ) : (
-                                  <Package className="w-4 h-4 text-slate-400" />
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="font-black text-slate-900 text-xs sm:text-sm truncate">{p.name}</div>
-                                <div className="text-[11px] text-slate-500 truncate max-w-md">
-                                  {p.sku ? <span className="font-mono font-semibold text-slate-600 mr-2">{p.sku}</span> : null}
-                                  {p.category?.name ? <span className="text-slate-400">{p.category.name}</span> : null}
-                                </div>
+                            <div className="min-w-0">
+                              <div className="font-black text-slate-900 text-xs sm:text-sm truncate">{p.name}</div>
+                              <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                <span className="font-bold text-amber-600">
+                                  MRP: ₹{(p.mrp || 0).toLocaleString('en-IN')}
+                                </span>
+                                <span className="text-slate-400">•</span>
+                                <span className="font-semibold text-slate-600">
+                                  {p.cartonSize || p.pcsPerCarton || 24} pcs / carton
+                                </span>
                               </div>
                             </div>
                           </td>
