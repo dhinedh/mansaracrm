@@ -34,6 +34,9 @@ export default function SalesBeatPage() {
   const [selectedStopId, setSelectedStopId] = useState(null);
   const [eodSummary, setEodSummary] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [skipStore, setSkipStore] = useState(null);
+  const [skipReason, setSkipReason] = useState('Store Closed');
+  const [rescheduleDate, setRescheduleDate] = useState('');
 
   const [leafletLoaded, setLeafletLoaded] = useState(false);
   const mapRef = useRef(null);
@@ -200,6 +203,27 @@ export default function SalesBeatPage() {
     }
   };
 
+  const handleSkipStoreSubmit = async (e) => {
+    e.preventDefault();
+    if (!skipStore || !activeSessionData?.session?._id) return;
+    setActionLoading(true);
+    try {
+      await axios.post(`/field-sales/beats/sessions/${activeSessionData.session._id}/stop`, {
+        storeId: skipStore._id,
+        skipped: true,
+        skipReason,
+        rescheduleDate: rescheduleDate || null
+      });
+      setSkipStore(null);
+      setRescheduleDate('');
+      await fetchBeatState();
+    } catch (err) {
+      alert('Failed to record missed visit');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="py-16 text-center text-xs font-bold text-slate-500">Loading Today's Beat...</div>
@@ -360,8 +384,17 @@ export default function SalesBeatPage() {
               </div>
               {item.status === 'COMPLETED' ? (
                 <span className="text-[10px] font-black text-emerald-700 shrink-0">Visited ✓</span>
+              ) : item.status === 'SKIPPED' ? (
+                <span className="text-[10px] font-black text-rose-600 shrink-0">Skipped</span>
               ) : (
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setSkipStore(item.store); }}
+                    className="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 font-bold cursor-pointer"
+                  >
+                    Skip
+                  </button>
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); openDirections(item.store); }}
@@ -381,6 +414,36 @@ export default function SalesBeatPage() {
             </div>
           ))}
         </div>
+
+        {/* Missed / Skip Store Modal */}
+        {skipStore && (
+          <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+            <form onSubmit={handleSkipStoreSubmit} className="bg-white rounded-2xl border border-slate-200 w-full max-w-sm p-4 space-y-3 text-xs shadow-xl">
+              <h3 className="text-sm font-black text-slate-900">Skip / Missed Visit: {skipStore.name}</h3>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Reason *</label>
+                <select value={skipReason} onChange={e => setSkipReason(e.target.value)} className="w-full border border-slate-300 rounded-xl px-3 py-2 font-medium">
+                  <option value="Store Closed">Store Closed</option>
+                  <option value="Owner Unavailable">Owner Unavailable</option>
+                  <option value="No Order Today">No Order Today</option>
+                  <option value="Time Constraint">Time Constraint</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Reschedule Date (Optional)</label>
+                <input type="date" value={rescheduleDate} onChange={e => setRescheduleDate(e.target.value)} className="w-full border border-slate-300 rounded-xl px-3 py-2 font-mono" />
+              </div>
+              <div className="flex gap-2 pt-1">
+                <button type="button" onClick={() => setSkipStore(null)} className="flex-1 py-2 rounded-xl bg-slate-100 font-bold text-slate-700 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" disabled={actionLoading} className="flex-1 py-2 rounded-xl bg-rose-500 text-white font-black cursor-pointer">
+                  Confirm Skip
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     );
   }

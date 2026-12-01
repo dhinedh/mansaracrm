@@ -680,8 +680,9 @@ exports.getActiveBeatSession = async (req, res, next) => {
 exports.recordStopInSession = async (req, res, next) => {
   try {
     const { sessionId } = req.params;
-    const { storeId, visitId, skipped = false, skipReason = '', deviationReason = '' } = req.body;
+    const { storeId, visitId, skipped = false, skipReason = '', deviationReason = '', rescheduleDate = null } = req.body;
     const BeatSessionModel = mongoose.model('BeatSession');
+    const StoreModel = mongoose.model('Store');
 
     const session = await BeatSessionModel.findById(sessionId);
     if (!session) return res.status(404).json({ success: false, message: 'Beat session not found' });
@@ -704,6 +705,13 @@ exports.recordStopInSession = async (req, res, next) => {
     }
 
     await session.save();
+
+    if (skipped && rescheduleDate && storeId) {
+      try {
+        await StoreModel.findByIdAndUpdate(storeId, { revisitDate: new Date(rescheduleDate) });
+      } catch (e) {}
+    }
+
     res.json({ success: true, message: 'Stop recorded in beat session', data: session });
   } catch (error) {
     next(error);

@@ -12,14 +12,27 @@ export default function SalesDashboard() {
   const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeBeat, setActiveBeat] = useState('Beat A - North Chennai Commercial Hub');
+  const [beatSession, setBeatSession] = useState(null);
+  const [dailyBeat, setDailyBeat] = useState(null);
 
   const fetchStats = async () => {
     setLoading(true);
     try {
-      const res = await axios.get('/field-sales/dashboard/stats');
-      if (res.data?.success) {
-        setStats(res.data.data);
+      const [statsRes, sessionRes, dailyRes] = await Promise.all([
+        axios.get('/field-sales/dashboard/stats'),
+        axios.get('/field-sales/beats/sessions/active').catch(() => ({ data: null })),
+        axios.get('/field-sales/beats/daily').catch(() => ({ data: null }))
+      ]);
+      if (statsRes.data?.success) {
+        setStats(statsRes.data.data);
+      }
+      if (sessionRes.data?.success && sessionRes.data.hasActiveSession) {
+        setBeatSession(sessionRes.data.data);
+      } else {
+        setBeatSession(null);
+      }
+      if (dailyRes.data?.success) {
+        setDailyBeat(dailyRes.data.data);
       }
     } catch (err) {
       console.error('Error fetching dashboard stats:', err);
@@ -64,22 +77,39 @@ export default function SalesDashboard() {
               <span>Today's Active Beat</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              {stats?.activeBeatRoute || activeBeat}
+              {beatSession?.beat?.name || dailyBeat?.defaultBeat?.name || stats?.activeBeatRoute || 'Select Today\'s Beat'}
             </h1>
-            <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-amber-600" />
-              <span>{new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}</span>
-            </p>
+            {beatSession ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs font-bold text-slate-700">
+                <span className="text-emerald-700">{beatSession.completedCount}/{beatSession.totalStores} Stores ({beatSession.progressPct}%)</span>
+                {beatSession.nextPlannedStop?.store && (
+                  <span className="text-amber-800">Next: {beatSession.nextPlannedStop.store.name}</span>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-amber-600" />
+                <span>{new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}</span>
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate('/sales/beat')}
+              className="bg-slate-900 hover:bg-slate-800 text-white font-black px-4 py-2.5 rounded-xl active:scale-95 transition-all text-xs flex items-center gap-2 cursor-pointer"
+            >
+              <MapPin className="w-4 h-4 text-amber-400" />
+              <span>{beatSession ? 'View Route' : 'Start Beat'}</span>
+            </button>
             <button
               type="button"
               onClick={() => navigate('/sales/checkin')}
               className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2.5 rounded-xl shadow-md shadow-amber-500/20 active:scale-95 transition-all text-xs flex items-center gap-2 cursor-pointer"
             >
               <Navigation className="w-4 h-4" />
-              <span>Start GPS Check-In</span>
+              <span>GPS Check-In</span>
             </button>
             <button
               type="button"
