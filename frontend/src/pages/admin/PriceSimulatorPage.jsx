@@ -1441,7 +1441,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
       )}
 
       {/* ─── UNIFIED CUSTOMER, TAX, PRODUCT INPUT & CALCULATION CONTAINER ── */}
-      <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-xs space-y-3.5 sm:space-y-4">
+      <div className="sm:bg-white sm:border sm:border-slate-200 sm:rounded-3xl sm:p-5 lg:p-6 sm:shadow-xs space-y-3.5 sm:space-y-4">
         {/* Customer Search Box & Selected Customer Display */}
         <div className="space-y-2">
           {!selectedCustomer && (
