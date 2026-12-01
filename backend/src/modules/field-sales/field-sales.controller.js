@@ -460,6 +460,31 @@ exports.checkOutVisit = async (req, res, next) => {
           status: 'IN_PROGRESS'
         });
         if (activeSession) {
+          const StoreModel = mongoose.model('Store');
+          const curStore = mongoose.Types.ObjectId.isValid(storeId)
+            ? await StoreModel.findById(storeId).select('latitude longitude').lean()
+            : null;
+          if (curStore?.latitude != null && curStore?.longitude != null) {
+            let prevLat = activeSession.startLat;
+            let prevLng = activeSession.startLng;
+            const prevStop = [...activeSession.actualStops].reverse().find(a => !a.skipped && String(a.storeId) !== String(storeId));
+            if (prevStop && mongoose.Types.ObjectId.isValid(prevStop.storeId)) {
+              const pStore = await StoreModel.findById(prevStop.storeId).select('latitude longitude').lean();
+              if (pStore?.latitude != null && pStore?.longitude != null) {
+                prevLat = pStore.latitude;
+                prevLng = pStore.longitude;
+              }
+            }
+            if (prevLat != null && prevLng != null) {
+              const toRad = d => (d * Math.PI) / 180;
+              const dLat = toRad(curStore.latitude - prevLat);
+              const dLng = toRad(curStore.longitude - prevLng);
+              const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(prevLat)) * Math.cos(toRad(curStore.latitude)) * Math.sin(dLng / 2) ** 2;
+              const distKm = Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 100) / 100;
+              activeSession.totalDistanceKm = Math.round(((activeSession.totalDistanceKm || 0) + distKm) * 100) / 100;
+            }
+          }
+
           const idx = activeSession.actualStops.findIndex(a => String(a.storeId) === String(storeId));
           const stopObj = {
             storeId,

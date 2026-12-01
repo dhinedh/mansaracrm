@@ -57,8 +57,10 @@ export default function AdminBeatsPage() {
   const [assignSalespersonId, setAssignSalespersonId] = useState('');
   const [assignDate, setAssignDate] = useState(() => new Date().toISOString().split('T')[0]);
 
-  // Leaflet Map refs
+  // Leaflet Map refs & Polygon Geofence Drawing
   const [leafletLoaded, setLeafletLoaded] = useState(false);
+  const [drawingPolygon, setDrawingPolygon] = useState(false);
+  const [polygonPoints, setPolygonPoints] = useState([]);
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const layerRef = useRef(null);
@@ -115,10 +117,14 @@ export default function AdminBeatsPage() {
   };
 
   useEffect(() => {
-    if (selectedBeatId) fetchBeatRoute(selectedBeatId);
-  }, [selectedBeatId]);
+    if (selectedBeatId) {
+      fetchBeatRoute(selectedBeatId);
+      const b = beats.find(x => x._id === selectedBeatId);
+      setPolygonPoints(b?.boundary?.polygon || []);
+    }
+  }, [selectedBeatId, beats]);
 
-  // Render Leaflet Route Map
+  // Render Leaflet Route Map + Polygon Geofence
   useEffect(() => {
     if (activeTab !== 'route' || !leafletLoaded || !mapRef.current) return;
     const L = window.L;
@@ -129,8 +135,26 @@ export default function AdminBeatsPage() {
       }).addTo(mapInstanceRef.current);
       layerRef.current = L.layerGroup().addTo(mapInstanceRef.current);
     }
+
+    const map = mapInstanceRef.current;
+    const onMapClick = (e) => {
+      if (!drawingPolygon) return;
+      setPolygonPoints(prev => [...prev, [Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))]]);
+    };
+    map.off('click');
+    map.on('click', onMapClick);
+
     const layer = layerRef.current;
     layer.clearLayers();
+
+    if (polygonPoints.length >= 3) {
+      L.polygon(polygonPoints, { color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.15, weight: 2 }).addTo(layer);
+    }
+    polygonPoints.forEach((pt, idx) => {
+      L.circleMarker(pt, { radius: 5, color: '#1d4ed8', fillColor: '#3b82f6', fillOpacity: 1 })
+        .bindTooltip(`Vertex ${idx + 1}`)
+        .addTo(layer);
+    });
 
     const coords = [];
     routeStops.forEach((stop, idx) => {
@@ -151,11 +175,35 @@ export default function AdminBeatsPage() {
     if (coords.length > 1) {
       L.polyline(coords, { color: '#d97706', weight: 3, dashArray: '6 4' }).addTo(layer);
     }
-    if (coords.length > 0) {
-      mapInstanceRef.current.fitBounds(coords, { padding: [30, 30] });
+    const fitPts = coords.length > 0 ? coords : polygonPoints;
+    if (fitPts.length > 0 && !drawingPolygon) {
+      map.fitBounds(fitPts, { padding: [30, 30] });
     }
-    setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
-  }, [activeTab, leafletLoaded, routeStops]);
+    setTimeout(() => map.invalidateSize(), 150);
+
+    return () => { map.off('click', onMapClick); };
+  }, [activeTab, leafletLoaded, routeStops, polygonPoints, drawingPolygon]);
+
+  const handleSavePolygon = async () => {
+    if (!selectedBeatId) return;
+    setSaving(true);
+    try {
+      const cur = beats.find(x => x._id === selectedBeatId);
+      await axios.put(`/field-sales/beats/${selectedBeatId}`, {
+        boundary: {
+          ...(cur?.boundary || {}),
+          polygon: polygonPoints
+        }
+      });
+      setDrawingPolygon(false);
+      await fetchAll();
+      alert('Polygon geofence saved!');
+    } catch (e) {
+      alert('Failed to save geofence');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const selectedBeat = beats.find(b => b._id === selectedBeatId) || null;
 
@@ -649,8 +697,39 @@ export default function AdminBeatsPage() {
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-3">
-            <div ref={mapRef} className="w-full h-[460px] rounded-xl bg-slate-100" />
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5">
+            <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
+              <span className="font-bold text-slate-700">
+                {drawingPolygon ? 'Click map to add boundary points' : `Geofence (${polygonPoints.length} pts)`}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setDrawingPolygon(prev => !prev)}
+                  className={`px-2.5 py-1.5 rounded-lg font-bold border cursor-pointer ${drawingPolygon ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-100 text-slate-700 border-slate-200'}`}
+                >
+                  {drawingPolygon ? 'Stop Drawing' : 'Draw Geofence'}
+                </button>
+                {polygonPoints.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPolygonPoints([])}
+                    className="px-2.5 py-1.5 rounded-lg font-bold bg-rose-50 text-rose-700 border border-rose-200 cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSavePolygon}
+                  className="px-2.5 py-1.5 rounded-lg font-black bg-emerald-600 text-white cursor-pointer disabled:opacity-50"
+                >
+                  Save Geofence
+                </button>
+              </div>
+            </div>
+            <div ref={mapRef} className="w-full h-[430px] rounded-xl bg-slate-100" />
           </div>
         </div>
       )}
