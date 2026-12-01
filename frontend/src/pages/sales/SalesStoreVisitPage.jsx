@@ -2229,6 +2229,7 @@ export default function SalesStoreVisitPage() {
                     }
                   }
                   setStockSoldModalOpen(prev => !prev);
+                  setReturnReplaceModalOpen(false);
                 }}
                 className={`border px-3 py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-2xs ${
                   stockSoldModalOpen
@@ -2244,15 +2245,22 @@ export default function SalesStoreVisitPage() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!rrProductId && catalogue.length > 0) {
-                    setRrProductId(catalogue[0]._id);
+                  if (!returnReplaceModalOpen) {
+                    if (!rrProductId && catalogue.length > 0) {
+                      setRrProductId(catalogue[0]._id);
+                    }
+                    if (!rrReplacementProductId && catalogue.length > 0) {
+                      setRrReplacementProductId(catalogue[0]._id);
+                    }
                   }
-                  if (!rrReplacementProductId && catalogue.length > 0) {
-                    setRrReplacementProductId(catalogue[0]._id);
-                  }
-                  setReturnReplaceModalOpen(true);
+                  setReturnReplaceModalOpen(prev => !prev);
+                  setStockSoldModalOpen(false);
                 }}
-                className="bg-amber-50 hover:bg-amber-100/80 border border-amber-200 hover:border-amber-400 px-3 py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-2xs"
+                className={`border px-3 py-3 rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98] shadow-2xs ${
+                  returnReplaceModalOpen
+                    ? 'bg-amber-100 border-amber-500 ring-2 ring-amber-500/20'
+                    : 'bg-amber-50 hover:bg-amber-100/80 border-amber-200 hover:border-amber-400'
+                }`}
               >
                 <RotateCcw className="w-4 h-4 text-amber-700 shrink-0" />
                 <span className="text-xs font-black text-amber-950 truncate">Return / Replace</span>
@@ -2409,6 +2417,181 @@ export default function SalesStoreVisitPage() {
                 </div>
               );
             })()}
+
+            {/* Inline Return / Replace / Hold Panel (No Popup) */}
+            {returnReplaceModalOpen && (
+              <form
+                onSubmit={handleSubmitReturnReplaceHold}
+                className="bg-amber-50/50 border border-amber-200 rounded-2xl p-3 space-y-2.5 text-xs"
+              >
+                <div className="grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setRrActionType('RETURN')}
+                    className={`py-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      rrActionType === 'RETURN'
+                        ? 'bg-rose-500 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Return</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRrActionType('REPLACE')}
+                    className={`py-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      rrActionType === 'REPLACE'
+                        ? 'bg-amber-500 text-slate-950 shadow-xs font-black'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Replace</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRrActionType('HOLD')}
+                    className={`py-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      rrActionType === 'HOLD'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <PauseCircle className="w-3 h-3" />
+                    <span>Hold</span>
+                  </button>
+                </div>
+
+                {(rrActionType === 'RETURN' || rrActionType === 'REPLACE') && (
+                  <>
+                    <select
+                      value={rrProductId || catalogue[0]?._id}
+                      onChange={(e) => setRrProductId(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 font-bold"
+                    >
+                      {catalogue.map((p, idx) => (
+                        <option key={p._id ? `${p._id}-${idx}` : `rr-opt-${idx}`} value={p._id || p.id}>
+                          {p.name} (₹{p.price !== undefined && p.price !== null && p.price !== '' ? p.price : (p.mrp || 0)})
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700">
+                        Qty to {rrActionType === 'RETURN' ? 'Return' : 'Replace'}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setRrQty(prev => Math.max(1, (parseInt(prev, 10) || 1) - 1))}
+                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold flex items-center justify-center cursor-pointer active:scale-95"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          min="1"
+                          value={rrQty}
+                          onChange={(e) => setRrQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                          className="w-16 bg-white border border-slate-300 rounded-lg py-1.5 text-center text-xs font-black text-slate-900 focus:outline-none focus:border-amber-500 font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setRrQty(prev => (parseInt(prev, 10) || 0) + 1)}
+                          className="w-8 h-8 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold flex items-center justify-center cursor-pointer active:scale-95"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    {rrActionType === 'REPLACE' && (
+                      <select
+                        value={rrReplacementProductId || catalogue[0]?._id}
+                        onChange={(e) => setRrReplacementProductId(e.target.value)}
+                        className="w-full bg-white border border-amber-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 font-medium"
+                      >
+                        {catalogue.map((p, idx) => (
+                          <option key={p._id ? `${p._id}-${idx}` : `repl-opt-${idx}`} value={p._id || p.id}>
+                            Exchange: {p.name} (₹{p.price !== undefined && p.price !== null && p.price !== '' ? p.price : (p.mrp || 0)})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <select
+                      value={rrReason}
+                      onChange={(e) => setRrReason(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="Damaged / Packet Leaked">Damaged / Packet Leaked</option>
+                      <option value="Expired / Near-Expiry Date">Expired / Near-Expiry Date</option>
+                      <option value="Packaging Crushed in Transit">Packaging Crushed in Transit</option>
+                      <option value="Slow-Moving / Low Demand">Slow-Moving / Low Demand</option>
+                      <option value="Wrong Item Delivered">Wrong Item Delivered</option>
+                      <option value="Quality Defect / Taste Issue">Quality Defect / Taste Issue</option>
+                      <option value="Other">Other Specific Reason</option>
+                    </select>
+
+                    <input
+                      type="text"
+                      value={rrCustomRemarks}
+                      onChange={(e) => setRrCustomRemarks(e.target.value)}
+                      placeholder="Batch no. or remarks (optional)..."
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500"
+                    />
+                  </>
+                )}
+
+                {rrActionType === 'HOLD' && (
+                  <>
+                    <select
+                      value={rrHoldReason}
+                      onChange={(e) => setRrHoldReason(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-medium"
+                    >
+                      <option value="Awaiting Retailer Payment Clearance">Awaiting Retailer Payment Clearance</option>
+                      <option value="Disputed Consignment / Rate Mismatch">Disputed Consignment / Rate Mismatch</option>
+                      <option value="Shelf Space Under Renovation">Shelf Space Under Renovation</option>
+                      <option value="Quality Check Verification Pending">Quality Check Verification Pending</option>
+                      <option value="Temporary Store Closure / Relocation">Temporary Store Closure / Relocation</option>
+                      <option value="Consignment Audit Discrepancy">Consignment Audit Discrepancy</option>
+                      <option value="Other">Other Reason</option>
+                    </select>
+
+                    <input
+                      type="text"
+                      required
+                      value={rrCustomRemarks}
+                      onChange={(e) => setRrCustomRemarks(e.target.value)}
+                      placeholder="Reason for placing stock on hold..."
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+                    />
+                  </>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={rrSubmitting}
+                  className={`w-full font-black py-2.5 rounded-xl text-xs active:scale-95 transition-all cursor-pointer disabled:opacity-50 ${
+                    rrActionType === 'RETURN'
+                      ? 'bg-rose-500 hover:bg-rose-400 text-white'
+                      : rrActionType === 'REPLACE'
+                      ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                      : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                  }`}
+                >
+                  {rrSubmitting
+                    ? 'Submitting...'
+                    : rrActionType === 'RETURN'
+                    ? 'Submit Return'
+                    : rrActionType === 'REPLACE'
+                    ? 'Submit Replacement'
+                    : 'Confirm Hold'}
+                </button>
+              </form>
+            )}
 
             {/* Shelf Condition Observation Form */}
             <div className="pt-2 border-t border-slate-200 sm:bg-slate-50 sm:border sm:border-slate-200 sm:rounded-2xl sm:p-4 space-y-3">
@@ -2609,247 +2792,6 @@ export default function SalesStoreVisitPage() {
       {/* ========================================================================= */}
       {/* 3. MODALS (PRODUCT SOLD, RETURN/REPLACE, SPOT BILL, CHECKOUT)              */}
       {/* ========================================================================= */}
-
-      {/* MODAL 2: RETURN / REPLACE / HOLD */}
-      {returnReplaceModalOpen && (
-        <div className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
-          <div className="bg-white border border-slate-200 rounded-t-3xl sm:rounded-3xl w-full max-w-lg max-h-[92vh] overflow-hidden flex flex-col shadow-2xl">
-            <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200">
-                  <RotateCcw className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">Stock Adjustment & Returns</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Store: <span className="text-amber-700 font-bold">{store.name}</span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReturnReplaceModalOpen(false)}
-                className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-4 pb-0 bg-slate-50">
-              <div className="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1.5 rounded-2xl border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setRrActionType('RETURN')}
-                  className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    rrActionType === 'RETURN'
-                      ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Return
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRrActionType('REPLACE')}
-                  className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    rrActionType === 'REPLACE'
-                      ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/30 font-black'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Replace
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRrActionType('HOLD')}
-                  className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    rrActionType === 'HOLD'
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30 font-bold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <PauseCircle className="w-3.5 h-3.5" />
-                  Hold
-                </button>
-              </div>
-            </div>
-
-            <form onSubmit={handleSubmitReturnReplaceHold} className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs flex-1">
-              {(rrActionType === 'RETURN' || rrActionType === 'REPLACE') && (
-                <>
-                  <div>
-                    <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
-                      {rrActionType === 'RETURN' ? 'Product to Return *' : 'Product to Replace *'}
-                    </label>
-                    <select
-                      value={rrProductId || catalogue[0]?._id}
-                      onChange={(e) => setRrProductId(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-amber-500 font-medium shadow-2xs"
-                    >
-                      {catalogue.map((p, idx) => (
-                        <option key={p._id ? `${p._id}-${idx}` : `rr-opt-${idx}`} value={p._id || p.id}>
-                          {p.name} (₹{p.price !== undefined && p.price !== null && p.price !== '' ? p.price : (p.mrp || 0)})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
-                      Quantity to {rrActionType === 'RETURN' ? 'Return' : 'Replace'} *
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setRrQty(prev => Math.max(1, (parseInt(prev, 10) || 1) - 1))}
-                        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer active:scale-95"
-                      >
-                        -
-                      </button>
-                      <input
-                        type="number"
-                        min="1"
-                        value={rrQty}
-                        onChange={(e) => setRrQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                        className="flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-center text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-500 font-mono shadow-2xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setRrQty(prev => (parseInt(prev, 10) || 0) + 1)}
-                        className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-bold text-base flex items-center justify-center cursor-pointer active:scale-95"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-
-                  {rrActionType === 'REPLACE' && (
-                    <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl space-y-2 shadow-2xs">
-                      <label className="block font-bold text-amber-900 uppercase text-[11px]">
-                        Replacement Product (Give in Exchange) *
-                      </label>
-                      <select
-                        value={rrReplacementProductId || catalogue[0]?._id}
-                        onChange={(e) => setRrReplacementProductId(e.target.value)}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 font-medium shadow-2xs"
-                      >
-                        {catalogue.map((p, idx) => (
-                          <option key={p._id ? `${p._id}-${idx}` : `repl-opt-${idx}`} value={p._id || p.id}>
-                            {p.name} (₹{p.price !== undefined && p.price !== null && p.price !== '' ? p.price : (p.mrp || 0)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
-                      Reason for {rrActionType === 'RETURN' ? 'Return' : 'Replacement'} *
-                    </label>
-                    <select
-                      value={rrReason}
-                      onChange={(e) => setRrReason(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-amber-500 shadow-2xs"
-                    >
-                      <option value="Damaged / Packet Leaked">Damaged / Packet Leaked</option>
-                      <option value="Expired / Near-Expiry Date">Expired / Near-Expiry Date</option>
-                      <option value="Packaging Crushed in Transit">Packaging Crushed in Transit</option>
-                      <option value="Slow-Moving / Low Demand">Slow-Moving / Low Demand</option>
-                      <option value="Wrong Item Delivered">Wrong Item Delivered</option>
-                      <option value="Quality Defect / Taste Issue">Quality Defect / Taste Issue</option>
-                      <option value="Other">Other Specific Reason</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1">
-                      Additional Remarks / Batch No.
-                    </label>
-                    <textarea
-                      rows="2"
-                      value={rrCustomRemarks}
-                      onChange={(e) => setRrCustomRemarks(e.target.value)}
-                      placeholder="Mention batch number, damage photo notes, retailer remarks..."
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 shadow-2xs"
-                    />
-                  </div>
-                </>
-              )}
-
-              {rrActionType === 'HOLD' && (
-                <>
-                  <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-3 flex items-start gap-2.5 text-indigo-900 shadow-2xs">
-                    <PauseCircle className="w-5 h-5 flex-shrink-0 mt-0.5 text-indigo-600" />
-                    <div>
-                      <p className="font-bold text-xs text-slate-900">Stock Hold Mode</p>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        Places inventory on hold at this outlet pending retailer verification, payment, or settlement.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1.5">
-                      Reason for Holding *
-                    </label>
-                    <select
-                      value={rrHoldReason}
-                      onChange={(e) => setRrHoldReason(e.target.value)}
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-medium shadow-2xs"
-                    >
-                      <option value="Awaiting Retailer Payment Clearance">Awaiting Retailer Payment Clearance</option>
-                      <option value="Disputed Consignment / Rate Mismatch">Disputed Consignment / Rate Mismatch</option>
-                      <option value="Shelf Space Under Renovation">Shelf Space Under Renovation</option>
-                      <option value="Quality Check Verification Pending">Quality Check Verification Pending</option>
-                      <option value="Temporary Store Closure / Relocation">Temporary Store Closure / Relocation</option>
-                      <option value="Consignment Audit Discrepancy">Consignment Audit Discrepancy</option>
-                      <option value="Other">Other Reason</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-slate-700 uppercase text-[11px] mb-1">
-                      Explain Holding Reason Details *
-                    </label>
-                    <textarea
-                      rows="3"
-                      required
-                      value={rrCustomRemarks}
-                      onChange={(e) => setRrCustomRemarks(e.target.value)}
-                      placeholder="Specify exact reason for placing stock on hold..."
-                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 shadow-2xs"
-                    />
-                  </div>
-                </>
-              )}
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={rrSubmitting}
-                  className={`w-full font-black py-2.5 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-md disabled:opacity-50 ${
-                    rrActionType === 'RETURN'
-                      ? 'bg-rose-500 hover:bg-rose-400 text-white shadow-rose-500/20'
-                      : rrActionType === 'REPLACE'
-                      ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/20'
-                      : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/20'
-                  }`}
-                >
-                  {rrSubmitting
-                    ? 'Submitting...'
-                    : rrActionType === 'RETURN'
-                    ? 'Submit Stock Return'
-                    : rrActionType === 'REPLACE'
-                    ? 'Submit Stock Replacement'
-                    : 'Confirm & Hold Stock'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* MODAL 3: SPOT TAX INVOICE BILLING */}
       {issueBillModalOpen && (
