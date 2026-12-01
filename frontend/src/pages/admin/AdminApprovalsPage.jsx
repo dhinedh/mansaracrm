@@ -34,6 +34,7 @@ export default function AdminApprovalsPage() {
   const [quoteSearch, setQuoteSearch] = useState('');
   const [quoteStatusFilter, setQuoteStatusFilter] = useState('ALL'); // 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'
   const [nextInvoiceNo, setNextInvoiceNo] = useState('');
+  const [nextInvoices, setNextInvoices] = useState({ dealer: '', retailer: '', customer: '' });
 
   // Handle incoming route navigation state (from Notifications or direct links)
   useEffect(() => {
@@ -102,6 +103,11 @@ export default function AdminApprovalsPage() {
         if (res.data.data?.nextInvoiceNo) {
           setNextInvoiceNo(res.data.data.nextInvoiceNo);
         }
+        setNextInvoices(prev => ({
+          dealer: res.data.data?.nextDealerInvoiceNo || res.data.data?.nextInvoiceNo || prev.dealer,
+          retailer: res.data.data?.nextRetailerInvoiceNo || prev.retailer,
+          customer: res.data.data?.nextCustomerInvoiceNo || prev.customer
+        }));
       }
     } catch (err) {
       console.error('Error fetching approvals:', err);
@@ -117,6 +123,11 @@ export default function AdminApprovalsPage() {
       .then(res => {
         if (res.data?.success && res.data.data) {
           setCompanySettings(res.data.data);
+          setNextInvoices(prev => ({
+            dealer: prev.dealer || res.data.data.nextDealerInvoiceNo || '',
+            retailer: prev.retailer || res.data.data.nextRetailerInvoiceNo || '',
+            customer: prev.customer || res.data.data.nextCustomerInvoiceNo || ''
+          }));
           if (res.data.data.nextSequenceNumber) {
             const p = res.data.data.invoicePrefix || 'MF/INV/25-26';
             const numStr = String(res.data.data.nextSequenceNumber).padStart(4, '0');
@@ -176,7 +187,15 @@ export default function AdminApprovalsPage() {
 
   // ─── ACTION HANDLERS: APPROVE / REJECT / EDIT ───────────────────────────────
   const openApproveModal = (quote) => {
-    const defaultInv = quote.invoiceNo || nextInvoiceNo || getDerivedInvoiceNo(quote.quotationNo) || 'MF/INV/25-26/0015';
+    const cType = String(quote.customerType || '').toUpperCase().trim();
+    const isDealer = cType === 'DEALER' || cType === 'B2B' || cType === 'WHOLESALE' || (!!quote.dealerId && !quote.customerId);
+    const isCustomer = cType === 'CUSTOMER' || cType === 'DIRECT' || cType === 'B2C';
+    const categoryDefaultInv = isDealer
+      ? (nextInvoices.dealer || nextInvoiceNo)
+      : isCustomer
+        ? (nextInvoices.customer || nextInvoiceNo)
+        : (nextInvoices.retailer || nextInvoiceNo);
+    const defaultInv = quote.invoiceNo || categoryDefaultInv || getDerivedInvoiceNo(quote.quotationNo) || 'MF/INV/RT/25-26/00101';
     // Default invoice date is exactly the quotation date
     const quoteDate = quote.invoiceDate || quote.createdAt || quote.date;
     const defaultDateStr = getLocalDateString(quoteDate);

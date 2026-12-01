@@ -3432,7 +3432,11 @@ exports.getAdminApprovals = async (req, res, next) => {
       .populate('storeId', 'name address phone')
       .sort({ createdAt: -1 });
 
-    const nextInvInfo = await getNextInvoiceNumber({ commit: false });
+    const [nextDealerInfo, nextRetailerInfo, nextCustomerInfo] = await Promise.all([
+      getNextInvoiceNumber({ commit: false, category: 'DL' }),
+      getNextInvoiceNumber({ commit: false, category: 'RT' }),
+      getNextInvoiceNumber({ commit: false, category: 'DC' })
+    ]);
 
     res.json({
       success: true,
@@ -3440,8 +3444,11 @@ exports.getAdminApprovals = async (req, res, next) => {
         margins,
         quotations,
         amendments,
-        nextInvoiceNo: nextInvInfo.invoiceNo,
-        nextInvoiceNumber: nextInvInfo.number
+        nextInvoiceNo: nextDealerInfo.invoiceNo,
+        nextInvoiceNumber: nextDealerInfo.number,
+        nextDealerInvoiceNo: nextDealerInfo.invoiceNo,
+        nextRetailerInvoiceNo: nextRetailerInfo.invoiceNo,
+        nextCustomerInvoiceNo: nextCustomerInfo.invoiceNo
       }
     });
   } catch (error) {
@@ -3506,7 +3513,18 @@ exports.reviewQuotationApproval = async (req, res, next) => {
         }
       }
 
-      // 2. Generate next continuous sequential Invoice Number (15, 16, 17...) or use custom specified invoiceNo
+      // 2. Determine channel & category (DL = Dealer, RT = Retailer/Store, DC = Direct Customer)
+      const cType = String(quotation.customerType || '').toUpperCase().trim();
+      const invCategory = (cType === 'DEALER' || cType === 'B2B' || cType === 'WHOLESALE')
+        ? 'DL'
+        : (cType === 'CUSTOMER' || cType === 'DIRECT' || cType === 'B2C')
+          ? 'DC'
+          : (cType === 'RETAIL' || cType === 'RETAILER' || cType === 'STORE')
+            ? 'RT'
+            : (quotation.dealerId && !quotation.customerId ? 'DL' : 'RT');
+      const invChannel = invCategory === 'DL' ? 'B2B' : (invCategory === 'DC' ? 'CUSTOMER' : 'RETAIL');
+
+      // Generate next continuous sequential Invoice Number for this category or use custom specified invoiceNo
       const InvoiceModel = mongoose.model('Invoice');
       let finalInvoiceNo = '';
       if (req.body.invoiceNo && typeof req.body.invoiceNo === 'string' && req.body.invoiceNo.trim()) {
@@ -3520,10 +3538,10 @@ exports.reviewQuotationApproval = async (req, res, next) => {
         }
         const num = extractTrailingNumber(finalInvoiceNo);
         if (num > 0) {
-          await advanceSequenceNumber({ minTarget: num, isInvoice: true }).catch(() => {});
+          await advanceSequenceNumber({ minTarget: num, isInvoice: true, category: invCategory }).catch(() => {});
         }
       } else {
-        const nextInvInfo = await getNextInvoiceNumber({ commit: true });
+        const nextInvInfo = await getNextInvoiceNumber({ commit: true, category: invCategory });
         finalInvoiceNo = nextInvInfo.invoiceNo;
       }
 
@@ -3535,12 +3553,12 @@ exports.reviewQuotationApproval = async (req, res, next) => {
         dueDate: new Date(finalInvoiceDate.getTime() + 15 * 86400000),
         quotationId: quotation._id,
         quotationNo: quotation.quotationNo,
-        dealerId: quotation.dealerId?._id || quotation.dealerId || undefined,
-        storeId: quotation.customerId?._id || quotation.customerId || undefined,
+        dealerId: invCategory === 'DL' ? (quotation.dealerId?._id || quotation.dealerId || undefined) : undefined,
+        storeId: invCategory === 'RT' ? (quotation.customerId?._id || quotation.customerId || undefined) : undefined,
         customerName: custName,
         customerPhone: custPhone,
         customerAddress: custAddress,
-        channel: quotation.customerType === 'DEALER' ? 'B2B' : 'B2B',
+        channel: invChannel,
         subtotal: quotation.subtotal,
         totalDiscount: quotation.discountTotal || 0,
         totalGst: quotation.taxTotal || 0,
