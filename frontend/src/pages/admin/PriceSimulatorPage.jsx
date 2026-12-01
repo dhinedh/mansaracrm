@@ -1448,31 +1448,22 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
       <div className="sm:bg-white sm:border sm:border-slate-200 sm:rounded-3xl sm:p-5 lg:p-6 sm:shadow-xs space-y-3.5 sm:space-y-4">
         {/* Customer Search Box & Selected Customer Display */}
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {!selectedCustomer ? (
-              <label className="text-[10px] uppercase font-black text-slate-500 tracking-wider">
-                Search Customer (Dealer, Store, or Person)
-              </label>
-            ) : (
-              <span />
-            )}
-            <div className="flex items-center gap-1.5 ml-auto">
-              <span className="text-[9px] font-extrabold uppercase tracking-wider text-rose-800">
-                Quotation Ref
-              </span>
-              <div className="relative flex items-center">
-                <input
-                  type="text"
-                  value={quotationRefNumber || ''}
-                  onChange={(e) => setQuotationRefNumber(e.target.value)}
-                  onBlur={(e) => handleQuotationRefChange(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
-                  placeholder="MF/QN/25-26/0014"
-                  className="font-mono font-black text-rose-900 text-[11px] sm:text-xs tracking-tight bg-rose-50/70 border border-rose-200 rounded-lg pl-2 pr-6 py-1 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs w-36 sm:w-44"
-                  title="Click to edit sequence or quotation number"
-                />
-                <PenLine className="w-3 h-3 text-rose-500 absolute right-2 pointer-events-none" />
-              </div>
+          <div className="flex items-center justify-end gap-1.5">
+            <span className="text-[9px] font-extrabold uppercase tracking-wider text-rose-800">
+              Quotation Ref
+            </span>
+            <div className="relative flex items-center">
+              <input
+                type="text"
+                value={quotationRefNumber || ''}
+                onChange={(e) => setQuotationRefNumber(e.target.value)}
+                onBlur={(e) => handleQuotationRefChange(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }}
+                placeholder="MF/QN/25-26/0014"
+                className="font-mono font-black text-rose-900 text-[11px] sm:text-xs tracking-tight bg-rose-50/70 border border-rose-200 rounded-lg pl-2 pr-6 py-1 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-2xs w-36 sm:w-44"
+                title="Click to edit sequence or quotation number"
+              />
+              <PenLine className="w-3 h-3 text-rose-500 absolute right-2 pointer-events-none" />
             </div>
           </div>
 
