@@ -899,10 +899,14 @@ export const buildQuotationHtml = (rawData) => {
 
       <!-- Under Account Details: Signature -->
       <div class="sig-section">
-        <div class="sig-company">For ${billerName}..</div>
-        <div class="sig-name">${signatoryName}</div>
-        <div class="sig-title">${signatoryTitle}</div>
-        <div class="sig-line">Authorized signature</div>
+        ${isApprovedInvoice ? `
+          <img src="${typeof window !== 'undefined' ? window.location.origin : ''}/authorised-signature.png" style="max-height:66px;max-width:210px;object-fit:contain;display:inline-block;mix-blend-mode:multiply;" alt="For ${billerName} - Authorised Signatory" />
+        ` : `
+          <div class="sig-company">For ${billerName}..</div>
+          <div class="sig-name">${signatoryName}</div>
+          <div class="sig-title">${signatoryTitle}</div>
+          <div class="sig-line">Authorized signature</div>
+        `}
       </div>
     </div>
   </div>
