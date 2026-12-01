@@ -910,9 +910,6 @@ export default function SalesStoreVisitPage() {
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">
               Select Store Activity
             </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Choose an action to conduct at {store.name}
-            </p>
           </div>
 
           {/* 1. INITIAL VISIT */}
@@ -1374,9 +1371,6 @@ export default function SalesStoreVisitPage() {
                   <h2 className="text-sm sm:text-base font-black text-slate-900">
                     Payment Collection Ledger
                   </h2>
-                  <p className="text-[11px] text-slate-500">
-                    Collect payments and settle store dues instantly
-                  </p>
                 </div>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -1652,14 +1646,11 @@ export default function SalesStoreVisitPage() {
                     </div>
                     <div>
                       <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-                        <span>Order Requests for this Store</span>
+                        <span>Orders</span>
                         <span className="text-[10px] font-bold px-1.5 py-0.2 bg-amber-100 text-amber-900 rounded-full">
                           {shop360Data.fieldOrders.length}
                         </span>
                       </h3>
-                      <p className="text-[10px] text-slate-500">
-                        Live admin approvals, dispatches, and delivery status
-                      </p>
                     </div>
                   </div>
                   <button
@@ -1797,7 +1788,6 @@ export default function SalesStoreVisitPage() {
                 </div>
                 <div>
                   <span className="text-xs font-black text-slate-900 block leading-tight">Retailer Margin %</span>
-                  <span className="text-[10px] text-slate-500">Set discount percentage from catalog MRP for this order</span>
                 </div>
               </div>
 
@@ -2015,9 +2005,6 @@ export default function SalesStoreVisitPage() {
                   <h2 className="text-sm sm:text-base font-black text-slate-900">
                     Store Stock & Billing Status
                   </h2>
-                  <p className="text-[11px] text-slate-500">
-                    Available stock at shop, billed stock, and unbilled pending bills
-                  </p>
                 </div>
               </div>
               <button
@@ -2246,12 +2233,6 @@ export default function SalesStoreVisitPage() {
                             {filteredProducts.length} {filteredProducts.length === 1 ? 'Product' : 'Products'}
                           </span>
                         </h3>
-                        <p className="text-[11px] text-slate-500">
-                          {stockDetailFilter === 'CURRENT' && 'All SKU items currently supplied & available on shop shelf.'}
-                          {stockDetailFilter === 'BILLED' && 'Products already invoiced and billed to this store.'}
-                          {stockDetailFilter === 'UNBILLED' && 'Products ordered / supplied where bill generation is still pending.'}
-                          {stockDetailFilter === 'ALL' && 'Detailed SKU overview across current, billed, and unbilled stock.'}
-                        </p>
                       </div>
                     </div>
 
@@ -2621,7 +2602,6 @@ export default function SalesStoreVisitPage() {
             <span className="text-xl">🗺️</span>
             <div>
               <h2 className="text-sm font-black text-slate-900">Routine Beat Route Check</h2>
-              <p className="text-[11px] text-slate-500">Scheduled route visit, merchant relationship & pulse check</p>
             </div>
           </div>
 
