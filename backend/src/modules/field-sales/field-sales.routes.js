@@ -101,6 +101,7 @@ router.put('/admin/visits/:id/status', fieldSalesController.updateAdminVisitStat
 
 // Beat & Route Management System
 router.post('/beats', beatController.createBeat);
+router.post('/beats/auto-generate', beatController.autoGenerateBeatsFromStores);
 router.get('/beats', beatController.listBeats);
 router.get('/beats/daily', beatController.getDailyBeats);
 router.get('/beats/reports', beatController.getBeatReports);

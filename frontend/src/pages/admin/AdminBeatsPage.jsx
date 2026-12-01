@@ -383,6 +383,28 @@ export default function AdminBeatsPage() {
           </button>
           <button
             type="button"
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                const res = await axios.post('/field-sales/beats/auto-generate');
+                if (res.data?.success) {
+                  alert(res.data.message);
+                  await fetchAll();
+                }
+              } catch (e) {
+                alert('Failed to generate Beats');
+              } finally {
+                setSaving(false);
+              }
+            }}
+            className="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-800 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Auto-Generate</span>
+          </button>
+          <button
+            type="button"
             onClick={openCreateModal}
             className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm"
           >

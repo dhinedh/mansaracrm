@@ -528,6 +528,65 @@ exports.assignDailyBeat = async (req, res, next) => {
   }
 };
 
+const PINCODE_BEAT_GROUP = {
+  '600077': 'Thiruverkadu (600077)',
+  '600056': 'West Chennai (Poonamallee / Ambattur)',
+  '600037': 'West Chennai (Poonamallee / Ambattur)',
+  '600110': 'West Chennai (Poonamallee / Ambattur)',
+  '600001': 'Central & North Chennai',
+  '600017': 'Central & North Chennai',
+  '603210': 'GST / South Chennai (Urapakkam)',
+  '605652': 'Outstation (Villupuram / South TN)',
+  '626123': 'Outstation (Villupuram / South TN)',
+  '625001': 'Outstation (Villupuram / South TN)'
+};
+
+function toTitleCase(str) {
+  return String(str || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function buildSmartBeatAreas(allStores) {
+  const rawMap = new Map();
+  for (const st of allStores) {
+    const pin = String(st.pincode || '').trim();
+    const mapped = PINCODE_BEAT_GROUP[pin];
+    const fallback = toTitleCase(st.zone || st.city || 'General Area') || 'General Area';
+    const baseName = mapped || (pin ? `${fallback} (${pin})` : fallback);
+    if (!rawMap.has(baseName)) rawMap.set(baseName, []);
+    rawMap.get(baseName).push(st);
+  }
+
+  const MAX_PER_BEAT = 16;
+  const result = [];
+  for (const [baseName, list] of rawMap.entries()) {
+    if (list.length <= 18) {
+      result.push({
+        area: baseName,
+        storeCount: list.length,
+        storeIds: list.map(s => s._id),
+        stores: list.map(s => ({ _id: s._id, name: s.name, address: s.address, city: s.city, pincode: s.pincode }))
+      });
+    } else {
+      const chunks = Math.ceil(list.length / MAX_PER_BEAT);
+      for (let i = 0; i < chunks; i++) {
+        const slice = list.slice(i * MAX_PER_BEAT, (i + 1) * MAX_PER_BEAT);
+        const suffix = String.fromCharCode(65 + i); // A, B, C...
+        result.push({
+          area: `${baseName} – Part ${suffix}`,
+          storeCount: slice.length,
+          storeIds: slice.map(s => s._id),
+          stores: slice.map(s => ({ _id: s._id, name: s.name, address: s.address, city: s.city, pincode: s.pincode }))
+        });
+      }
+    }
+  }
+
+  return result.sort((a, b) => b.storeCount - a.storeCount);
+}
+
 exports.getDailyBeats = async (req, res, next) => {
   try {
     const BeatModel = mongoose.model('Beat');
@@ -552,7 +611,7 @@ exports.getDailyBeats = async (req, res, next) => {
         .populate('stores', 'name address city phone latitude longitude visitFrequency storePriority')
         .sort({ name: 1 }),
       StoreModel.find({ isActive: { $ne: false } })
-        .select('name address city zone phone latitude longitude primaryBeatId')
+        .select('name address city zone pincode phone latitude longitude primaryBeatId')
         .sort({ name: 1 })
     ]);
 
@@ -564,20 +623,7 @@ exports.getDailyBeats = async (req, res, next) => {
     const scheduledToday = preferredBeats.find(b => (b.workingDays || []).includes(weekday)) || preferredBeats[0] || null;
     const defaultBeat = assignment?.beatId || scheduledToday;
 
-    // Group existing stores by zone/city so salesperson can quick-start an area beat even before Admin configures Beats
-    const areaMap = new Map();
-    for (const st of allStores) {
-      const areaName = (st.zone || st.city || 'General Area').trim();
-      if (!areaMap.has(areaName)) {
-        areaMap.set(areaName, { area: areaName, storeIds: [], stores: [] });
-      }
-      const entry = areaMap.get(areaName);
-      entry.storeIds.push(st._id);
-      entry.stores.push({ _id: st._id, name: st.name, address: st.address, city: st.city });
-    }
-    const storeAreas = Array.from(areaMap.values())
-      .map(a => ({ ...a, storeCount: a.storeIds.length }))
-      .sort((a, b) => b.storeCount - a.storeCount);
+    const storeAreas = buildSmartBeatAreas(allStores);
 
     res.json({
       success: true,
@@ -1011,6 +1057,71 @@ exports.updateStoreBeatConfig = async (req, res, next) => {
     if (!updated) return res.status(404).json({ success: false, message: 'Store not found' });
 
     res.json({ success: true, data: updated });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.autoGenerateBeatsFromStores = async (req, res, next) => {
+  try {
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+    const allStores = await StoreModel.find({ isActive: { $ne: false } })
+      .select('name address city zone pincode latitude longitude')
+      .sort({ name: 1 })
+      .lean();
+
+    const groups = buildSmartBeatAreas(allStores);
+    const daySchedules = [
+      ['Mon', 'Thu'],
+      ['Tue', 'Fri'],
+      ['Wed'],
+      ['Thu'],
+      ['Fri'],
+      ['Sat']
+    ];
+
+    const createdOrUpdated = [];
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i];
+      const code = `BT-${String(i + 1).padStart(3, '0')}`;
+      const storeDocs = allStores.filter(s => g.storeIds.some(id => String(id) === String(s._id)));
+      const metrics = computeRouteMetrics(storeDocs);
+
+      let beat = await BeatModel.findOne({ $or: [{ code }, { name: g.area }] });
+      if (beat) {
+        beat.name = g.area;
+        beat.territory = g.area;
+        beat.stores = g.storeIds;
+        beat.plannedRoute = metrics.plannedRoute;
+        beat.estimatedDistanceKm = metrics.estimatedDistanceKm;
+        beat.estimatedDurationMin = metrics.estimatedDurationMin;
+        beat.workingDays = daySchedules[i % daySchedules.length];
+        await beat.save();
+      } else {
+        beat = await BeatModel.create({
+          name: g.area,
+          code,
+          territory: g.area,
+          workingDays: daySchedules[i % daySchedules.length],
+          stores: g.storeIds,
+          plannedRoute: metrics.plannedRoute,
+          estimatedDistanceKm: metrics.estimatedDistanceKm,
+          estimatedDurationMin: metrics.estimatedDurationMin,
+          status: 'ACTIVE',
+          createdBy: req.user?.id
+        });
+      }
+
+      await StoreModel.updateMany({ _id: { $in: g.storeIds } }, { primaryBeatId: beat._id });
+      createdOrUpdated.push({ code: beat.code, name: beat.name, stores: g.storeCount });
+    }
+
+    res.json({
+      success: true,
+      message: `Generated ${createdOrUpdated.length} Beats from ${allStores.length} stores`,
+      data: createdOrUpdated
+    });
   } catch (error) {
     next(error);
   }
