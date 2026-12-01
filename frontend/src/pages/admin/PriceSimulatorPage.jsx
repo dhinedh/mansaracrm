@@ -1735,13 +1735,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
       {/* ─── STEP 1, 2 & 3: PRODUCT, QUANTITY & MARGIN INPUT BAR ──────────── */}
       <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 shadow-xs space-y-4 sm:space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 border-b border-slate-100 pb-3 sm:pb-4">
-          <div>
-            <p className="text-[11px] text-slate-500">
-              MRP is GST-inclusive. Margin is deducted from MRP to get Final Selling Price.
-            </p>
-          </div>
-
+        <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3 sm:gap-4 border-b border-slate-100 pb-3 sm:pb-4">
           {/* Rate Mode Toggle Switcher */}
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Rate Mode:</span>
