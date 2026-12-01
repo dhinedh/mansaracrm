@@ -44,15 +44,6 @@ function excelSerialToDate(serial) {
 
 async function run() {
   const wb = XLSX.readFile(path.join(__dirname, '../../InvoiceHistory.xlsx'));
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets['InvoiceHistoryStore'], { header: 1, defval: '' });
-
-  const skuCols = [];
-  for (let c = 8; c < (rows[1] || []).length; c += 2) {
-    const code = String(rows[1][c] || '').trim();
-    if (code && EXCEL_TO_DB_SKU[code]) {
-      skuCols.push({ col: c, excelSku: code, dbSku: EXCEL_TO_DB_SKU[code] });
-    }
-  }
 
   const Store = mongoose.model('Store');
   const Product = mongoose.model('Product');
@@ -72,44 +63,58 @@ async function run() {
     productBySku.set(String(p.sku || '').trim().toUpperCase(), p);
   }
 
-  // Aggregate total qty per (storeId, productId)
+  // Aggregate total qty per (storeId, productId) across both InvoiceHistoryStore & InvoiceHistoryB2B
   const stockAgg = new Map(); // key: `${storeId}::${productId}`
   const unmatchedCustomers = new Set();
   let invoiceRowsProcessed = 0;
 
-  for (let r = 5; r < rows.length; r++) {
-    const row = rows[r];
-    if (!row || !row[2]) continue;
-    const customerName = String(row[2]).trim().toUpperCase();
-    const store = storeByName.get(customerName);
-    if (!store) {
-      unmatchedCustomers.add(String(row[2]).trim());
-      continue;
+  for (const sheetName of ['InvoiceHistoryStore', 'InvoiceHistoryB2B']) {
+    const sheet = wb.Sheets[sheetName];
+    if (!sheet) continue;
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+
+    const skuCols = [];
+    for (let c = 8; c < (rows[1] || []).length; c += 2) {
+      const code = String(rows[1][c] || '').trim();
+      if (code && EXCEL_TO_DB_SKU[code]) {
+        skuCols.push({ col: c, excelSku: code, dbSku: EXCEL_TO_DB_SKU[code] });
+      }
     }
 
-    invoiceRowsProcessed++;
-    const invDate = excelSerialToDate(row[3]);
-
-    for (const sc of skuCols) {
-      const qty = Number(row[sc.col]) || 0;
-      if (qty <= 0) continue;
-      const product = productBySku.get(sc.dbSku);
-      if (!product) continue;
-
-      const key = `${store._id}::${product._id}`;
-      if (!stockAgg.has(key)) {
-        stockAgg.set(key, {
-          storeId: store._id,
-          storeName: store.name,
-          productId: product._id,
-          productName: product.name,
-          totalQty: 0,
-          lastDate: invDate
-        });
+    for (let r = 5; r < rows.length; r++) {
+      const row = rows[r];
+      if (!row || !row[2]) continue;
+      const customerName = String(row[2]).trim().toUpperCase();
+      const store = storeByName.get(customerName);
+      if (!store) {
+        unmatchedCustomers.add(String(row[2]).trim());
+        continue;
       }
-      const entry = stockAgg.get(key);
-      entry.totalQty += qty;
-      if (invDate > entry.lastDate) entry.lastDate = invDate;
+
+      invoiceRowsProcessed++;
+      const invDate = excelSerialToDate(row[3]);
+
+      for (const sc of skuCols) {
+        const qty = Number(row[sc.col]) || 0;
+        if (qty <= 0) continue;
+        const product = productBySku.get(sc.dbSku);
+        if (!product) continue;
+
+        const key = `${store._id}::${product._id}`;
+        if (!stockAgg.has(key)) {
+          stockAgg.set(key, {
+            storeId: store._id,
+            storeName: store.name,
+            productId: product._id,
+            productName: product.name,
+            totalQty: 0,
+            lastDate: invDate
+          });
+        }
+        const entry = stockAgg.get(key);
+        entry.totalQty += qty;
+        if (invDate > entry.lastDate) entry.lastDate = invDate;
+      }
     }
   }
 

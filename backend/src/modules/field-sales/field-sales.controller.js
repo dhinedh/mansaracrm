@@ -4599,6 +4599,28 @@ exports.recordStockAdjustment = async (req, res, next) => {
       remarks
     });
 
+    // Keep StoreStock in sync on RETURN
+    if (actionType === 'RETURN' && storeId && productId && mongoose.Types.ObjectId.isValid(productId)) {
+      try {
+        const StoreStockModel = mongoose.model('StoreStock');
+        const ss = await StoreStockModel.findOne({ storeId, productId });
+        if (ss) {
+          const prev = Number(ss.currentStock) || 0;
+          const nextQty = Math.max(0, prev - (parseInt(quantity, 10) || 1));
+          ss.currentStock = nextQty;
+          ss.history.push({
+            action: 'AUDIT_ADJUSTMENT',
+            quantityChanged: -(parseInt(quantity, 10) || 1),
+            previousStock: prev,
+            newStock: nextQty,
+            notes: `Stock RETURN: ${reason || remarks || 'Returned'}`,
+            updatedBy: userId
+          });
+          await ss.save();
+        }
+      } catch (e) {}
+    }
+
     notifyAdminOfSalesAction({
       actionType: 'STOCK_ADJUSTMENT',
       title: `Stock ${actionType}: ${productName || 'Product'} (${quantity} units)`,
