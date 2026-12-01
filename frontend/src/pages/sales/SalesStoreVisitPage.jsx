@@ -869,7 +869,7 @@ export default function SalesStoreVisitPage() {
       {/* ========================================================================= */}
       {/* 1. TOP HEADER & STORE IDENTITY BAR                                        */}
       {/* ========================================================================= */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-xs">
+      <div className="pb-2.5 border-b border-slate-200 sm:bg-white sm:border sm:border-slate-200 sm:rounded-3xl sm:p-5 sm:shadow-xs">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="min-w-0 flex-1">
             <h1 className="text-lg sm:text-2xl font-black text-slate-900 truncate">
