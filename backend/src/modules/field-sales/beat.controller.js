@@ -760,6 +760,41 @@ exports.addStopToSession = async (req, res, next) => {
   }
 };
 
+exports.switchBeatSession = async (req, res, next) => {
+  try {
+    const { sessionId } = req.params;
+    const { beatId, overrideReason = '' } = req.body;
+    const BeatSessionModel = mongoose.model('BeatSession');
+    const BeatModel = mongoose.model('Beat');
+    const BeatAssignmentModel = mongoose.model('BeatAssignment');
+
+    const [session, beat] = await Promise.all([
+      BeatSessionModel.findById(sessionId),
+      BeatModel.findById(beatId).populate('stores', 'name address city phone latitude longitude')
+    ]);
+    if (!session) return res.status(404).json({ success: false, message: 'Beat session not found' });
+    if (!beat) return res.status(404).json({ success: false, message: 'Target Beat not found' });
+
+    const plannedStops = (beat.plannedRoute && beat.plannedRoute.length > 0)
+      ? beat.plannedRoute.map(r => ({ storeId: r.storeId, sequence: r.sequence }))
+      : beat.stores.map((s, idx) => ({ storeId: s._id, sequence: idx + 1 }));
+
+    session.beatId = beat._id;
+    session.plannedStops = plannedStops;
+    await session.save();
+
+    await BeatAssignmentModel.findOneAndUpdate(
+      { salespersonId: session.salespersonId, date: session.date },
+      { beatId: beat._id, status: 'STARTED', ...(overrideReason && { overrideReason }) },
+      { upsert: true, new: true }
+    );
+
+    res.json({ success: true, message: `Switched to ${beat.name}`, data: session });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.completeBeatSession = async (req, res, next) => {
   try {
     const { sessionId } = req.params;

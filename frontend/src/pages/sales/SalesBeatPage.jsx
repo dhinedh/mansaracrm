@@ -40,6 +40,7 @@ export default function SalesBeatPage() {
   const [showCreateBeat, setShowCreateBeat] = useState(false);
   const [customBeatName, setCustomBeatName] = useState('');
   const [customBeatStoreIds, setCustomBeatStoreIds] = useState([]);
+  const [showChangeBeatModal, setShowChangeBeatModal] = useState(false);
 
   const [leafletLoaded, setLeafletLoaded] = useState(false);
   const mapRef = useRef(null);
@@ -208,6 +209,42 @@ export default function SalesBeatPage() {
     }
   };
 
+  const handleSwitchActiveBeat = async (targetBeatId) => {
+    if (!activeSessionData?.session?._id || !targetBeatId) return;
+    setActionLoading(true);
+    try {
+      await axios.post(`/field-sales/beats/sessions/${activeSessionData.session._id}/switch`, {
+        beatId: targetBeatId,
+        overrideReason: 'Salesperson switched Beat'
+      });
+      setShowChangeBeatModal(false);
+      await fetchBeatState();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to switch Beat');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSwitchToAreaBeat = async (area) => {
+    setActionLoading(true);
+    try {
+      const code = `BT-${Date.now().toString().slice(-4)}`;
+      const createRes = await axios.post('/field-sales/beats', {
+        name: `${area.area} Beat`,
+        code,
+        territory: area.area,
+        storeIds: area.storeIds
+      });
+      if (createRes.data?.success && createRes.data.data?._id) {
+        await handleSwitchActiveBeat(createRes.data.data._id);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to switch Beat');
+      setActionLoading(false);
+    }
+  };
+
   const handleCheckInStore = async (st) => {
     if (!st) return;
     setActionLoading(true);
@@ -320,21 +357,30 @@ export default function SalesBeatPage() {
     return (
       <div className="max-w-2xl mx-auto space-y-4 pb-24">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-2">
             <div>
               <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                 Today's Active Beat • In Progress
               </span>
               <h1 className="text-lg font-black text-slate-900 mt-1">{beat?.name}</h1>
             </div>
-            <button
-              type="button"
-              disabled={actionLoading}
-              onClick={handleCompleteBeat}
-              className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black cursor-pointer"
-            >
-              Finish Beat
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowChangeBeatModal(true)}
+                className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
+              >
+                Change Beat
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleCompleteBeat}
+                className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer"
+              >
+                Finish Beat
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-center pt-1">
@@ -496,6 +542,64 @@ export default function SalesBeatPage() {
             </div>
           );
         })()}
+
+        {/* Change Beat Modal */}
+        {showChangeBeatModal && (
+          <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-md max-h-[85vh] overflow-y-auto p-4 space-y-3 text-xs shadow-xl">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h3 className="text-sm font-black text-slate-900">Change Today's Beat</h3>
+                <button type="button" onClick={() => setShowChangeBeatModal(false)} className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold cursor-pointer">
+                  Close
+                </button>
+              </div>
+
+              {(dailyData?.availableBeats || []).length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-black uppercase text-slate-500">Configured Beats</p>
+                  {dailyData.availableBeats.map(b => (
+                    <div key={b._id} className="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-black text-slate-900">{b.name}</div>
+                        <div className="text-[11px] text-slate-500">{b.stores?.length || 0} Stores</div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={actionLoading || b._id === beat?._id}
+                        onClick={() => handleSwitchActiveBeat(b._id)}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black disabled:opacity-40 cursor-pointer"
+                      >
+                        {b._id === beat?._id ? 'Current' : 'Select'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {(dailyData?.storeAreas || []).length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <p className="text-[10px] font-black uppercase text-slate-500">Beats from Shop Data</p>
+                  {dailyData.storeAreas.map(area => (
+                    <div key={area.area} className="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-black text-slate-900">{area.area}</div>
+                        <div className="text-[11px] text-slate-500">{area.storeCount} Stores</div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => handleSwitchToAreaBeat(area)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold cursor-pointer"
+                      >
+                        Select
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Missed / Skip Store Modal */}
         {skipStore && (

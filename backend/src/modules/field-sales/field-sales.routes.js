@@ -109,6 +109,7 @@ router.post('/beats/sessions/start', beatController.startBeatSession);
 router.get('/beats/sessions/active', beatController.getActiveBeatSession);
 router.post('/beats/sessions/:sessionId/stop', beatController.recordStopInSession);
 router.post('/beats/sessions/:sessionId/add-stop', beatController.addStopToSession);
+router.post('/beats/sessions/:sessionId/switch', beatController.switchBeatSession);
 router.post('/beats/sessions/:sessionId/complete', beatController.completeBeatSession);
 router.put('/beats/:id', beatController.updateBeat);
 router.post('/beats/:id/stores', beatController.addStoresToBeat);
