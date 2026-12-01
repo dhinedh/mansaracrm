@@ -661,16 +661,17 @@ exports.getVisits = async (req, res, next) => {
     const storeIds = [...new Set(visits.map(v => v.storeId).filter(Boolean))];
     const invoiceIds = [...new Set(visits.map(v => v.newInvoiceId).filter(Boolean))];
 
-    const [leadsRes, dealersRes, storesRes, invoicesRes] = await Promise.all([
+    const StoreModel = mongoose.model('Store');
+    const [leadsRes, dealersRes, storesList, invoicesRes] = await Promise.all([
       leadIds.length > 0 ? prisma.lead.findMany({ where: { id: { in: leadIds } }, take: leadIds.length }) : { data: [] },
       dealerIds.length > 0 ? prisma.dealer.findMany({ where: { id: { in: dealerIds } }, take: dealerIds.length }) : { data: [] },
-      storeIds.length > 0 ? prisma.store.findMany({ where: { id: { in: storeIds } }, take: storeIds.length }) : { data: [] },
+      storeIds.length > 0 ? StoreModel.find({ _id: { $in: storeIds } }).select('name companyName address city phone').lean() : [],
       invoiceIds.length > 0 ? prisma.invoice.findMany({ where: { id: { in: invoiceIds } }, take: invoiceIds.length }) : { data: [] }
     ]);
 
     const leadMap = new Map((leadsRes.data || leadsRes).map(l => [String(l.id || l._id), l]));
     const dealerMap = new Map((dealersRes.data || dealersRes).map(d => [String(d.id || d._id), d]));
-    const storeMap = new Map((storesRes.data || storesRes).map(s => [String(s.id || s._id), s]));
+    const storeMap = new Map((storesList || []).map(s => [String(s._id || s.id), s]));
     const invoiceMap = new Map((invoicesRes.data || invoicesRes).map(i => [String(i.id || i._id), i]));
 
     const enriched = visits.map(v => ({
@@ -1074,12 +1075,14 @@ exports.changePassword = async (req, res, next) => {
 exports.getDashboardStats = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
-
-    const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
+    const istOffsetMs = 5.5 * 60 * 60 * 1000;
+    const istNow = new Date(Date.now() + istOffsetMs);
+    const y = istNow.getUTCFullYear();
+    const m = istNow.getUTCMonth();
+    const d = istNow.getUTCDate();
+    const todayStart = new Date(Date.UTC(y, m, d, 0, 0, 0, 0) - istOffsetMs);
+    const todayEnd = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - istOffsetMs);
+    const monthStart = new Date(Date.UTC(y, m, 1, 0, 0, 0, 0) - istOffsetMs);
 
     // Profile & targets
     const profile = await prisma.salespersonProfile.findUnique({ where: { userId } });

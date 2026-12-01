@@ -109,11 +109,12 @@ function nearestNeighborOptimize(stores, startLat, startLng) {
 }
 
 function todayStr() {
-  return new Date().toISOString().split('T')[0];
+  const istOffsetMs = 5.5 * 60 * 60 * 1000;
+  return new Date(Date.now() + istOffsetMs).toISOString().split('T')[0];
 }
 
 function todayWeekday() {
-  return new Date().toLocaleDateString('en-US', { weekday: 'short' }); // Mon, Tue...
+  return new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' }); // Mon, Tue...
 }
 
 // ─── 1. BEAT MANAGEMENT (ADMIN) ──────────────────────────────────────────────
