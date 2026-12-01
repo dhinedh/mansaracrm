@@ -2299,10 +2299,6 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                 </div>
               </div>
             </div>
-
-            <div className="text-left md:text-right w-full md:w-auto text-[11px] sm:text-xs text-slate-500 font-medium pt-1 md:pt-0 border-t md:border-t-0 border-slate-200/60">
-              Taxes &amp; freight auto-calculate in totals
-            </div>
           </div>
 
           {/* Grand Total & Tax Breakdown Section */}
