@@ -213,15 +213,38 @@ exports.updateBeat = async (req, res, next) => {
   try {
     const { id } = req.params;
     const BeatModel = mongoose.model('Beat');
-    const { name, territory, assignedSalespersons, workingDays, boundary, status } = req.body;
+    const StoreModel = mongoose.model('Store');
+    const { name, code, territory, assignedSalespersons, workingDays, boundary, status, storeIds } = req.body;
 
     const updateData = {};
     if (name !== undefined) updateData.name = name.trim();
+    if (code !== undefined) updateData.code = String(code).trim().toUpperCase();
     if (territory !== undefined) updateData.territory = territory;
     if (assignedSalespersons !== undefined) updateData.assignedSalespersons = assignedSalespersons;
     if (workingDays !== undefined) updateData.workingDays = workingDays;
     if (boundary !== undefined) updateData.boundary = boundary;
     if (status !== undefined) updateData.status = status;
+
+    if (Array.isArray(storeIds)) {
+      const stores = storeIds.length > 0
+        ? await StoreModel.find({ _id: { $in: storeIds } }).select('name latitude longitude')
+        : [];
+      const existingBeat = await BeatModel.findById(id);
+      const orderMap = new Map((existingBeat?.plannedRoute || []).map(r => [String(r.storeId), r.sequence]));
+      stores.sort((a, b) => (orderMap.get(String(a._id)) || 9999) - (orderMap.get(String(b._id)) || 9999));
+
+      const metrics = computeRouteMetrics(stores);
+      updateData.stores = stores.map(s => s._id);
+      updateData.plannedRoute = metrics.plannedRoute;
+      updateData.estimatedDistanceKm = metrics.estimatedDistanceKm;
+      updateData.estimatedDurationMin = metrics.estimatedDurationMin;
+
+      await StoreModel.updateMany({ primaryBeatId: id, _id: { $nin: updateData.stores } }, { primaryBeatId: null });
+      if (updateData.stores.length > 0) {
+        await BeatModel.updateMany({ _id: { $ne: id } }, { $pull: { stores: { $in: updateData.stores }, plannedRoute: { storeId: { $in: updateData.stores } } } });
+        await StoreModel.updateMany({ _id: { $in: updateData.stores } }, { primaryBeatId: id });
+      }
+    }
 
     const updated = await BeatModel.findByIdAndUpdate(id, updateData, { new: true })
       .populate('assignedSalespersons', 'name email phone')
