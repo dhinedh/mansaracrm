@@ -306,7 +306,7 @@ export default function SalesProductsPage() {
                               <span className="text-[11px] font-semibold text-slate-400">Loading...</span>
                             ) : (
                               <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-black border whitespace-nowrap ${stockBadgeCls}`}>
-                                {stockQty} {p.unit || 'PCS'}
+                                {stockQty} {['KG', 'PCS', 'CTN', 'BOX', 'PKT'].includes(String(p.unit || '').trim().toUpperCase()) ? p.unit.trim().toUpperCase() : 'PCS'}
                               </span>
                             )}
                           </td>
