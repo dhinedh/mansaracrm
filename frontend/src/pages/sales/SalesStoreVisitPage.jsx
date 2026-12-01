@@ -1852,61 +1852,43 @@ export default function SalesStoreVisitPage() {
               )}
             </div>
 
-            {/* Always Visible Order Cart Summary Dock (Fixed directly above bottom navigation bar) */}
+            {/* Compact Single-Row Order Cart Dock (Fixed directly above bottom navigation bar) */}
             <div className="fixed bottom-[58px] sm:bottom-[62px] inset-x-0 z-30 px-3 sm:px-6 pointer-events-none">
-              <div className="max-w-3xl mx-auto pointer-events-auto bg-amber-50/95 backdrop-blur-md border border-amber-300/90 rounded-2xl p-3 sm:p-3.5 shadow-[0_-4px_24px_rgba(0,0,0,0.12)] flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="w-full sm:w-auto">
-                  <div className="flex items-center justify-between sm:justify-start gap-2">
-                    <span className="text-[10px] text-amber-800 font-black uppercase tracking-wider block">
-                      Order Cart Summary
+              <div className="max-w-3xl mx-auto pointer-events-auto bg-amber-50/95 backdrop-blur-md border border-amber-300/90 rounded-2xl px-3.5 py-2.5 shadow-[0_-4px_24px_rgba(0,0,0,0.12)] flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-baseline gap-1.5 flex-wrap">
+                    <span className="text-sm sm:text-base font-black text-slate-900 font-mono">
+                      ₹{cartTotal.toFixed(2)}
+                    </span>
+                    <span className="text-[11px] text-slate-600 font-semibold whitespace-nowrap">
+                      {orderCart.length} SKUs &bull; {cartUnits} units
                     </span>
                     {orderCart.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setOrderCart([])}
-                        className="text-[10px] text-rose-600 hover:text-rose-700 font-bold underline sm:hidden cursor-pointer"
+                        className="text-[10px] text-rose-600 hover:text-rose-700 font-bold underline cursor-pointer ml-1"
                       >
-                        Clear Cart
+                        Clear
                       </button>
                     )}
                   </div>
-                  <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
-                    <span className="text-base font-black text-slate-900 font-mono">
-                      ₹{cartTotal.toFixed(2)}
+                  {totalMarginSavings > 0 && (
+                    <span className="text-[10px] font-bold text-emerald-700 block">
+                      Saved ₹{totalMarginSavings.toFixed(2)} margin
                     </span>
-                    <span className="text-xs text-slate-600 font-semibold">
-                      ({cartUnits} units across {orderCart.length} SKUs)
-                    </span>
-                    {totalMarginSavings > 0 && (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-300">
-                        Margin Savings: ₹{totalMarginSavings.toFixed(2)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  {orderCart.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setOrderCart([])}
-                      className="hidden sm:inline-block text-[11px] text-rose-600 hover:text-rose-700 font-bold px-2 py-1 rounded-lg hover:bg-rose-50 cursor-pointer transition-colors"
-                      title="Clear Cart"
-                    >
-                      Clear
-                    </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={handleRequestOrder}
-                    disabled={orderSubmitting || orderCart.length === 0}
-                    className="flex-1 sm:flex-initial bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black py-2.5 px-6 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <Send className="w-3.5 h-3.5 text-slate-950" />
-                    <span>{orderSubmitting ? 'Sending Request to Admin...' : `Request Order (${cartUnits} units • ₹${cartTotal.toFixed(2)})`}</span>
-                  </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleRequestOrder}
+                  disabled={orderSubmitting || orderCart.length === 0}
+                  className="shrink-0 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-black py-2.5 px-4 sm:px-5 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-md shadow-amber-500/20 flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <Send className="w-3.5 h-3.5 text-slate-950" />
+                  <span>{orderSubmitting ? 'Sending...' : 'Request Order'}</span>
+                </button>
               </div>
             </div>
           </div>
