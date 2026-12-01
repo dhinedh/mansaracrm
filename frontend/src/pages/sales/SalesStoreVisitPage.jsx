@@ -1781,23 +1781,18 @@ export default function SalesStoreVisitPage() {
             )}
 
             {/* Quick Order Margin Preset Bar */}
-            <div className="bg-gradient-to-r from-amber-50 via-amber-50/70 to-slate-50 border border-amber-200/90 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shadow-xs">
-                  %
-                </div>
-                <div>
-                  <span className="text-xs font-black text-slate-900 block leading-tight">Retailer Margin %</span>
-                </div>
-              </div>
+            <div className="bg-gradient-to-r from-amber-50 via-amber-50/70 to-slate-50 border border-amber-200/90 rounded-2xl px-2.5 py-2 sm:p-3 flex items-center justify-between gap-1.5 shadow-2xs">
+              <span className="text-[11px] sm:text-xs font-black text-slate-900 shrink-0 whitespace-nowrap">
+                Margin %
+              </span>
 
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap">
                 {[0, 5, 10, 15, 20].map(m => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => handleApplyOrderMargin(m)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                    className={`px-1.5 sm:px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-black transition-all cursor-pointer shrink-0 ${
                       orderDefaultMargin === m
                         ? 'bg-amber-500 text-slate-950 shadow-xs ring-1 ring-amber-600/30'
                         : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
@@ -1806,7 +1801,7 @@ export default function SalesStoreVisitPage() {
                     {m}%
                   </button>
                 ))}
-                <div className="flex items-center bg-white border border-slate-300 rounded-lg px-2 py-0.5 w-20 shadow-2xs">
+                <div className="flex items-center bg-white border border-slate-300 rounded-lg px-1.5 py-0.5 w-12 sm:w-16 shadow-2xs shrink-0">
                   <input
                     type="number"
                     min="0"
@@ -1814,10 +1809,10 @@ export default function SalesStoreVisitPage() {
                     step="0.5"
                     value={orderDefaultMargin}
                     onChange={(e) => handleApplyOrderMargin(Math.max(0, Math.min(99, parseFloat(e.target.value) || 0)))}
-                    className="w-full text-xs font-black text-center text-slate-900 focus:outline-none"
-                    placeholder="Custom"
+                    className="w-0 flex-1 min-w-0 text-[11px] sm:text-xs font-black text-center text-slate-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    placeholder="0"
                   />
-                  <span className="text-[10px] font-bold text-slate-400">%</span>
+                  <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 shrink-0">%</span>
                 </div>
               </div>
             </div>
