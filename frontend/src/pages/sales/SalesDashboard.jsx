@@ -328,19 +328,7 @@ export default function SalesDashboard() {
         <h3 className="text-xs font-black uppercase tracking-wider text-slate-500 px-1">
           Quick Field Actions
         </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <button
-            type="button"
-            onClick={() => navigate('/sales/visits')}
-            className="p-4 bg-white hover:bg-slate-50 border border-slate-200 hover:border-amber-400 rounded-2xl flex flex-col items-center text-center gap-2 group transition-all cursor-pointer shadow-xs"
-          >
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl group-hover:scale-110 transition-transform">
-              <MapPin className="w-5 h-5" />
-            </div>
-            <span className="text-xs font-bold text-slate-900">Shop Visits</span>
-            <span className="text-[10px] text-slate-500">GPS Check-In</span>
-          </button>
-
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <button
             type="button"
             onClick={() => navigate('/sales/orders')}
@@ -363,18 +351,6 @@ export default function SalesDashboard() {
             </div>
             <span className="text-xs font-bold text-slate-900">Collections</span>
             <span className="text-[10px] text-slate-500">Record Receipts</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate('/sales/pricing')}
-            className="p-4 bg-white hover:bg-slate-50 border border-slate-200 hover:border-amber-400 rounded-2xl flex flex-col items-center text-center gap-2 group transition-all cursor-pointer shadow-xs"
-          >
-            <div className="p-3 bg-purple-50 text-purple-600 rounded-xl group-hover:scale-110 transition-transform">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-            <span className="text-xs font-bold text-slate-900">Price Simulator</span>
-            <span className="text-[10px] text-slate-500">Margin Calculation</span>
           </button>
 
           <button
