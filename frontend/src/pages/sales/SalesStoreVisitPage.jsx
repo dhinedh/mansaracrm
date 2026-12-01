@@ -2815,39 +2815,13 @@ export default function SalesStoreVisitPage() {
                 onChange={(e) => setBeatVisitType(e.target.value)}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 shadow-2xs font-medium"
               >
-                <optgroup label="📍 Scheduled & Routine Visits">
-                  <option value="Scheduled Beat Route Visit">Standard Scheduled Beat Route Visit</option>
-                  <option value="Courtesy / Relationship Check">Courtesy / Relationship Check</option>
-                  <option value="Market Pulse & General Feedback">Market Pulse & General Feedback</option>
-                  <option value="Store Closed / Owner Not Available (Follow-up)">Store Closed / Owner Not Available (Follow-up)</option>
-                  <option value="Key Decision Maker / Partnership Meeting">Key Decision Maker / Partnership Meeting</option>
-                </optgroup>
-
-                <optgroup label="📦 Stock & Re-Order Follow-up">
-                  <option value="Stock Replenishment & Re-Order Follow-up">Stock Replenishment & Re-Order Follow-up</option>
-                  <option value="Urgent / Emergency Stock Supply Request">Urgent / Emergency Stock Supply Request</option>
-                  <option value="Stock Expiry / Damage / Return Inspection">Stock Expiry / Damage / Replacement Inspection</option>
-                  <option value="Seasonal & Festive Bulk Booking">Seasonal & Festive Bulk Booking</option>
-                </optgroup>
-
-                <optgroup label="🚀 Products, Schemes & Promotions">
-                  <option value="Scheme & Promotional Pitch">Scheme & Promotional Offer Pitch</option>
-                  <option value="New Product Launch & Sampling">New Product Launch & Sampling Pitch</option>
-                  <option value="Trade Margin & Retailer Incentive Discussion">Trade Margin & Retailer Incentive Discussion</option>
-                  <option value="Counter Merchandising & POSM Setup">Counter Merchandising & POSM / Display Stand Setup</option>
-                </optgroup>
-
-                <optgroup label="💰 Credit, Payments & Billing">
-                  <option value="Credit Terms Discussion">Credit Terms & Credit Period Discussion</option>
-                  <option value="Payment Follow-up & Dues Collection">Payment Follow-up & Dues Collection</option>
-                  <option value="Bill / Invoice Discrepancy Resolution">Bill / Invoice Discrepancy Resolution</option>
-                </optgroup>
-
-                <optgroup label="⚠️ Grievances & Competitive Intel">
-                  <option value="Competitor Activity & Price Check">Competitor Activity & Price Intelligence Check</option>
-                  <option value="Retailer Grievance / Complaint Resolution">Retailer Grievance / Complaint Resolution</option>
-                  <option value="Other / Custom Visit Reason">Other / Custom Visit Reason</option>
-                </optgroup>
+                <option value="Scheduled Beat Route Visit">Routine Beat Visit</option>
+                <option value="Stock Replenishment & Re-Order Follow-up">Stock Re-Order Follow-up</option>
+                <option value="Payment Follow-up & Dues Collection">Payment Follow-up</option>
+                <option value="Scheme & Promotional Pitch">Scheme / New Product Pitch</option>
+                <option value="Store Closed / Owner Not Available (Follow-up)">Store Closed / Owner Unavailable</option>
+                <option value="Retailer Grievance / Complaint Resolution">Complaint / Issue Resolution</option>
+                <option value="Other / Custom Visit Reason">Other</option>
               </select>
 
               {beatVisitType === 'Other / Custom Visit Reason' && (
