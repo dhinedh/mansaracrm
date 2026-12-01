@@ -1120,7 +1120,7 @@ export default function SalesStoreVisitPage() {
             />
 
             {/* Quick Tags */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
                 'Met owner directly',
                 'Pitched spice pouch range',
