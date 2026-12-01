@@ -1440,8 +1440,8 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         </div>
       )}
 
-      {/* ─── CUSTOMER / TRADE PARTNER SELECTION & GST CONFIGURATION ──────── */}
-      <div className={`${isSalesPerson ? 'relative' : 'sticky top-0 z-30'} bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-md space-y-3 sm:space-y-4`}>
+      {/* ─── UNIFIED CUSTOMER, TAX, PRODUCT INPUT & CALCULATION CONTAINER ── */}
+      <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-xs space-y-3.5 sm:space-y-4">
         {/* Customer Search Box & Selected Customer Display */}
         <div className="space-y-2">
           {!selectedCustomer && (
@@ -1731,11 +1731,9 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
               </div>
             )}
         </div>
-      </div>
 
-      {/* ─── STEP 1, 2 & 3: PRODUCT, QUANTITY & MARGIN INPUT BAR ──────────── */}
-      <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 shadow-xs space-y-4 sm:space-y-5">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3 sm:pb-4">
+        {/* Rate Include/Exclude Tax Toggle & GST % */}
+        <div className="flex items-center justify-between gap-3 border-t border-b border-slate-100 py-3">
           {/* Left: Rate Include/Exclude Tax ON/OFF Toggle */}
           <button
             type="button"
@@ -1784,7 +1782,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         </div>
 
         {/* Input Bar */}
-        <div className="bg-slate-50 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 space-y-3">
+        <div className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             {/* Input 1: Product Name */}
             <div className="md:col-span-5 space-y-1">
