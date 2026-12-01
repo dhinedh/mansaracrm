@@ -1974,15 +1974,18 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                   </td>
                 </tr>
               ) : (
-                calculationSummary.items.map(item => (
-                  <tr key={item.id} className="odd:bg-white even:bg-slate-50/90 divide-x divide-slate-200/80 hover:bg-rose-50/20 transition-colors align-top">
+                calculationSummary.items.map((item, idx) => (
+                  <tr
+                    key={item.id}
+                    className={`${idx % 2 === 0 ? 'bg-white' : 'bg-rose-50/60'} divide-x divide-slate-200/80 hover:bg-rose-50/80 transition-colors align-top`}
+                  >
                     {/* Column 1: Description, MRP, Pac in Same Column */}
                     <td className="py-2.5 px-2 sm:px-2.5">
                       <p className="font-extrabold text-slate-900 text-[11px] sm:text-xs leading-tight line-clamp-2">
                         {item.name}
                       </p>
                       
-                      <div className="flex items-center gap-1 mt-1 text-[9px] text-slate-500 font-normal whitespace-nowrap">
+                      <div className="flex items-center flex-wrap gap-x-1 gap-y-0.5 mt-1 text-[8.5px] sm:text-[9px] text-slate-500 font-normal">
                         <span>MRP: ₹{item.mrp % 1 === 0 ? item.mrp : item.mrp.toFixed(2)}</span>
                         <span>&bull;</span>
                         <span>Pac: {item.pacSize} pcs</span>
@@ -1990,7 +1993,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                     </td>
 
                     {/* Column 2: Adjustable Quantity Column */}
-                    <td className="py-2.5 px-1 bg-rose-50/15">
+                    <td className="py-2.5 px-1">
                       <div className="flex flex-col items-center gap-1">
                         <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs w-full max-w-[110px] focus-within:ring-2 focus-within:ring-rose-500/20 focus-within:border-rose-400">
                           <input
@@ -2032,7 +2035,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                     </td>
 
                     {/* Column 3: Margin Price Column */}
-                    <td className="py-2.5 px-1 text-center bg-amber-50/15">
+                    <td className="py-2.5 px-1 text-center">
                       <div className="flex flex-col items-center gap-1">
                         {/* Adjustable Margin % Input */}
                         <div className="flex items-center border border-amber-300 rounded-lg overflow-hidden bg-white shadow-2xs w-full max-w-[62px] focus-within:ring-2 focus-within:ring-amber-500/20 focus-within:border-amber-400">
@@ -2142,8 +2145,11 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                   </td>
                 </tr>
               ) : (
-                calculationSummary.items.map(item => (
-                  <tr key={item.id} className="odd:bg-white even:bg-slate-50/80 divide-x divide-slate-200/70 hover:bg-rose-50/20 transition-colors">
+                calculationSummary.items.map((item, idx) => (
+                  <tr
+                    key={item.id}
+                    className={`${idx % 2 === 0 ? 'bg-white' : 'bg-rose-50/55'} divide-x divide-slate-200/70 hover:bg-rose-50/80 transition-colors`}
+                  >
                     {/* Product Name */}
                     <td className="py-3.5 px-4">
                       <p className="font-extrabold text-slate-900 text-xs leading-snug">{item.name}</p>
@@ -2157,7 +2163,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                     </td>
 
                     {/* Quantity & Unit Switch */}
-                    <td className="py-3.5 px-4 text-center bg-rose-50/20">
+                    <td className="py-3.5 px-4 text-center">
                       <div className="inline-flex flex-col items-center gap-1">
                         <div className="flex items-center border border-slate-300 rounded-xl overflow-hidden bg-white shadow-xs">
                           <input
