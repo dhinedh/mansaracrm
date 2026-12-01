@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
   Package, Search, DollarSign, Calculator, Tag, 
-  CheckCircle2, Sparkles, AlertCircle, ShoppingBag, Send 
+  CheckCircle2, Sparkles, AlertCircle, ShoppingBag, Send, Store 
 } from 'lucide-react';
 import PriceSimulatorPage from '../admin/PriceSimulatorPage';
 
@@ -25,6 +25,10 @@ export default function SalesProductsPage() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [schemes, setSchemes] = useState([]);
+  const [shops, setShops] = useState([]);
+  const [selectedShopId, setSelectedShopId] = useState('');
+  const [storeStockMap, setStoreStockMap] = useState({});
+  const [stockLoading, setStockLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -45,9 +49,10 @@ export default function SalesProductsPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [catRes, schRes] = await Promise.all([
+      const [catRes, schRes, shopsRes] = await Promise.all([
         axios.get('/field-sales/catalogue'),
-        axios.get('/field-sales/schemes')
+        axios.get('/field-sales/schemes'),
+        axios.get('/field-sales/shops').catch(() => ({ data: { success: false, data: [] } }))
       ]);
 
       if (catRes.data?.success) {
@@ -60,12 +65,48 @@ export default function SalesProductsPage() {
       if (schRes.data?.success) {
         setSchemes(schRes.data.data || []);
       }
+      if (shopsRes.data?.success) {
+        const shopList = shopsRes.data.data || [];
+        setShops(shopList);
+        if (shopList.length > 0) {
+          setSelectedShopId(prev => prev || shopList[0]._id || shopList[0].id);
+        }
+      }
     } catch (err) {
       console.error('Error fetching catalogue:', err);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!selectedShopId) {
+      setStoreStockMap({});
+      return;
+    }
+    let cancelled = false;
+    setStockLoading(true);
+    axios.get(`/stores/${selectedShopId}/stock`)
+      .then(res => {
+        if (cancelled) return;
+        const items = res.data?.data?.items || [];
+        const map = {};
+        items.forEach(item => {
+          if (item.productId) {
+            map[String(item.productId)] = item.currentStock ?? 0;
+          }
+        });
+        setStoreStockMap(map);
+      })
+      .catch(err => {
+        console.error('Error fetching store stock:', err);
+        if (!cancelled) setStoreStockMap({});
+      })
+      .finally(() => {
+        if (!cancelled) setStockLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [selectedShopId]);
 
   // Sync activeSubTab when URL pathname changes
   useEffect(() => {
@@ -200,6 +241,29 @@ export default function SalesProductsPage() {
             </select>
           </div>
 
+          {/* Store Selector */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-2 text-slate-700">
+              <Store className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="text-xs font-black uppercase tracking-wider">Select Store / Shop</span>
+            </div>
+            <select
+              value={selectedShopId}
+              onChange={(e) => setSelectedShopId(e.target.value)}
+              className="w-full sm:w-80 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-500 cursor-pointer"
+            >
+              {shops.length === 0 ? (
+                <option value="">No assigned stores found</option>
+              ) : (
+                shops.map((shop) => (
+                  <option key={shop._id || shop.id} value={shop._id || shop.id}>
+                    {shop.name}{shop.city ? ` (${shop.city})` : ''}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
           <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
             {filteredProducts.length === 0 ? (
               <div className="p-12 text-center text-slate-400 text-xs font-bold">
@@ -207,51 +271,55 @@ export default function SalesProductsPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse min-w-[640px]">
+                <table className="w-full text-xs text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                      <th className="py-3.5 px-4 w-12">#</th>
                       <th className="py-3.5 px-4">Product</th>
-                      <th className="py-3.5 px-4">Category</th>
-                      <th className="py-3.5 px-4 text-center">Pack / Carton</th>
-                      <th className="py-3.5 px-4 text-right">Retail MRP</th>
+                      <th className="py-3.5 px-4 text-right whitespace-nowrap">Stock Available</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredProducts.map((p, idx) => (
-                      <tr key={p._id} className="hover:bg-amber-50/40 transition-colors">
-                        <td className="py-3 px-4 font-bold text-slate-400">{idx + 1}</td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                              {p.images?.[0] ? (
-                                <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover" />
-                              ) : (
-                                <Package className="w-4 h-4 text-slate-400" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="font-black text-slate-900 text-xs sm:text-sm truncate">{p.name}</div>
-                              <div className="text-[11px] text-slate-500 truncate max-w-md">
-                                {p.sku ? <span className="font-mono font-semibold text-slate-600 mr-2">{p.sku}</span> : null}
-                                {p.description || 'Premium Mansara FMCG Product'}
+                    {filteredProducts.map((p) => {
+                      const stockQty = storeStockMap[String(p._id)] ?? 0;
+                      const stockBadgeCls = stockQty === 0
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : stockQty <= 10
+                          ? 'bg-amber-50 text-amber-700 border-amber-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                      return (
+                        <tr key={p._id} className="hover:bg-amber-50/40 transition-colors">
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                                {p.images?.[0] ? (
+                                  <img src={p.images[0]} alt={p.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  <Package className="w-4 h-4 text-slate-400" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-black text-slate-900 text-xs sm:text-sm truncate">{p.name}</div>
+                                <div className="text-[11px] text-slate-500 truncate max-w-md">
+                                  {p.sku ? <span className="font-mono font-semibold text-slate-600 mr-2">{p.sku}</span> : null}
+                                  {p.category?.name ? <span className="text-slate-400">{p.category.name}</span> : null}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 uppercase">
-                            {p.category?.name || 'General'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-center font-bold text-slate-700 whitespace-nowrap">
-                          {p.unit || '10 Pcs/Box'}
-                        </td>
-                        <td className="py-3 px-4 text-right font-black text-amber-600 text-sm whitespace-nowrap">
-                          ₹{(p.mrp || 0).toLocaleString('en-IN')}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            {!selectedShopId ? (
+                              <span className="text-xs font-semibold text-slate-400">—</span>
+                            ) : stockLoading ? (
+                              <span className="text-xs font-semibold text-slate-400">Loading...</span>
+                            ) : (
+                              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${stockBadgeCls}`}>
+                                {stockQty} {p.unit || 'PCS'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
