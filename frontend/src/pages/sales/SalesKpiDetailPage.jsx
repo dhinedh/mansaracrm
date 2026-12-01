@@ -214,20 +214,22 @@ export default function SalesKpiDetailPage() {
                 </div>
               ) : (
                 todayVisits.map((v) => {
-                  const name = v.store?.name || v.lead?.shopName || v.lead?.name || v.dealer?.businessName || v.dealer?.name || 'Store Visit';
+                  const name = v.storeName || v.store?.name || v.store?.companyName || v.lead?.shopName || v.lead?.name || v.dealer?.businessName || v.dealer?.name || v.locationAddress || 'Store Visit';
+                  const subAddress = v.store?.city || v.store?.address || v.locationAddress || '';
                   const isDone = Boolean(v.checkOutTime);
                   return (
-                    <div key={v.id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3">
+                    <div key={v.id || v._id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold text-slate-900 truncate">{name}</span>
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
                             {isDone ? 'Completed' : 'In Progress'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
+                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                           {v.checkInTime ? new Date(v.checkInTime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Logged'}
                           {v.purpose ? ` • ${v.purpose}` : ''}
+                          {subAddress ? ` • ${subAddress}` : ''}
                         </p>
                       </div>
                       <div className="text-right shrink-0">

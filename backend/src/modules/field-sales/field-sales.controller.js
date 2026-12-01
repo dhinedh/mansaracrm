@@ -668,17 +668,17 @@ exports.getVisits = async (req, res, next) => {
       invoiceIds.length > 0 ? prisma.invoice.findMany({ where: { id: { in: invoiceIds } }, take: invoiceIds.length }) : { data: [] }
     ]);
 
-    const leadMap = new Map((leadsRes.data || leadsRes).map(l => [l.id, l]));
-    const dealerMap = new Map((dealersRes.data || dealersRes).map(d => [d.id, d]));
-    const storeMap = new Map((storesRes.data || storesRes).map(s => [s.id, s]));
-    const invoiceMap = new Map((invoicesRes.data || invoicesRes).map(i => [i.id, i]));
+    const leadMap = new Map((leadsRes.data || leadsRes).map(l => [String(l.id || l._id), l]));
+    const dealerMap = new Map((dealersRes.data || dealersRes).map(d => [String(d.id || d._id), d]));
+    const storeMap = new Map((storesRes.data || storesRes).map(s => [String(s.id || s._id), s]));
+    const invoiceMap = new Map((invoicesRes.data || invoicesRes).map(i => [String(i.id || i._id), i]));
 
     const enriched = visits.map(v => ({
       ...v,
-      lead: v.leadId ? leadMap.get(v.leadId) || null : null,
-      dealer: v.dealerId ? dealerMap.get(v.dealerId) || null : null,
-      store: v.storeId ? storeMap.get(v.storeId) || null : null,
-      newInvoice: v.newInvoiceId ? invoiceMap.get(v.newInvoiceId) || null : null
+      lead: v.leadId ? leadMap.get(String(v.leadId)) || null : null,
+      dealer: v.dealerId ? dealerMap.get(String(v.dealerId)) || null : null,
+      store: v.storeId ? storeMap.get(String(v.storeId)) || null : null,
+      newInvoice: v.newInvoiceId ? invoiceMap.get(String(v.newInvoiceId)) || null : null
     }));
 
     res.json({ success: true, data: enriched, total, page, limit });
@@ -1086,9 +1086,12 @@ exports.getDashboardStats = async (req, res, next) => {
     const monthlyTarget = profile?.monthlyTarget || 100000;
     const dailyVisitsTarget = profile?.dailyVisitsTarget || 6;
 
+    const visitOwnerFilter = req.user.role === 'SALESPERSON' ? { salespersonId: userId } : {};
+
     // Today's visits
     const { data: todayVisits } = await prisma.visit.findMany({
       where: {
+        ...visitOwnerFilter,
         createdAt: { gte: todayStart, lte: todayEnd }
       }
     });
@@ -1100,6 +1103,7 @@ exports.getDashboardStats = async (req, res, next) => {
     // Month to date visits & sales
     const { data: monthVisits } = await prisma.visit.findMany({
       where: {
+        ...visitOwnerFilter,
         createdAt: { gte: monthStart }
       }
     });
