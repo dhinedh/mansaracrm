@@ -531,6 +531,24 @@ export default function AdminBeatsPage() {
                 >
                   Plan Route
                 </button>
+                <button
+                  type="button"
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (!window.confirm(`Delete Beat "${b.name}"?`)) return;
+                    try {
+                      await axios.delete(`/field-sales/beats/${b._id}`);
+                      if (selectedBeatId === b._id) setSelectedBeatId('');
+                      await fetchAll();
+                    } catch (err) {
+                      alert('Failed to delete Beat');
+                    }
+                  }}
+                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  title="Delete Beat"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           ))}

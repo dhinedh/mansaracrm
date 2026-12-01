@@ -236,6 +236,23 @@ exports.updateBeat = async (req, res, next) => {
   }
 };
 
+exports.deleteBeat = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const BeatModel = mongoose.model('Beat');
+    const StoreModel = mongoose.model('Store');
+
+    const beat = await BeatModel.findByIdAndDelete(id);
+    if (!beat) {
+      return res.status(404).json({ success: false, message: 'Beat not found' });
+    }
+    await StoreModel.updateMany({ primaryBeatId: beat._id }, { primaryBeatId: null });
+    res.json({ success: true, message: 'Beat deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.addStoresToBeat = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -547,14 +564,10 @@ const PINCODE_BEAT_GROUP = {
   '600017': 'Central & North Chennai',
   '600078': 'Central & North Chennai',
   // South Chennai / GST Road
-  '603210': 'South Chennai (GST Road)',
-  // Outstation TN
-  '605652': 'Outstation (South & Central TN)',
-  '626123': 'Outstation (South & Central TN)',
-  '625001': 'Outstation (South & Central TN)',
-  '604000': 'Outstation (South & Central TN)',
-  '632506': 'Outstation (South & Central TN)'
+  '603210': 'South Chennai (GST Road)'
 };
+
+const OUTSTATION_PINCODES = new Set(['605652', '626123', '625001', '604000', '632506', '678552']);
 
 function toTitleCase(str) {
   return String(str || '')
@@ -570,15 +583,17 @@ function buildSmartBeatAreas(allStores) {
     if (nameLower.includes('test store') || nameLower === 'khkuhb') continue;
 
     const pin = String(st.pincode || '').trim();
+    const cityLower = String(st.city || st.zone || '').trim().toLowerCase();
+    if (OUTSTATION_PINCODES.has(pin) || cityLower.includes('villupuram') || cityLower.includes('sivakasi') || cityLower.includes('madurai') || cityLower.includes('kerala')) {
+      continue;
+    }
+
     let baseName = PINCODE_BEAT_GROUP[pin];
     if (!baseName) {
-      const cityLower = String(st.city || st.zone || '').trim().toLowerCase();
       if (cityLower.includes('chennai')) {
         baseName = 'Central & North Chennai';
-      } else if (cityLower.includes('kerala')) {
-        baseName = 'Outstation (Kerala)';
       } else {
-        baseName = toTitleCase(st.zone || st.city || 'Outstation (Other Areas)') || 'Outstation (Other Areas)';
+        baseName = toTitleCase(st.zone || st.city || 'General Area') || 'General Area';
       }
     }
 
