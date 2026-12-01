@@ -911,7 +911,7 @@ export default function SalesStoreVisitPage() {
                           type="button"
                           onClick={() => {
                             setActiveTab(act.id);
-                            if ((act.id === 'order' || act.id === 'payment') && store?._id) {
+                            if ((act.id === 'order' || act.id === 'payment' || act.id === 'stock_audit') && store?._id) {
                               fetchCustomer360(store._id);
                             }
                             setSwitchActivityModalOpen(false);
@@ -1955,34 +1955,27 @@ export default function SalesStoreVisitPage() {
         <div className="space-y-4 max-w-3xl mx-auto pb-4">
           <div className="space-y-4 sm:bg-white sm:border sm:border-slate-200 sm:rounded-2xl sm:p-5 sm:shadow-xs">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl border border-amber-200">
-                  <Package className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-sm sm:text-base font-black text-slate-900">
-                    Store Stock & Billing Status
-                  </h2>
-                </div>
-              </div>
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                <Package className="w-4 h-4 text-amber-600" />
+                <span>Store Stock</span>
+              </span>
               <button
                 type="button"
                 onClick={() => fetchCustomer360(store._id)}
                 disabled={shop360Loading}
-                className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all cursor-pointer flex items-center gap-1"
+                className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${shop360Loading ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Refresh Status</span>
+                <RefreshCw className={`w-3 h-3 ${shop360Loading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
               </button>
             </div>
 
-            {/* 3 Metric Cards for Stock & Invoicing */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* CARD 1: CURRENT / SUPPLIED STOCK */}
-              <div
-                role="button"
-                tabIndex={0}
+            {/* 3 Compact Metric Cards for Stock & Invoicing */}
+            <div className="grid grid-cols-3 gap-2">
+              {/* CARD 1: CURRENT */}
+              <button
+                type="button"
                 onClick={() => {
                   if (showStockBreakdown && stockDetailFilter === 'CURRENT') {
                     setShowStockBreakdown(false);
@@ -1991,40 +1984,24 @@ export default function SalesStoreVisitPage() {
                     setShowStockBreakdown(true);
                   }
                 }}
-                className={`bg-gradient-to-br from-blue-50 to-indigo-50/50 border p-3.5 rounded-2xl relative overflow-hidden group shadow-2xs cursor-pointer transition-all duration-150 select-none hover:shadow-md ${
+                className={`bg-blue-50/70 border p-2.5 rounded-xl text-left cursor-pointer transition-all active:scale-95 ${
                   showStockBreakdown && stockDetailFilter === 'CURRENT'
-                    ? 'ring-2 ring-blue-600 border-blue-500 bg-blue-100/60 shadow-sm'
+                    ? 'ring-2 ring-blue-600 border-blue-500 bg-blue-100/70'
                     : 'border-blue-200 hover:border-blue-400'
                 }`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] uppercase font-black tracking-wider text-blue-700 flex items-center gap-1.5">
-                    <span>📦</span>
-                    <span>Current Stock (Available)</span>
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
-                    Store Stock
-                  </span>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-black font-mono text-slate-900">
+                <span className="text-[10px] uppercase font-black text-blue-700 block truncate">Current</span>
+                <div className="flex items-baseline gap-1 mt-0.5">
+                  <span className="text-lg sm:text-xl font-black font-mono text-slate-900">
                     {shop360Data?.stockSummary?.currentStock || 0}
                   </span>
-                  <span className="text-xs font-bold text-blue-700">Units</span>
+                  <span className="text-[10px] font-bold text-blue-700">units</span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Total stock currently supplied & available at shop
-                </p>
-                <div className="mt-2.5 pt-2 border-t border-blue-100 flex items-center justify-between text-[11px] font-bold text-blue-700">
-                  <span>{showStockBreakdown && stockDetailFilter === 'CURRENT' ? '▼ Viewing Product List' : '👉 Tap to view products'}</span>
-                  <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showStockBreakdown && stockDetailFilter === 'CURRENT' ? 'rotate-90' : ''}`} />
-                </div>
-              </div>
+              </button>
 
-              {/* CARD 2: BILLED STOCK */}
-              <div
-                role="button"
-                tabIndex={0}
+              {/* CARD 2: BILLED */}
+              <button
+                type="button"
                 onClick={() => {
                   if (showStockBreakdown && stockDetailFilter === 'BILLED') {
                     setShowStockBreakdown(false);
@@ -2033,40 +2010,27 @@ export default function SalesStoreVisitPage() {
                     setShowStockBreakdown(true);
                   }
                 }}
-                className={`bg-gradient-to-br from-emerald-50 to-teal-50/50 border p-3.5 rounded-2xl relative overflow-hidden group shadow-2xs cursor-pointer transition-all duration-150 select-none hover:shadow-md ${
+                className={`bg-emerald-50/70 border p-2.5 rounded-xl text-left cursor-pointer transition-all active:scale-95 ${
                   showStockBreakdown && stockDetailFilter === 'BILLED'
-                    ? 'ring-2 ring-emerald-600 border-emerald-500 bg-emerald-100/60 shadow-sm'
+                    ? 'ring-2 ring-emerald-600 border-emerald-500 bg-emerald-100/70'
                     : 'border-emerald-200 hover:border-emerald-400'
                 }`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] uppercase font-black tracking-wider text-emerald-700 flex items-center gap-1.5">
-                    <span>🧾</span>
-                    <span>Billed Stock (Invoiced)</span>
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    {shop360Data?.stockSummary?.billedInvoicesCount || 0} Invoices
-                  </span>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-black font-mono text-emerald-700">
+                <span className="text-[10px] uppercase font-black text-emerald-700 block truncate">Billed</span>
+                <div className="flex items-baseline gap-1 mt-0.5">
+                  <span className="text-lg sm:text-xl font-black font-mono text-emerald-700">
                     {shop360Data?.stockSummary?.billedStock || 0}
                   </span>
-                  <span className="text-xs font-bold text-emerald-800">Units Billed</span>
+                  <span className="text-[10px] font-bold text-emerald-800">units</span>
                 </div>
-                <p className="text-[11px] text-slate-600 font-medium mt-1">
-                  ₹{(shop360Data?.stockSummary?.billedAmount || 0).toLocaleString('en-IN')} total invoiced & billed
-                </p>
-                <div className="mt-2.5 pt-2 border-t border-emerald-100 flex items-center justify-between text-[11px] font-bold text-emerald-700">
-                  <span>{showStockBreakdown && stockDetailFilter === 'BILLED' ? '▼ Viewing Product List' : '👉 Tap to view products'}</span>
-                  <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showStockBreakdown && stockDetailFilter === 'BILLED' ? 'rotate-90' : ''}`} />
-                </div>
-              </div>
+                <span className="text-[9px] text-slate-500 font-medium block truncate">
+                  ₹{(shop360Data?.stockSummary?.billedAmount || 0).toLocaleString('en-IN')}
+                </span>
+              </button>
 
-              {/* CARD 3: UNBILLED STOCK */}
-              <div
-                role="button"
-                tabIndex={0}
+              {/* CARD 3: UNBILLED */}
+              <button
+                type="button"
                 onClick={() => {
                   if (showStockBreakdown && stockDetailFilter === 'UNBILLED') {
                     setShowStockBreakdown(false);
@@ -2075,79 +2039,24 @@ export default function SalesStoreVisitPage() {
                     setShowStockBreakdown(true);
                   }
                 }}
-                className={`bg-gradient-to-br from-amber-50 to-orange-50/50 border p-3.5 rounded-2xl relative overflow-hidden group shadow-2xs cursor-pointer transition-all duration-150 select-none hover:shadow-md ${
+                className={`bg-amber-50/80 border p-2.5 rounded-xl text-left cursor-pointer transition-all active:scale-95 ${
                   showStockBreakdown && stockDetailFilter === 'UNBILLED'
-                    ? 'ring-2 ring-amber-600 border-amber-500 bg-amber-100/60 shadow-sm'
+                    ? 'ring-2 ring-amber-600 border-amber-500 bg-amber-100/70'
                     : 'border-amber-300 hover:border-amber-500'
                 }`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] uppercase font-black tracking-wider text-amber-800 flex items-center gap-1.5">
-                    <span>⏳</span>
-                    <span>Unbilled Stock (Pending Bill)</span>
-                  </span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    (shop360Data?.stockSummary?.unbilledStock || 0) > 0
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300 animate-pulse'
-                      : 'bg-slate-100 text-slate-700 border border-slate-200'
-                  }`}>
-                    {shop360Data?.stockSummary?.unbilledOrdersCount || 0} Orders Pending
-                  </span>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-black font-mono text-amber-700">
+                <span className="text-[10px] uppercase font-black text-amber-800 block truncate">Unbilled</span>
+                <div className="flex items-baseline gap-1 mt-0.5">
+                  <span className="text-lg sm:text-xl font-black font-mono text-amber-700">
                     {shop360Data?.stockSummary?.unbilledStock || 0}
                   </span>
-                  <span className="text-xs font-bold text-amber-800">Units Unbilled</span>
+                  <span className="text-[10px] font-bold text-amber-800">units</span>
                 </div>
-                <p className="text-[11px] text-amber-900 font-bold mt-1">
-                  ₹{(shop360Data?.stockSummary?.unbilledAmount || 0).toLocaleString('en-IN')} pending bill generation
-                </p>
-                <div className="mt-2.5 pt-2 border-t border-amber-200 flex items-center justify-between text-[11px] font-bold text-amber-800">
-                  <span>{showStockBreakdown && stockDetailFilter === 'UNBILLED' ? '▼ Viewing Product List' : '👉 Tap to view products'}</span>
-                  <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showStockBreakdown && stockDetailFilter === 'UNBILLED' ? 'rotate-90' : ''}`} />
-                </div>
-              </div>
-            </div>
-
-            {/* Unbilled Notice Banner / Information */}
-            {(shop360Data?.stockSummary?.unbilledStock || 0) > 0 ? (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <p className="text-xs text-amber-900">
-                    <strong className="text-amber-800">Bill Kudukaatha Stock Notice:</strong> {shop360Data.stockSummary.unbilledStock} units (valued at ₹{shop360Data.stockSummary.unbilledAmount.toLocaleString('en-IN')}) are currently unbilled for this store.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStockDetailFilter('UNBILLED');
-                    setShowStockBreakdown(true);
-                  }}
-                  className="text-[11px] font-bold text-amber-700 hover:text-amber-900 underline cursor-pointer"
-                >
-                  {showStockBreakdown && stockDetailFilter === 'UNBILLED' ? '✓ Viewing Pending SKUs' : 'View SKU Breakdown →'}
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between text-xs text-slate-500">
-                <span className="flex items-center gap-1.5 text-emerald-700">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>All prior stock has been billed or clear of pending invoices.</span>
+                <span className="text-[9px] text-amber-900 font-bold block truncate">
+                  ₹{(shop360Data?.stockSummary?.unbilledAmount || 0).toLocaleString('en-IN')}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStockDetailFilter('ALL');
-                    setShowStockBreakdown(prev => !prev);
-                  }}
-                  className="text-[11px] font-bold text-slate-600 hover:text-slate-900 underline cursor-pointer"
-                >
-                  {showStockBreakdown ? 'Hide SKU List' : 'View SKU Breakdown'}
-                </button>
-              </div>
-            )}
+              </button>
+            </div>
 
             {/* Product-Wise Stock Detail Section (When Any Card / Tab is clicked) */}
             {showStockBreakdown && (() => {
