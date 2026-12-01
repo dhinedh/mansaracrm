@@ -2599,12 +2599,12 @@ export default function SalesStoreVisitPage() {
               <button
                 type="button"
                 onClick={() => setShelfAuditOpen(prev => !prev)}
-                className="w-full flex items-center gap-2 text-left cursor-pointer"
+                className="w-full flex items-center justify-between text-left cursor-pointer"
               >
-                <ChevronDown className={`w-4 h-4 text-slate-600 transition-transform duration-200 ${shelfAuditOpen ? 'rotate-180' : ''}`} />
                 <span className="text-xs font-black text-slate-800 uppercase tracking-wider">
                   Shelf Condition Audit
                 </span>
+                <ChevronDown className={`w-4 h-4 text-slate-600 transition-transform duration-200 ${shelfAuditOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {shelfAuditOpen && (
