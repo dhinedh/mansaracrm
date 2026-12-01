@@ -23,9 +23,8 @@ export default function SalesOrdersPage() {
   const getInitialTab = () => {
     const p = window.location.pathname;
     if (p.includes('/quotations')) return 'quotations';
-    if (p.includes('/tracking')) return 'orders';
     if (p.includes('/amendments')) return 'amendments';
-    return 'new';
+    return 'orders';
   };
 
   const [activeTab, setActiveTab] = useState(getInitialTab);
@@ -101,12 +100,10 @@ export default function SalesOrdersPage() {
     setQuoteStatusFilter(statusParam || 'ALL');
     if (path.includes('/quotations')) {
       setActiveTab('quotations');
-    } else if (path.includes('/tracking')) {
-      setActiveTab('orders');
     } else if (path.includes('/amendments')) {
       setActiveTab('amendments');
-    } else if (path.includes('/orders')) {
-      setActiveTab('new');
+    } else {
+      setActiveTab('orders');
     }
   }, [location.pathname, location.search]);
 
@@ -272,61 +269,31 @@ export default function SalesOrdersPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-            Sales & Order Management
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Order booking, quotations, tracking & amendments
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setAmendModalOpen(true)}
-          className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center justify-center sm:justify-start gap-2 cursor-pointer transition-all shadow-xs"
-        >
-          <AlertCircle className="w-4 h-4 text-amber-600" />
-          <span>Request Amendment / Return</span>
-        </button>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-        <button
-          type="button"
-          onClick={() => handleTabClick('new')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-            activeTab === 'new' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          Create Order
-        </button>
+    <div className="space-y-5">
+      {/* 3 Tabs in a Single Line */}
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
           onClick={() => handleTabClick('orders')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer text-center truncate ${
             activeTab === 'orders' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
-          Booked Orders ({bookedOrders.length})
+          Book Order ({bookedOrders.length})
         </button>
         <button
           type="button"
           onClick={() => handleTabClick('quotations')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer text-center truncate ${
             activeTab === 'quotations' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
-          Quotations ({quotations.length})
+          Quotation ({quotations.length})
         </button>
         <button
           type="button"
           onClick={() => handleTabClick('amendments')}
-          className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+          className={`px-2 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer text-center truncate ${
             activeTab === 'amendments' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
