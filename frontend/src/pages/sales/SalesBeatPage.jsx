@@ -188,6 +188,14 @@ export default function SalesBeatPage() {
       alert('Please enter a Beat name and select at least 1 store');
       return;
     }
+    const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+beat$/i, '').replace(/\s+/g, ' ');
+    const targetKey = norm(name);
+    const existing = (dailyData?.availableBeats || []).find(b => norm(b.name) === targetKey);
+    if (existing?._id) {
+      setShowCreateBeat(false);
+      await handleStartBeat(existing._id);
+      return;
+    }
     setActionLoading(true);
     try {
       const code = `BT-${Date.now().toString().slice(-4)}`;
@@ -614,10 +622,11 @@ export default function SalesBeatPage() {
   }
 
   // DAILY BEAT SELECTION & ROUTE PREVIEW
+  const normBeatKey = (s) => String(s || '').trim().toLowerCase().replace(/\s+beat$/i, '').replace(/\s+/g, ' ');
   const availableBeats = dailyData?.availableBeats || [];
-  const existingBeatNamesSet = new Set(availableBeats.map(b => String(b.name || '').trim().toLowerCase()));
+  const existingBeatNamesSet = new Set(availableBeats.map(b => normBeatKey(b.name)));
   const storeAreas = (dailyData?.storeAreas || []).filter(
-    a => a.storeCount >= 2 && !existingBeatNamesSet.has(String(a.area || '').trim().toLowerCase())
+    a => a.storeCount >= 2 && !existingBeatNamesSet.has(normBeatKey(a.area))
   );
   const allStores = dailyData?.allStores || [];
   const defaultBeat = dailyData?.defaultBeat;

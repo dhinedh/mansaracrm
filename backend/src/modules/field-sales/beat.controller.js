@@ -611,6 +611,14 @@ function toTitleCase(str) {
     .replace(/\b\w/g, c => c.toUpperCase());
 }
 
+function normalizeBeatKey(name) {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+beat$/i, '')
+    .replace(/\s+/g, ' ');
+}
+
 function buildSmartBeatAreas(allStores) {
   const rawMap = new Map();
   for (const st of allStores) {
@@ -711,11 +719,42 @@ exports.getDailyBeats = async (req, res, next) => {
     const scheduledToday = allocatedBeats.find(b => (b.workingDays || []).includes(weekday)) || allocatedBeats[0] || null;
     const defaultBeat = assignment?.beatId || scheduledToday;
 
+    // Deduplicate beats by normalized name (ignoring trailing "Beat"), preferring defaultBeat & non-empty store counts
+    const dedupeBeats = (list) => {
+      const map = new Map();
+      for (const b of list) {
+        const key = normalizeBeatKey(b.name);
+        if (!key) continue;
+        const existing = map.get(key);
+        const isCurrentDefault = defaultBeat && String(b._id) === String(defaultBeat._id);
+        const isExistingDefault = existing && defaultBeat && String(existing._id) === String(defaultBeat._id);
+        if (!existing) {
+          map.set(key, b);
+        } else if (isCurrentDefault && !isExistingDefault) {
+          map.set(key, b);
+        } else if (!isExistingDefault && (b.stores?.length || 0) > (existing.stores?.length || 0)) {
+          map.set(key, b);
+        }
+      }
+      return Array.from(map.values());
+    };
+
+    const uniqueAvailableBeats = dedupeBeats(hasAdminAllocated ? allocatedBeats : allActiveBeats);
+
     // Only suggest shop-data areas & all active beats when Admin has NOT allocated any beat
-    const existingBeatNames = new Set(allActiveBeats.map(b => String(b.name || '').trim().toLowerCase()));
-    const storeAreas = hasAdminAllocated
-      ? []
-      : buildSmartBeatAreas(allStores).filter(a => !existingBeatNames.has(a.area.toLowerCase()));
+    const existingBeatKeys = new Set(allActiveBeats.map(b => normalizeBeatKey(b.name)));
+    const areaMap = new Map();
+    if (!hasAdminAllocated) {
+      for (const a of buildSmartBeatAreas(allStores)) {
+        const key = normalizeBeatKey(a.area);
+        if (!key || existingBeatKeys.has(key)) continue;
+        const prev = areaMap.get(key);
+        if (!prev || (a.storeCount || 0) > (prev.storeCount || 0)) {
+          areaMap.set(key, a);
+        }
+      }
+    }
+    const storeAreas = Array.from(areaMap.values());
 
     res.json({
       success: true,
@@ -725,7 +764,7 @@ exports.getDailyBeats = async (req, res, next) => {
         defaultBeat,
         isAdminAssigned: hasAdminAllocated,
         activeSession,
-        availableBeats: hasAdminAllocated ? allocatedBeats : allActiveBeats,
+        availableBeats: uniqueAvailableBeats,
         storeAreas,
         allStores: hasAdminAllocated ? [] : allStores
       }
