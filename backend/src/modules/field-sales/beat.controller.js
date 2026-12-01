@@ -738,7 +738,11 @@ exports.getDailyBeats = async (req, res, next) => {
     const myBeats = allActiveBeats.filter(b =>
       b.assignedSalespersons.some(id => String(id) === String(userId))
     );
-    const isAdminDailyAssigned = Boolean(assignment?.beatId && assignment?.assignedByAdmin);
+    const isAdminDailyAssigned = Boolean(
+      assignment?.beatId &&
+      assignment?.assignedByAdmin &&
+      (assignment.beatId.stores?.length || 0) > 0
+    );
     const allocatedIds = new Set(myBeats.map(b => String(b._id)));
     if (isAdminDailyAssigned) {
       allocatedIds.add(String(assignment.beatId._id));
@@ -842,7 +846,10 @@ exports.startBeatSession = async (req, res, next) => {
 
     await BeatAssignmentModel.findOneAndUpdate(
       { salespersonId: userId, date },
-      { beatId: beat._id, status: 'STARTED', ...(overrideReason && { overrideReason }) },
+      {
+        $set: { beatId: beat._id, status: 'STARTED', ...(overrideReason && { overrideReason }) },
+        $setOnInsert: { assignedByAdmin: false }
+      },
       { upsert: true, new: true }
     );
 

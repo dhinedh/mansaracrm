@@ -1781,7 +1781,7 @@ const BeatAssignmentSchema = new Schema({
   salespersonId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   date: { type: String, required: true }, // YYYY-MM-DD
   dayOfWeek: { type: String },
-  assignedByAdmin: { type: Boolean, default: true },
+  assignedByAdmin: { type: Boolean, default: false },
   overrideReason: { type: String, default: '' },
   status: { type: String, enum: ['ASSIGNED', 'STARTED', 'COMPLETED', 'OVERRIDDEN'], default: 'ASSIGNED' }
 }, {
