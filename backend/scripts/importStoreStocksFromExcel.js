@@ -150,7 +150,11 @@ async function run() {
   console.log('SHOPS_UPDATED:', shopTotals.size);
   console.log('UNMATCHED_CUSTOMERS:', Array.from(unmatchedCustomers));
   console.log('SHOP_STOCK_SUMMARY:', JSON.stringify(Object.fromEntries(shopTotals)));
-  process.exit(0);
+  return { invoiceRowsProcessed, upserted, shopsUpdated: shopTotals.size };
 }
 
-setTimeout(() => run().catch(err => { console.error(err); process.exit(1); }), 1200);
+if (require.main === module) {
+  setTimeout(() => run().then(() => process.exit(0)).catch(err => { console.error(err); process.exit(1); }), 1200);
+}
+
+module.exports = { run };

@@ -609,11 +609,46 @@ exports.getStoreStock = async (req, res, next) => {
 
     const StoreStockModel = mongoose.model('StoreStock');
     const ProductModel = mongoose.model('Product');
+    const InvoiceModel = mongoose.model('Invoice');
+    const InvoiceItemModel = mongoose.model('InvoiceItem');
+
+    // Auto-seed StoreStock from InvoiceHistory.xlsx once if collection is empty
+    const existingCount = await StoreStockModel.estimatedDocumentCount();
+    if (existingCount === 0) {
+      try {
+        const fs = require('fs');
+        const path = require('path');
+        const excelPath = path.join(__dirname, '../../../..', 'InvoiceHistory.xlsx');
+        if (fs.existsSync(excelPath)) {
+          const { run: syncExcelStocks } = require('../../../scripts/importStoreStocksFromExcel');
+          await syncExcelStocks();
+        }
+      } catch (e) {}
+    }
 
     // Fetch existing StoreStock records for this shop
     const storeStocks = await StoreStockModel.find({ storeId: id })
       .populate('productId', 'name sku mrp price cartonSize netWeightG category')
       .lean();
+
+    // Fallback: aggregate billed quantities from Invoices for this store if StoreStock is missing
+    const invoiceStockMap = new Map();
+    try {
+      const storeObjId = mongoose.Types.ObjectId.isValid(id) ? new mongoose.Types.ObjectId(id) : id;
+      const invoices = await InvoiceModel.find({
+        $or: [{ storeId: id }, { storeId: storeObjId }],
+        status: { $ne: 'CANCELLED' }
+      }).select('_id').lean();
+      if (invoices.length > 0) {
+        const invItems = await InvoiceItemModel.find({ invoiceId: { $in: invoices.map(i => i._id) } }).lean();
+        for (const it of invItems) {
+          if (it.productId) {
+            const pid = String(it.productId);
+            invoiceStockMap.set(pid, (invoiceStockMap.get(pid) || 0) + (Number(it.quantity) || 0));
+          }
+        }
+      }
+    } catch (e) {}
 
     // Also get all active catalog products to ensure visibility of unstocked items
     const allProducts = await ProductModel.find({ isActive: true }).select('name sku mrp price cartonSize category').lean();
@@ -632,10 +667,12 @@ exports.getStoreStock = async (req, res, next) => {
     }
 
     const items = allProducts.map(prod => {
-      const st = stockMap.get(String(prod._id));
-      const leg = legacyConfigMap.get(String(prod._id));
+      const pid = String(prod._id);
+      const st = stockMap.get(pid);
+      const leg = legacyConfigMap.get(pid);
+      const invQty = invoiceStockMap.get(pid) || 0;
 
-      const currentStock = st ? st.currentStock : (leg ? leg.currentStock || leg.assignedStock || 0 : 0);
+      const currentStock = st ? st.currentStock : (leg ? leg.currentStock || leg.assignedStock || invQty : invQty);
       const minThreshold = st ? st.minThreshold : 10;
       const reorderQty = st ? st.reorderQuantity : 24;
       const isLowStock = currentStock <= minThreshold;
