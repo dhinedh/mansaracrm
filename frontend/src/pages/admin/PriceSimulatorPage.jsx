@@ -1749,72 +1749,75 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
             )}
         </div>
 
-        {/* Rate Include/Exclude Tax Toggle & GST % */}
-        <div className="flex items-center justify-between gap-3 border-t border-b border-slate-100 py-3">
-          {/* Left: Rate Include/Exclude Tax ON/OFF Toggle */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={rateMode === 'INCLUDE_TAX'}
-            onClick={() => setRateMode(prev => (prev === 'INCLUDE_TAX' ? 'EXCLUDE_TAX' : 'INCLUDE_TAX'))}
-            className="inline-flex items-center gap-2 cursor-pointer select-none"
-            title="Toggle between Rate Include Tax (ON) and Rate Exclude Tax (OFF)"
-          >
-            <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${
-              rateMode === 'INCLUDE_TAX' ? 'bg-rose-600' : 'bg-slate-300'
-            }`}>
-              <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                rateMode === 'INCLUDE_TAX' ? 'translate-x-6' : 'translate-x-1'
-              }`} />
-            </span>
-            <span className="text-xs font-black text-slate-700">
-              {rateMode === 'INCLUDE_TAX' ? 'Rate Include Tax' : 'Rate Exclude Tax'}
-            </span>
-          </button>
+        {/* Tax, Rate Mode & Shipping Controls */}
+        <div className="bg-slate-100/80 border border-slate-200/90 rounded-2xl px-3.5 py-2.5 space-y-2.5">
+          {/* Rate Include/Exclude Tax Toggle & GST % */}
+          <div className="flex items-center justify-between gap-3">
+            {/* Left: Rate Include/Exclude Tax ON/OFF Toggle */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={rateMode === 'INCLUDE_TAX'}
+              onClick={() => setRateMode(prev => (prev === 'INCLUDE_TAX' ? 'EXCLUDE_TAX' : 'INCLUDE_TAX'))}
+              className="inline-flex items-center gap-2 cursor-pointer select-none"
+              title="Toggle between Rate Include Tax (ON) and Rate Exclude Tax (OFF)"
+            >
+              <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                rateMode === 'INCLUDE_TAX' ? 'bg-rose-600' : 'bg-slate-300'
+              }`}>
+                <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                  rateMode === 'INCLUDE_TAX' ? 'translate-x-6' : 'translate-x-1'
+                }`} />
+              </span>
+              <span className="text-xs font-black text-slate-800">
+                {rateMode === 'INCLUDE_TAX' ? 'Rate Include Tax' : 'Rate Exclude Tax'}
+              </span>
+            </button>
 
-          {/* Right: GST % Input */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <label htmlFor="sim-gst-rate" className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-              GST
-            </label>
-            <div className="relative flex items-center">
-              <input
-                id="sim-gst-rate"
-                type="number"
-                min="0"
-                max="100"
-                step="0.5"
-                value={gstRate}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  const val = raw === '' ? 0 : Math.max(0, parseFloat(raw) || 0);
-                  setGstRate(raw === '' ? '' : val);
-                  setGstMode(val > 0 ? 'WITH_GST' : 'WITHOUT_GST');
-                }}
-                className="w-16 pl-2.5 pr-5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-black text-slate-900 text-right focus:outline-none focus:border-rose-500"
-              />
-              <span className="absolute right-2 text-[11px] font-black text-slate-500 pointer-events-none">%</span>
+            {/* Right: GST % Input */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <label htmlFor="sim-gst-rate" className="text-[10px] font-black uppercase tracking-wider text-slate-600">
+                GST
+              </label>
+              <div className="relative flex items-center">
+                <input
+                  id="sim-gst-rate"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={gstRate}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    const val = raw === '' ? 0 : Math.max(0, parseFloat(raw) || 0);
+                    setGstRate(raw === '' ? '' : val);
+                    setGstMode(val > 0 ? 'WITH_GST' : 'WITHOUT_GST');
+                  }}
+                  className="w-16 pl-2.5 pr-5 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-black text-slate-900 text-right focus:outline-none focus:border-rose-500 shadow-2xs"
+                />
+                <span className="absolute right-2 text-[11px] font-black text-slate-500 pointer-events-none">%</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Shipping Charge Row (under Rate Mode & GST) */}
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-          <label htmlFor="sim-shipping-charge" className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-            Shipping
-          </label>
-          <div className="relative flex items-center">
-            <span className="absolute left-2.5 text-[11px] font-black text-slate-500 pointer-events-none">₹</span>
-            <input
-              id="sim-shipping-charge"
-              type="number"
-              min="0"
-              step="50"
-              value={shippingCharges}
-              onChange={(e) => setShippingCharges(Math.max(0, parseFloat(e.target.value) || 0))}
-              placeholder="0"
-              className="w-28 pl-6 pr-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-black text-slate-900 text-right focus:outline-none focus:border-rose-500"
-            />
+          {/* Shipping Charge Row (under Rate Mode & GST) */}
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
+            <label htmlFor="sim-shipping-charge" className="text-[10px] font-black uppercase tracking-wider text-slate-600">
+              Shipping
+            </label>
+            <div className="relative flex items-center">
+              <span className="absolute left-2.5 text-[11px] font-black text-slate-500 pointer-events-none">₹</span>
+              <input
+                id="sim-shipping-charge"
+                type="number"
+                min="0"
+                step="50"
+                value={shippingCharges}
+                onChange={(e) => setShippingCharges(Math.max(0, parseFloat(e.target.value) || 0))}
+                placeholder="0"
+                className="w-28 pl-6 pr-2.5 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-black text-slate-900 text-right focus:outline-none focus:border-rose-500 shadow-2xs"
+              />
+            </div>
           </div>
         </div>
 
@@ -1939,25 +1942,25 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         </div>
 
         {/* ─── MOBILE VIEW: 4-COLUMN COMPACT TABLE (Screen width < 1024px) ─── */}
-        <div className="lg:hidden border border-slate-200 rounded-2xl overflow-hidden shadow-xs bg-white">
+        <div className="lg:hidden border border-slate-300 rounded-2xl overflow-hidden shadow-xs bg-white">
           <table className="w-full text-left text-xs table-fixed">
             <colgroup>
               <col className="w-[31%]" />
-              <col className="w-[28%]" />
-              <col className="w-[21%]" />
+              <col className="w-[27%]" />
+              <col className="w-[22%]" />
               <col className="w-[20%]" />
             </colgroup>
-            <thead className="bg-slate-100 border-b border-slate-200 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-600 whitespace-nowrap">
-              <tr>
+            <thead className="bg-slate-200/80 border-b border-slate-300 text-[8.5px] sm:text-[10px] font-black uppercase tracking-wider text-slate-700 whitespace-nowrap">
+              <tr className="divide-x divide-slate-300/80">
                 <th className="py-2.5 px-1.5 sm:px-2.5">Desc &bull; MRP &bull; Pac</th>
-                <th className="py-2.5 px-1 text-center bg-rose-50/50 text-rose-900">Qty</th>
-                <th className="py-2.5 px-1 text-center bg-amber-50/50 text-amber-900">
+                <th className="py-2.5 px-1 text-center bg-rose-100/60 text-rose-900">Qty</th>
+                <th className="py-2.5 px-1 text-center bg-amber-100/60 text-amber-900">
                   {rateMode === 'EXCLUDE_TAX' ? 'Rate (Excl)' : 'Margin/Rate'}
                 </th>
                 <th className="py-2.5 px-1.5 sm:px-2 text-right">Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
+            <tbody className="divide-y divide-slate-200 font-medium">
               {calculationSummary.items.length === 0 ? (
                 <tr>
                   <td colSpan="4" className="py-10 text-center bg-slate-50/50 px-4">
@@ -1972,7 +1975,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                 </tr>
               ) : (
                 calculationSummary.items.map(item => (
-                  <tr key={item.id} className="hover:bg-slate-50/60 transition-colors align-top">
+                  <tr key={item.id} className="odd:bg-white even:bg-slate-50/90 divide-x divide-slate-200/80 hover:bg-rose-50/20 transition-colors align-top">
                     {/* Column 1: Description, MRP, Pac in Same Column */}
                     <td className="py-2.5 px-2 sm:px-2.5">
                       <p className="font-extrabold text-slate-900 text-[11px] sm:text-xs leading-tight line-clamp-2">
@@ -2107,10 +2110,10 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         </div>
 
         {/* ─── DESKTOP VIEW: SIMULATION PRODUCTS TABLE (Screen width >= 1024px) ─── */}
-        <div className="hidden lg:block border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        <div className="hidden lg:block border border-slate-300 rounded-2xl overflow-hidden shadow-xs bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-100 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-600">
-              <tr>
+            <thead className="bg-slate-200/70 border-b border-slate-300 text-[10px] font-black uppercase tracking-wider text-slate-700">
+              <tr className="divide-x divide-slate-300/70">
                 <th className="py-3 px-4">Product Name</th>
                 <th className="py-3 px-3 text-center">Pac</th>
                 <th className="py-3 px-4 text-center bg-rose-50/50 text-rose-900">Order Quantity</th>
@@ -2125,7 +2128,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                 <th className="py-3 px-3 text-center">Remove</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
+            <tbody className="divide-y divide-slate-200 font-medium">
               {calculationSummary.items.length === 0 ? (
                 <tr>
                   <td colSpan="10" className="py-12 text-center bg-slate-50/50">
@@ -2140,7 +2143,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                 </tr>
               ) : (
                 calculationSummary.items.map(item => (
-                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={item.id} className="odd:bg-white even:bg-slate-50/80 divide-x divide-slate-200/70 hover:bg-rose-50/20 transition-colors">
                     {/* Product Name */}
                     <td className="py-3.5 px-4">
                       <p className="font-extrabold text-slate-900 text-xs leading-snug">{item.name}</p>
@@ -2307,7 +2310,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
         {/* ─── GRAND TOTAL & TAX BREAKDOWN ─── */}
         {calculationSummary.items.length > 0 && (
-          <div className="bg-slate-50 border border-slate-200 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-1.5">
+          <div className="bg-gradient-to-r from-slate-100 via-slate-50 to-rose-50/40 border border-slate-300/80 rounded-xl sm:rounded-2xl p-3.5 sm:p-4 space-y-1.5 shadow-2xs">
             {/* Taxable & GST Breakdown above Grand Total */}
             <div className="text-xs text-slate-600 font-medium">
               Taxable: ₹{calculationSummary.subtotalWithoutGst % 1 === 0 ? calculationSummary.subtotalWithoutGst.toLocaleString('en-IN') : calculationSummary.subtotalWithoutGst.toFixed(2)} | GST ({calculationSummary.gstRate}%): ₹{calculationSummary.totalGstAmount % 1 === 0 ? calculationSummary.totalGstAmount.toLocaleString('en-IN') : calculationSummary.totalGstAmount.toFixed(2)}
