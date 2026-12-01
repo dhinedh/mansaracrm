@@ -2334,16 +2334,6 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
 
       {/* ─── ACTION DECK: GENERATE OFFICIAL QUOTATION ─────────────────────── */}
       <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-7 shadow-xs space-y-3 sm:space-y-4">
-        <div>
-          <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <FileText className="w-5 h-5 text-rose-600" />
-            <span>Generate Official B2B Quotation</span>
-          </h2>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Create an official Mansara Foods quotation document with customer details, itemized wholesale rates, taxes, and print/PDF generation.
-          </p>
-        </div>
-
         {/* Active Quotation Sequence Tracker Banner */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 sm:p-3.5 bg-gradient-to-r from-amber-50/60 via-rose-50/50 to-white border border-rose-200/80 rounded-2xl shadow-xs">
           <div className="flex items-center gap-2.5 flex-wrap">
