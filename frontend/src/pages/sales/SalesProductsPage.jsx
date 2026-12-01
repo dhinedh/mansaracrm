@@ -259,12 +259,12 @@ export default function SalesProductsPage() {
                 No products found matching your search.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
+              <div className="w-full">
+                <table className="w-full table-fixed text-xs text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                      <th className="py-3.5 px-4">Product</th>
-                      <th className="py-3.5 px-4 text-right whitespace-nowrap">Stock Available</th>
+                      <th className="py-3 px-3 sm:py-3.5 sm:px-4">Product</th>
+                      <th className="py-3 px-3 sm:py-3.5 sm:px-4 text-right w-28 sm:w-44 leading-tight">Stock Available</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -277,27 +277,27 @@ export default function SalesProductsPage() {
                           : 'bg-emerald-50 text-emerald-700 border-emerald-200';
                       return (
                         <tr key={p._id} className="hover:bg-amber-50/40 transition-colors">
-                          <td className="py-3 px-4">
+                          <td className="py-3 px-3 sm:px-4 align-top">
                             <div className="min-w-0">
-                              <div className="font-black text-slate-900 text-xs sm:text-sm truncate">{p.name}</div>
-                              <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                                <span className="font-bold text-amber-600">
+                              <div className="font-black text-slate-900 text-xs sm:text-sm break-words leading-snug">{p.name}</div>
+                              <div className="text-[11px] text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="font-bold text-amber-600 whitespace-nowrap">
                                   MRP: ₹{(p.mrp || 0).toLocaleString('en-IN')}
                                 </span>
                                 <span className="text-slate-400">•</span>
-                                <span className="font-semibold text-slate-600">
-                                  {p.cartonSize || p.pcsPerCarton || 24} pcs / carton
+                                <span className="font-semibold text-slate-600 whitespace-nowrap">
+                                  {p.cartonSize || p.pcsPerCarton || 24} pcs/ctn
                                 </span>
                               </div>
                             </div>
                           </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <td className="py-3 px-3 sm:px-4 text-right align-middle">
                             {!selectedShopId ? (
                               <span className="text-xs font-semibold text-slate-400">—</span>
                             ) : stockLoading ? (
-                              <span className="text-xs font-semibold text-slate-400">Loading...</span>
+                              <span className="text-[11px] font-semibold text-slate-400">Loading...</span>
                             ) : (
-                              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-black border ${stockBadgeCls}`}>
+                              <span className={`inline-flex items-center justify-center px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-black border whitespace-nowrap ${stockBadgeCls}`}>
                                 {stockQty} {p.unit || 'PCS'}
                               </span>
                             )}
