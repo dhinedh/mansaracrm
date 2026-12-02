@@ -867,3 +867,183 @@ exports.deleteStore = async (req, res, next) => {
     next(error);
   }
 };
+
+// Scan active stores for near-duplicate names (e.g. Thawa mart vs THAWA MART, Garuda Super Market vs GARUDA SUPERMARKET)
+exports.getDuplicateStores = async (req, res, next) => {
+  try {
+    const StoreModel = mongoose.model('Store');
+    const InvoiceModel = mongoose.model('Invoice');
+    const StoreStockModel = mongoose.model('StoreStock');
+
+    const [stores, invAgg, ssAgg] = await Promise.all([
+      StoreModel.find({ isActive: { $ne: false } }).select('name phone city address classification createdAt').lean(),
+      InvoiceModel.aggregate([
+        { $match: { status: { $nin: ['CANCELLED', 'INVALID', 'DELETED'] }, storeId: { $ne: null } } },
+        { $group: { _id: '$storeId', count: { $sum: 1 } } }
+      ]),
+      StoreStockModel.aggregate([
+        { $group: { _id: '$storeId', skus: { $sum: 1 }, units: { $sum: '$currentStock' } } }
+      ])
+    ]);
+
+    const invMap = new Map(invAgg.map(x => [String(x._id), x.count]));
+    const ssMap = new Map(ssAgg.map(x => [String(x._id), x]));
+
+    const norm = (s) => String(s || '')
+      .toLowerCase()
+      .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
+      .replace(/[^a-z0-9]/g, '');
+
+    const groups = new Map();
+    for (const s of stores) {
+      const k = norm(s.name) || String(s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!k) continue;
+      if (!groups.has(k)) groups.set(k, []);
+      const ss = ssMap.get(String(s._id));
+      groups.get(k).push({
+        id: String(s._id),
+        name: s.name,
+        phone: s.phone || '',
+        city: s.city || '',
+        address: s.address || '',
+        classification: s.classification || 'RETAIL',
+        invoiceCount: invMap.get(String(s._id)) || 0,
+        stockSkus: ss ? ss.skus : 0,
+        stockUnits: ss ? ss.units : 0,
+        createdAt: s.createdAt
+      });
+    }
+
+    const duplicateGroups = [];
+    for (const [key, list] of groups.entries()) {
+      if (list.length > 1) {
+        // Sort so store with most invoices/stock is suggested first as primary
+        list.sort((a, b) => (b.invoiceCount * 1000 + b.stockUnits) - (a.invoiceCount * 1000 + a.stockUnits));
+        duplicateGroups.push({ key, stores: list, suggestedTargetId: list[0].id });
+      }
+    }
+
+    res.json({ success: true, data: duplicateGroups });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Merge duplicate stores into a single target store
+exports.mergeDuplicateStores = async (req, res, next) => {
+  try {
+    const { sourceIds = [], targetId } = req.body;
+    if (!targetId || !mongoose.Types.ObjectId.isValid(targetId) || !Array.isArray(sourceIds) || sourceIds.length === 0) {
+      return res.status(400).json({ success: false, message: 'Valid targetId and sourceIds[] are required' });
+    }
+
+    const StoreModel = mongoose.model('Store');
+    const InvoiceModel = mongoose.model('Invoice');
+    const FieldOrderModel = mongoose.model('FieldSalesOrder');
+    const VisitModel = mongoose.model('Visit');
+    const FollowUpModel = mongoose.model('FollowUp');
+    const StoreStockModel = mongoose.model('StoreStock');
+    const StockAuditModel = mongoose.model('StockAudit');
+    const StockAdjustmentModel = mongoose.model('StockAdjustment');
+    const BeatModel = mongoose.model('Beat');
+
+    const dstStore = await StoreModel.findById(targetId);
+    if (!dstStore) return res.status(404).json({ success: false, message: 'Target store not found' });
+
+    const validSources = sourceIds.filter(id => mongoose.Types.ObjectId.isValid(id) && String(id) !== String(targetId));
+    let mergedCount = 0;
+
+    for (const srcId of validSources) {
+      const srcStore = await StoreModel.findById(srcId);
+      if (!srcStore) continue;
+
+      await Promise.all([
+        InvoiceModel.updateMany({ storeId: srcId }, { $set: { storeId: targetId } }),
+        FieldOrderModel.updateMany({ storeId: srcId }, { $set: { storeId: targetId } }),
+        VisitModel.updateMany({ storeId: srcId }, { $set: { storeId: targetId } }),
+        FollowUpModel.updateMany({ storeId: srcId }, { $set: { storeId: targetId } }),
+        StockAuditModel.updateMany({ storeId: srcId }, { $set: { storeId: targetId } }),
+        StockAdjustmentModel.updateMany({ storeId: srcId }, { $set: { storeId: targetId } })
+      ]);
+
+      const srcStocks = await StoreStockModel.find({ storeId: srcId });
+      for (const ss of srcStocks) {
+        const existing = await StoreStockModel.findOne({ storeId: targetId, productId: ss.productId });
+        if (existing) {
+          const prevQty = Number(existing.currentStock) || 0;
+          const addQty = Number(ss.currentStock) || 0;
+          existing.currentStock = prevQty + addQty;
+          existing.history.push({
+            action: 'MANUAL_UPDATE',
+            quantityChanged: addQty,
+            previousStock: prevQty,
+            newStock: existing.currentStock,
+            notes: `Merged from duplicate store "${srcStore.name}"`,
+            updatedBy: req.user.id,
+            date: new Date()
+          });
+          await existing.save();
+          await StoreStockModel.deleteOne({ _id: ss._id });
+        } else {
+          ss.storeId = targetId;
+          await ss.save();
+        }
+      }
+
+      // Preserve GPS coordinates on target if target is missing them
+      if ((!dstStore.latitude || !dstStore.longitude) && srcStore.latitude && srcStore.longitude) {
+        dstStore.latitude = srcStore.latitude;
+        dstStore.longitude = srcStore.longitude;
+        dstStore.isLocationVerified = srcStore.isLocationVerified;
+        dstStore.locationStatus = srcStore.locationStatus;
+      }
+
+      await BeatModel.updateMany({ stores: srcId }, { $addToSet: { stores: targetId } });
+      await BeatModel.updateMany({ stores: srcId }, { $pull: { stores: srcId } });
+      await StoreModel.deleteOne({ _id: srcId });
+      mergedCount++;
+    }
+
+    await dstStore.save();
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'UPDATE',
+      entity: 'Store',
+      entityId: targetId,
+      recordTitle: dstStore.name,
+      details: `Merged ${mergedCount} duplicate store(s) into "${dstStore.name}"`,
+      req
+    });
+
+    res.json({ success: true, message: `Merged ${mergedCount} duplicate store(s) into ${dstStore.name}`, data: { mergedCount } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Sync missing StoreStock from Invoices + mark Nil/₹0 blank invoices INVALID directly on live DB
+exports.syncAllStoresFromInvoices = async (req, res, next) => {
+  try {
+    const InvoiceModel = mongoose.model('Invoice');
+    const nilRes = await InvoiceModel.updateMany(
+      {
+        $or: [{ storeId: null }, { storeId: { $exists: false } }],
+        customerName: /^Nil$/i,
+        totalAmount: { $lte: 0 }
+      },
+      { $set: { status: 'INVALID', notes: 'Auto-marked INVALID (blank/unused Excel row)' } }
+    );
+
+    const { run: syncFromInvoices } = require('../../../scripts/syncStoreStocksFromInvoices');
+    const syncRes = await syncFromInvoices();
+
+    res.json({
+      success: true,
+      message: `Synced ${syncRes.created} StoreStock rows across ${syncRes.storesUpdatedCount} stores (${nilRes.modifiedCount} Nil invoices marked INVALID).`,
+      data: { ...syncRes, nilMarkedInvalid: nilRes.modifiedCount }
+    });
+  } catch (error) {
+    next(error);
+  }
+};

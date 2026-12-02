@@ -10,6 +10,9 @@ const router = express.Router();
 router.use(verifyToken);
 
 router.get('/', storesController.getDealerStores);
+router.get('/duplicates', requireRole('ADMIN', 'B2B_MANAGER'), storesController.getDuplicateStores);
+router.post('/merge', requireRole('ADMIN', 'B2B_MANAGER'), storesController.mergeDuplicateStores);
+router.post('/sync-invoice-stock', requireRole('ADMIN', 'B2B_MANAGER'), storesController.syncAllStoresFromInvoices);
 
 // Shop-wise Order Tracking & Stock Tracking (accessible without active check-in)
 router.get('/:id/orders', storesController.getStoreOrders);

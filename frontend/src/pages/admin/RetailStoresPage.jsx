@@ -148,6 +148,14 @@ export default function RetailStoresPage() {
   const [editFormData, setEditFormData] = useState({});
   const [editSaving, setEditSaving] = useState(false);
 
+  // Duplicate Store Merge & Invoice Stock Sync State
+  const [showDuplicatesModal, setShowDuplicatesModal] = useState(false);
+  const [duplicateGroups, setDuplicateGroups] = useState([]);
+  const [dupLoading, setDupLoading] = useState(false);
+  const [dupMerging, setDupMerging] = useState(false);
+  const [selectedTargets, setSelectedTargets] = useState({});
+  const [syncingStock, setSyncingStock] = useState(false);
+
   // Add Store Modal
   const [showAddModal, setShowAddModal] = useState(false);
   const [addFormData, setAddFormData] = useState({
@@ -387,6 +395,79 @@ export default function RetailStoresPage() {
     }
   };
 
+  const handleOpenDuplicatesModal = async () => {
+    setShowDuplicatesModal(true);
+    setDupLoading(true);
+    try {
+      const res = await axios.get('/stores/duplicates');
+      const groups = res.data?.data || [];
+      setDuplicateGroups(groups);
+      const defaults = {};
+      groups.forEach(g => { defaults[g.key] = g.suggestedTargetId; });
+      setSelectedTargets(defaults);
+    } catch (err) {
+      setMessage({ text: err.response?.data?.message || 'Failed to scan duplicate stores', type: 'error' });
+    } finally {
+      setDupLoading(false);
+    }
+  };
+
+  const handleMergeGroup = async (group) => {
+    const targetId = selectedTargets[group.key] || group.suggestedTargetId;
+    const sourceIds = group.stores.map(s => s.id).filter(id => id !== targetId);
+    if (!targetId || sourceIds.length === 0) return;
+    setDupMerging(true);
+    try {
+      const res = await axios.post('/stores/merge', { sourceIds, targetId });
+      if (res.data?.success) {
+        setMessage({ text: res.data.message || 'Stores merged successfully!', type: 'success' });
+        setDuplicateGroups(prev => prev.filter(g => g.key !== group.key));
+        fetchStores();
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to merge stores');
+    } finally {
+      setDupMerging(false);
+    }
+  };
+
+  const handleMergeAllGroups = async () => {
+    if (duplicateGroups.length === 0) return;
+    setDupMerging(true);
+    try {
+      for (const group of duplicateGroups) {
+        const targetId = selectedTargets[group.key] || group.suggestedTargetId;
+        const sourceIds = group.stores.map(s => s.id).filter(id => id !== targetId);
+        if (targetId && sourceIds.length > 0) {
+          await axios.post('/stores/merge', { sourceIds, targetId });
+        }
+      }
+      setMessage({ text: `Merged ${duplicateGroups.length} duplicate store group(s)!`, type: 'success' });
+      setDuplicateGroups([]);
+      setShowDuplicatesModal(false);
+      fetchStores();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to merge all duplicates');
+    } finally {
+      setDupMerging(false);
+    }
+  };
+
+  const handleSyncInvoiceStock = async () => {
+    setSyncingStock(true);
+    try {
+      const res = await axios.post('/stores/sync-invoice-stock');
+      if (res.data?.success) {
+        setMessage({ text: res.data.message || 'Store stocks synced from invoices!', type: 'success' });
+        fetchStores();
+      }
+    } catch (err) {
+      setMessage({ text: err.response?.data?.message || 'Failed to sync store stocks from invoices', type: 'error' });
+    } finally {
+      setSyncingStock(false);
+    }
+  };
+
   /**
    * Add New Store
    */
@@ -475,7 +556,24 @@ export default function RetailStoresPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleOpenDuplicatesModal}
+            className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Merge Duplicates
+          </button>
+          <button
+            type="button"
+            disabled={syncingStock}
+            onClick={handleSyncInvoiceStock}
+            className="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer disabled:opacity-50"
+          >
+            <Package className={`w-3.5 h-3.5 ${syncingStock ? 'animate-spin' : ''}`} />
+            {syncingStock ? 'Syncing...' : 'Sync Invoice Stock'}
+          </button>
           <button
             onClick={() => setShowAddModal(true)}
             className="inline-flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-sm transition-all cursor-pointer"
@@ -1556,6 +1654,121 @@ export default function RetailStoresPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Duplicate Stores Merge Modal */}
+      {showDuplicatesModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Duplicate Stores Finder &amp; Merge</h3>
+                <p className="text-xs text-slate-500">Select the primary store to keep; invoices, stock, visits, and beats will be merged into it.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDuplicatesModal(false)}
+                className="p-2 rounded-xl hover:bg-slate-200 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
+              {dupLoading ? (
+                <div className="py-12 text-center text-slate-500 font-semibold">Scanning stores for duplicates...</div>
+              ) : duplicateGroups.length === 0 ? (
+                <div className="py-12 text-center space-y-2">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+                  <p className="font-black text-slate-900 text-sm">No duplicate stores found!</p>
+                  <p className="text-slate-500">All active stores have unique names.</p>
+                </div>
+              ) : (
+                duplicateGroups.map((group) => {
+                  const targetId = selectedTargets[group.key] || group.suggestedTargetId;
+                  return (
+                    <div key={group.key} className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50/50">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black uppercase text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+                          {group.stores.length} Matching Stores
+                        </span>
+                        <button
+                          type="button"
+                          disabled={dupMerging}
+                          onClick={() => handleMergeGroup(group)}
+                          className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black text-xs cursor-pointer disabled:opacity-50"
+                        >
+                          {dupMerging ? 'Merging...' : 'Merge Group'}
+                        </button>
+                      </div>
+
+                      <div className="space-y-2">
+                        {group.stores.map((st) => {
+                          const isTarget = st.id === targetId;
+                          return (
+                            <label
+                              key={st.id}
+                              className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                                isTarget ? 'bg-white border-emerald-400 ring-2 ring-emerald-500/20' : 'bg-white border-slate-200 hover:border-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="radio"
+                                  name={`dup-${group.key}`}
+                                  checked={isTarget}
+                                  onChange={() => setSelectedTargets(prev => ({ ...prev, [group.key]: st.id }))}
+                                  className="accent-emerald-600"
+                                />
+                                <div className="min-w-0">
+                                  <div className="font-black text-slate-900 truncate">
+                                    {st.name}
+                                    {isTarget && (
+                                      <span className="ml-2 text-[10px] font-black text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                        KEEP PRIMARY
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 truncate">
+                                    {st.city || 'No city'} • {st.phone || 'No phone'}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0 font-mono text-[11px]">
+                                <div className="font-bold text-slate-800">{st.invoiceCount} inv</div>
+                                <div className="text-slate-500">{st.stockUnits} units ({st.stockSkus} SKUs)</div>
+                              </div>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {duplicateGroups.length > 0 && (
+              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDuplicatesModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={dupMerging}
+                  onClick={handleMergeAllGroups}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50"
+                >
+                  {dupMerging ? 'Merging All...' : `Merge All (${duplicateGroups.length} Groups)`}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
