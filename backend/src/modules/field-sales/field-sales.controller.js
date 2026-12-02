@@ -5098,3 +5098,99 @@ exports.lookupGstin = async (req, res) => {
   });
 };
 
+// Live Traffic & Travel ETA (Google Maps Distance Matrix when GOOGLE_MAPS_API_KEY is set, Haversine fallback otherwise)
+const travelEtaCache = new Map();
+exports.getTravelEta = async (req, res, next) => {
+  try {
+    const { origin, destinations = [] } = req.body;
+    if (!origin?.lat || !origin?.lng || !Array.isArray(destinations) || destinations.length === 0) {
+      return res.status(400).json({ success: false, message: 'origin { lat, lng } and destinations[] are required' });
+    }
+
+    const oLat = parseFloat(origin.lat);
+    const oLng = parseFloat(origin.lng);
+    const validDests = destinations
+      .filter(d => d && d.id && d.lat != null && d.lng != null)
+      .slice(0, 25);
+
+    if (validDests.length === 0) {
+      return res.json({ success: true, source: 'gps_estimate', data: {} });
+    }
+
+    const haversineKm = (lat1, lon1, lat2, lon2) => {
+      const toRad = (v) => (v * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+
+    const cacheKey = `${oLat.toFixed(3)},${oLng.toFixed(3)}:${validDests.map(d => d.id).join(',')}`;
+    const cached = travelEtaCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts) < 3 * 60 * 1000) {
+      return res.json({ success: true, source: cached.source, data: cached.data });
+    }
+
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+    const resultMap = {};
+    let source = 'gps_estimate';
+
+    if (apiKey) {
+      try {
+        const destParam = validDests.map(d => `${parseFloat(d.lat)},${parseFloat(d.lng)}`).join('|');
+        const url = `https://maps.googleapis.com/maps/api/distancematrix/json?origins=${oLat},${oLng}&destinations=${encodeURIComponent(destParam)}&departure_time=now&traffic_model=best_guess&key=${encodeURIComponent(apiKey)}`;
+        const gmRes = await axios.get(url, { timeout: 6000 });
+        const elements = gmRes.data?.rows?.[0]?.elements;
+        if (gmRes.data?.status === 'OK' && Array.isArray(elements) && elements.length === validDests.length) {
+          source = 'google_traffic';
+          validDests.forEach((d, idx) => {
+            const el = elements[idx];
+            if (el?.status === 'OK') {
+              const baseSec = el.duration?.value || 0;
+              const trafficSec = el.duration_in_traffic?.value || baseSec;
+              const mins = Math.max(1, Math.round(trafficSec / 60));
+              const ratio = baseSec > 0 ? trafficSec / baseSec : 1;
+              const trafficLevel = ratio >= 1.35 ? 'HEAVY' : ratio >= 1.15 ? 'MODERATE' : 'NORMAL';
+              resultMap[String(d.id)] = {
+                distanceText: el.distance?.text || '',
+                durationText: el.duration_in_traffic?.text || el.duration?.text || `${mins} min`,
+                durationMinutes: mins,
+                trafficLevel,
+                source: 'google_traffic'
+              };
+            }
+          });
+        }
+      } catch (gmErr) {
+        console.warn('Google Distance Matrix failed, using GPS fallback:', gmErr.message);
+      }
+    }
+
+    // Fill any missing destinations with GPS road-distance estimate
+    for (const d of validDests) {
+      const idKey = String(d.id);
+      if (!resultMap[idKey]) {
+        const straightKm = haversineKm(oLat, oLng, parseFloat(d.lat), parseFloat(d.lng));
+        const roadKm = straightKm * 1.3;
+        const mins = Math.max(3, Math.round((roadKm / 22) * 60 + 2));
+        resultMap[idKey] = {
+          distanceText: `${roadKm.toFixed(1)} km`,
+          durationText: `~${mins} min`,
+          durationMinutes: mins,
+          trafficLevel: 'NORMAL',
+          source: 'gps_estimate'
+        };
+      }
+    }
+
+    travelEtaCache.set(cacheKey, { ts: Date.now(), source, data: resultMap });
+    if (travelEtaCache.size > 50) {
+      travelEtaCache.delete(travelEtaCache.keys().next().value);
+    }
+
+    res.json({ success: true, source, data: resultMap });
+  } catch (error) {
+    next(error);
+  }
+};
+

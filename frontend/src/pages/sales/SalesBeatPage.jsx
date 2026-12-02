@@ -39,6 +39,8 @@ export default function SalesBeatPage() {
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [outOfRadiusInfo, setOutOfRadiusInfo] = useState(null);
   const [focusTopTen, setFocusTopTen] = useState(true);
+  const [travelEtaMap, setTravelEtaMap] = useState({});
+  const [etaSource, setEtaSource] = useState('gps_estimate');
   const [showCreateBeat, setShowCreateBeat] = useState(false);
   const [customBeatName, setCustomBeatName] = useState('');
   const [customBeatStoreIds, setCustomBeatStoreIds] = useState([]);
@@ -172,6 +174,38 @@ export default function SalesBeatPage() {
     }
     setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
   }, [leafletLoaded, activeSessionData, previewStops, selectedStopId, eodSummary]);
+
+  // Fetch live traffic / distance matrix ETA from current GPS to planned stops
+  useEffect(() => {
+    const stops = activeSessionData?.plannedList || [];
+    const dests = stops
+      .filter(s => s.status === 'PENDING' && s.store?.latitude && s.store?.longitude)
+      .slice(0, 20)
+      .map(s => ({ id: String(s.store._id), lat: s.store.latitude, lng: s.store.longitude }));
+    if (dests.length === 0) return;
+
+    let cancelled = false;
+    const fetchEta = async (origin) => {
+      try {
+        const res = await axios.post('/field-sales/travel-eta', { origin, destinations: dests });
+        if (!cancelled && res.data?.success) {
+          setTravelEtaMap(res.data.data || {});
+          setEtaSource(res.data.source || 'gps_estimate');
+        }
+      } catch (e) {}
+    };
+
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => fetchEta({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => fetchEta({ lat: dests[0].lat, lng: dests[0].lng }),
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 60000 }
+      );
+    } else {
+      fetchEta({ lat: dests[0].lat, lng: dests[0].lng });
+    }
+    return () => { cancelled = true; };
+  }, [activeSessionData?.beat?._id, activeSessionData?.plannedList?.length]);
 
   const handleStartBeat = async (beatId) => {
     setActionLoading(true);
@@ -514,6 +548,7 @@ export default function SalesBeatPage() {
                   </h3>
                   <p className="text-[10px] text-slate-400 font-semibold">
                     ~30 min/store • Est. {estHours} hrs{plannedList.length > 10 ? ' (10-store daily target)' : ''}
+                    {etaSource === 'google_traffic' ? ' • Live Traffic' : ''}
                   </p>
                 </div>
                 {plannedList.length > 10 && (
@@ -527,7 +562,10 @@ export default function SalesBeatPage() {
                 )}
               </div>
               {displayedStops.map((item, idx) => {
-                const eta = calcEtaText(idx);
+                const liveEta = travelEtaMap[String(item.store._id)];
+                const eta = liveEta
+                  ? `${liveEta.distanceText} • ${liveEta.durationText}${liveEta.trafficLevel === 'HEAVY' ? ' (Heavy Traffic)' : liveEta.trafficLevel === 'MODERATE' ? ' (Moderate Traffic)' : ''}`
+                  : calcEtaText(idx);
                 return (
                   <div
                     key={item.store._id}
