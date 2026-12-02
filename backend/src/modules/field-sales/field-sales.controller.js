@@ -1471,9 +1471,30 @@ exports.getCustomer360 = async (req, res, next) => {
       take: 10
     });
 
-    // Invoices and outstanding balance
+    // Invoices and outstanding balance (match by storeId, or by customerName/customerPhone when storeId is unset)
     const InvoiceModel = mongoose.model('Invoice');
-    const invoices = await InvoiceModel.find(storeQuery).sort({ createdAt: -1 }).limit(25);
+    const invoiceOrFilters = [{ storeId: id }, { storeId: storeObjectId }];
+    if (store.name) {
+      const escapedName = String(store.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      invoiceOrFilters.push({
+        $and: [
+          { $or: [{ storeId: null }, { storeId: { $exists: false } }] },
+          { customerName: new RegExp(`^${escapedName}$`, 'i') }
+        ]
+      });
+    }
+    if (store.phone) {
+      const cleanDigits = String(store.phone).replace(/\D/g, '').slice(-10);
+      if (cleanDigits.length >= 8) {
+        invoiceOrFilters.push({
+          $and: [
+            { $or: [{ storeId: null }, { storeId: { $exists: false } }] },
+            { customerPhone: new RegExp(`${cleanDigits}$`) }
+          ]
+        });
+      }
+    }
+    const invoices = await InvoiceModel.find({ $or: invoiceOrFilters }).sort({ createdAt: -1 }).limit(50);
     const outstandingInvoices = invoices.filter(inv => inv.status === 'OPEN');
     const totalOutstanding = outstandingInvoices.reduce((acc, inv) => acc + (parseFloat(inv.totalAmount) || 0), 0);
 
