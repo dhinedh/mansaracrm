@@ -8,6 +8,7 @@ const router = express.Router();
 
 // Public geocode proxy (No CORS, No 429)
 router.get('/geocode/reverse', fieldSalesController.reverseGeocode);
+router.get('/gst/:gstin', fieldSalesController.lookupGstin);
 
 // Apply auth middleware to all field sales endpoints
 router.use(verifyToken);

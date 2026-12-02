@@ -477,7 +477,42 @@ export default function SalesOrdersPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <>
+              {/* Mobile Table View */}
+              <div className="md:hidden bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 uppercase font-black text-[10px] border-b border-slate-200">
+                    <tr>
+                      <th className="px-3 py-2.5">Order / Store</th>
+                      <th className="px-2 py-2.5 text-right">Amount</th>
+                      <th className="px-3 py-2.5 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredOrders.map((ord) => (
+                      <tr key={`mo-${ord._id}`} className="hover:bg-slate-50">
+                        <td className="px-3 py-2.5">
+                          <div className="font-black text-slate-900 truncate max-w-[140px]">
+                            {ord.storeId?.name || ord.storeName || 'Retail Outlet'}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-500">{ord.orderNumber || ord.orderNo}</div>
+                        </td>
+                        <td className="px-2 py-2.5 text-right font-black text-amber-700 whitespace-nowrap">
+                          ₹{(ord.totalAmount || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-black uppercase">
+                            {ord.status || 'PENDING'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Desktop Card ("Dabba") View */}
+              <div className="hidden md:grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredOrders.map((ord) => {
                 const statusColors = {
                   PENDING: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
@@ -560,7 +595,8 @@ export default function SalesOrdersPage() {
                   </div>
                 );
               })}
-            </div>
+              </div>
+            </>
           )}
         </div>
         );

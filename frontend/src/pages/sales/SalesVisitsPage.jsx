@@ -2365,14 +2365,34 @@ export default function SalesVisitsPage() {
                     <span className="text-[10px] font-bold text-emerald-400 normal-case">Valid GSTIN Format</span>
                   )}
                 </label>
-                <input
-                  type="text"
-                  maxLength={15}
-                  value={newShopGst}
-                  onChange={(e) => setNewShopGst(e.target.value.toUpperCase())}
-                  placeholder="e.g. 33AABCU9603R1ZM"
-                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:outline-none focus:border-amber-500"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={newShopGst}
+                    onChange={(e) => setNewShopGst(e.target.value.toUpperCase())}
+                    placeholder="e.g. 33AABCU9603R1ZM"
+                    className="flex-1 bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={newShopGst.trim().length !== 15}
+                    onClick={async () => {
+                      try {
+                        const r = await axios.get(`/field-sales/gst/${newShopGst.trim().toUpperCase()}`);
+                        if (r.data?.success && r.data.data?.state) {
+                          if (!newShopCity) setNewShopCity(r.data.data.state);
+                          alert(`GSTIN verified (${r.data.data.state}, PAN: ${r.data.data.pan})`);
+                        }
+                      } catch (err) {
+                        alert(err.response?.data?.message || 'Invalid GSTIN');
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-xs cursor-pointer shrink-0"
+                  >
+                    Verify
+                  </button>
+                </div>
               </div>
 
               <div>
