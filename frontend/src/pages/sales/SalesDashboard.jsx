@@ -67,22 +67,23 @@ export default function SalesDashboard() {
   return (
     <div className="space-y-6">
       {/* Welcome & Beat Route Header */}
-      <div className="bg-amber-50/70 border border-amber-200 p-4 sm:p-5 rounded-2xl shadow-xs">
+      <div className="bg-amber-50/70 border border-amber-200 p-4 sm:p-5 rounded-2xl shadow-xs relative">
+        <button
+          type="button"
+          onClick={fetchStats}
+          className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-2 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-slate-900 transition-all cursor-pointer shadow-2xs"
+          title="Refresh Stats"
+          aria-label="Refresh Stats"
+        >
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+        </button>
+
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5">
-          <div className="min-w-0">
-            <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="min-w-0 pr-10">
+            <div className="mb-1.5">
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-black uppercase tracking-wider">
                 {beatSession ? 'Beat In Progress' : "Today's Beat"}
               </span>
-              <button
-                type="button"
-                onClick={fetchStats}
-                className="md:hidden p-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-slate-900 transition-all cursor-pointer shrink-0"
-                title="Refresh Stats"
-                aria-label="Refresh Stats"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              </button>
             </div>
             <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight truncate">
               {beatSession?.beat?.name || dailyBeat?.defaultBeat?.name || "Select Today's Beat"}
@@ -106,7 +107,7 @@ export default function SalesDashboard() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 md:pr-10">
             <button
               type="button"
               onClick={() => navigate('/sales/beat')}
@@ -122,15 +123,6 @@ export default function SalesDashboard() {
             >
               <Navigation className="w-4 h-4 shrink-0" />
               <span>GPS Check-In</span>
-            </button>
-            <button
-              type="button"
-              onClick={fetchStats}
-              className="hidden md:inline-flex p-2.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-slate-900 transition-all cursor-pointer shrink-0"
-              title="Refresh Stats"
-              aria-label="Refresh Stats"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
