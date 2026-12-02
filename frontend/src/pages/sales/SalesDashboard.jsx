@@ -74,10 +74,10 @@ export default function SalesDashboard() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-300 text-amber-800 text-xs font-bold mb-2">
               <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-              <span>Today's Active Beat</span>
+              <span>{beatSession ? 'Beat In Progress' : "Today's Beat"}</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              {beatSession?.beat?.name || dailyBeat?.defaultBeat?.name || stats?.activeBeatRoute || 'Select Today\'s Beat'}
+              {beatSession?.beat?.name || dailyBeat?.defaultBeat?.name || "Select Today's Beat"}
             </h1>
             {beatSession ? (
               <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs font-bold text-slate-700">
@@ -87,25 +87,39 @@ export default function SalesDashboard() {
                 )}
               </div>
             ) : (
-              <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-amber-600" />
-                <span>{new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}</span>
-              </p>
+              <div className="mt-1 space-y-0.5">
+                <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-amber-600" />
+                  <span>{new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}</span>
+                </p>
+                {dailyBeat?.tomorrowBeat && (
+                  <p className="text-[11px] font-semibold text-amber-800">
+                    Tomorrow ({dailyBeat.tomorrowWeekday}): {dailyBeat.tomorrowBeat.name} ({dailyBeat.tomorrowBeat.stores?.length || 0} Stores)
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => navigate('/sales/beat')}
               className="bg-slate-900 hover:bg-slate-800 text-white font-black px-4 py-2.5 rounded-xl active:scale-95 transition-all text-xs flex items-center gap-2 cursor-pointer"
             >
               <MapPin className="w-4 h-4 text-amber-400" />
-              <span>{beatSession ? 'View Route' : 'Start Beat'}</span>
+              <span>{beatSession ? 'View / Close Beat' : 'Start Beat'}</span>
             </button>
             <button
               type="button"
-              onClick={() => navigate('/sales/checkin')}
+              onClick={() => {
+                if (!beatSession) {
+                  alert("Please start today's Beat before checking in to a shop.");
+                  navigate('/sales/beat');
+                  return;
+                }
+                navigate('/sales/checkin');
+              }}
               className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2.5 rounded-xl shadow-md shadow-amber-500/20 active:scale-95 transition-all text-xs flex items-center gap-2 cursor-pointer"
             >
               <Navigation className="w-4 h-4" />

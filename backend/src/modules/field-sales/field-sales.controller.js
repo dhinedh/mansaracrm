@@ -201,6 +201,25 @@ exports.checkInVisit = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Mandatory Check-In: GPS coordinates (latitude & longitude) are required.' });
     }
 
+    // Mandatory Start Beat before shop check-in for salespersons
+    if (req.user.role === 'SALESPERSON') {
+      const BeatSessionModel = mongoose.model('BeatSession');
+      const istOffsetMs = 5.5 * 60 * 60 * 1000;
+      const todayIst = new Date(Date.now() + istOffsetMs).toISOString().split('T')[0];
+      const activeBeat = await BeatSessionModel.findOne({
+        salespersonId: req.user.id,
+        date: todayIst,
+        status: 'IN_PROGRESS'
+      }).lean();
+      if (!activeBeat) {
+        return res.status(400).json({
+          success: false,
+          code: 'BEAT_NOT_STARTED',
+          message: "Please start today's Beat before checking in to a shop."
+        });
+      }
+    }
+
     let resolvedPurpose = purpose;
     if (!resolvedPurpose || resolvedPurpose === 'AUTO') {
       if (isNewStore) {

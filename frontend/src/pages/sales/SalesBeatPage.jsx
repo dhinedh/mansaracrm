@@ -735,6 +735,27 @@ export default function SalesBeatPage() {
         )}
       </div>
 
+      {/* Tomorrow's Beat Preview */}
+      {dailyData?.tomorrowBeat && (
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-700">
+              Tomorrow ({dailyData.tomorrowWeekday} • {dailyData.tomorrowDate})
+            </span>
+            <h3 className="text-xs font-black text-slate-900 truncate mt-0.5">
+              {dailyData.tomorrowBeat.name}
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              {dailyData.tomorrowBeat.stores?.length || 0} Stores
+              {dailyData.isTomorrowAdminAssigned ? ' • Admin Assigned' : ''}
+            </p>
+          </div>
+          <span className="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600">
+            Upcoming
+          </span>
+        </div>
+      )}
+
       {/* Quick Create / Choose Custom Beat */}
       {!dailyData?.isAdminAssigned && showCreateBeat && (
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">

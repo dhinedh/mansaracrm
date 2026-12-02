@@ -22,6 +22,8 @@ export default function SalespersonLayout() {
   const [blockedLogoutModalOpen, setBlockedLogoutModalOpen] = useState(false);
   const [activeCheckInVisit, setActiveCheckInVisit] = useState(null);
   const [instantCheckingOut, setInstantCheckingOut] = useState(false);
+  const [blockedBeatModalOpen, setBlockedBeatModalOpen] = useState(false);
+  const [activeBeatToClose, setActiveBeatToClose] = useState(null);
   const [quotationsOpen, setQuotationsOpen] = useState(
     () => location.pathname === '/sales/quotations' || location.pathname === '/sales/tracking'
   );
@@ -121,6 +123,17 @@ export default function SalespersonLayout() {
       } catch (e) {
         console.warn('Error checking local active visit:', e);
       }
+
+      // 2.5 Check if an active Beat Session is still IN_PROGRESS (mandatory Finish Beat before logout)
+      try {
+        const beatRes = await axios.get('/field-sales/beats/sessions/active').catch(() => null);
+        if (beatRes?.data?.success && beatRes.data.hasActiveSession && beatRes.data.data) {
+          setActiveBeatToClose(beatRes.data.data);
+          setBlockedBeatModalOpen(true);
+          setMobileMenuOpen(false);
+          return;
+        }
+      } catch (e) {}
 
       // 3. Clear local visit cache and proceed to log out
       localStorage.removeItem('mansara_active_visit');
@@ -674,6 +687,51 @@ export default function SalespersonLayout() {
               >
                 {checkingLogout ? <RefreshCw className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
                 <span>{checkingLogout ? 'Checking Status...' : 'Log Out of Portal'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── BLOCKED LOGOUT MODAL (Finish Beat Required) ─── */}
+      {blockedBeatModalOpen && (
+        <div className="fixed inset-0 z-[70] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-amber-200 space-y-5">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+                <MapPin className="w-6 h-6" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full inline-block mb-1">
+                  Finish Beat Required
+                </span>
+                <h3 className="text-base sm:text-lg font-black text-slate-900 leading-tight">
+                  Close Today's Beat Before Logging Out
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Your Beat <strong>{activeBeatToClose?.beat?.name || 'Active Beat'}</strong> ({activeBeatToClose?.completedCount || 0}/{activeBeatToClose?.totalStores || 0} stores) is still in progress. Please finish/close your Beat first.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setBlockedBeatModalOpen(false)}
+                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 px-3 rounded-xl text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBlockedBeatModalOpen(false);
+                  navigate('/sales/beat');
+                }}
+                className="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <MapPin className="w-4 h-4" />
+                <span>Go to Beat Page</span>
               </button>
             </div>
           </div>

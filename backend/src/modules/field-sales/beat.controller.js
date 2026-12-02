@@ -172,6 +172,15 @@ function todayWeekday() {
   return new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' }); // Mon, Tue...
 }
 
+function tomorrowStr() {
+  const istOffsetMs = 5.5 * 60 * 60 * 1000;
+  return new Date(Date.now() + istOffsetMs + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+}
+
+function tomorrowWeekday() {
+  return new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'Asia/Kolkata' });
+}
+
 // ─── 1. BEAT MANAGEMENT (ADMIN) ──────────────────────────────────────────────
 
 exports.createBeat = async (req, res, next) => {
@@ -775,18 +784,24 @@ exports.getDailyBeats = async (req, res, next) => {
     const userId = req.user.id;
     const date = req.query.date || todayStr();
     const weekday = todayWeekday();
+    const tmrDate = tomorrowStr();
+    const tmrWeekday = tomorrowWeekday();
 
-    const [assignment, activeSession, allActiveBeats, allStores] = await Promise.all([
+    const [assignment, tomorrowAssignment, activeSession, allActiveBeats, allStores] = await Promise.all([
       BeatAssignmentModel.findOne({ salespersonId: userId, date }).populate({
         path: 'beatId',
-        populate: { path: 'stores', select: 'name address city phone latitude longitude visitFrequency storePriority' }
+        populate: { path: 'stores', select: 'name address city phone pincode latitude longitude visitFrequency storePriority' }
+      }),
+      BeatAssignmentModel.findOne({ salespersonId: userId, date: tmrDate, assignedByAdmin: true }).populate({
+        path: 'beatId',
+        populate: { path: 'stores', select: 'name address city phone pincode latitude longitude visitFrequency storePriority' }
       }),
       BeatSessionModel.findOne({ salespersonId: userId, date, status: 'IN_PROGRESS' }).populate({
         path: 'beatId',
-        populate: { path: 'stores', select: 'name address city phone latitude longitude visitFrequency storePriority' }
+        populate: { path: 'stores', select: 'name address city phone pincode latitude longitude visitFrequency storePriority' }
       }),
       BeatModel.find({ status: 'ACTIVE' })
-        .populate('stores', 'name address city phone latitude longitude visitFrequency storePriority')
+        .populate('stores', 'name address city phone pincode latitude longitude visitFrequency storePriority')
         .sort({ name: 1 }),
       StoreModel.find({ isActive: { $ne: false } })
         .select('name address city zone pincode phone latitude longitude primaryBeatId')
@@ -852,6 +867,14 @@ exports.getDailyBeats = async (req, res, next) => {
     }
     const storeAreas = Array.from(areaMap.values());
 
+    const isTomorrowAdminAssigned = Boolean(
+      tomorrowAssignment?.beatId &&
+      tomorrowAssignment?.assignedByAdmin &&
+      (tomorrowAssignment.beatId.stores?.length || 0) > 0
+    );
+    const scheduledTomorrow = allocatedBeats.find(b => (b.workingDays || []).includes(tmrWeekday)) || null;
+    const tomorrowBeat = isTomorrowAdminAssigned ? tomorrowAssignment.beatId : scheduledTomorrow;
+
     res.json({
       success: true,
       data: {
@@ -859,6 +882,10 @@ exports.getDailyBeats = async (req, res, next) => {
         weekday,
         defaultBeat,
         isAdminAssigned: hasAdminAllocated,
+        tomorrowDate: tmrDate,
+        tomorrowWeekday: tmrWeekday,
+        tomorrowBeat,
+        isTomorrowAdminAssigned,
         activeSession,
         availableBeats: uniqueAvailableBeats,
         storeAreas,
