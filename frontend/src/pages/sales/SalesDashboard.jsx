@@ -71,16 +71,27 @@ export default function SalesDashboard() {
         <div className="absolute top-0 right-0 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-300 text-amber-800 text-xs font-bold mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-              <span>{beatSession ? 'Beat In Progress' : "Today's Beat"}</span>
+          <div className="min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-300 text-amber-800 text-xs font-bold">
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span>{beatSession ? 'Beat In Progress' : "Today's Beat"}</span>
+              </div>
+              <button
+                type="button"
+                onClick={fetchStats}
+                className="md:hidden p-2 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-slate-900 shadow-2xs transition-all cursor-pointer shrink-0"
+                title="Refresh Stats"
+                aria-label="Refresh Stats"
+              >
+                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              </button>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
               {beatSession?.beat?.name || dailyBeat?.defaultBeat?.name || "Select Today's Beat"}
             </h1>
             {beatSession ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs font-bold text-slate-700">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-slate-700">
                 <span className="text-emerald-700">{beatSession.completedCount}/{beatSession.totalStores} Stores ({beatSession.progressPct}%)</span>
                 {beatSession.nextPlannedStop?.store && (
                   <span className="text-amber-800">Next: {beatSession.nextPlannedStop.store.name}</span>
@@ -101,28 +112,29 @@ export default function SalesDashboard() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
             <button
               type="button"
               onClick={() => navigate('/sales/beat')}
-              className="bg-slate-900 hover:bg-slate-800 text-white font-black px-4 py-2.5 rounded-xl active:scale-95 transition-all text-xs flex items-center gap-2 cursor-pointer"
+              className="bg-slate-900 hover:bg-slate-800 text-white font-black px-3 sm:px-4 py-2.5 rounded-xl active:scale-95 transition-all text-xs flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
             >
-              <MapPin className="w-4 h-4 text-amber-400" />
+              <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
               <span>{beatSession ? 'View / Close Beat' : 'Start Beat'}</span>
             </button>
             <button
               type="button"
               onClick={() => navigate('/sales/checkin')}
-              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2.5 rounded-xl shadow-md shadow-amber-500/20 active:scale-95 transition-all text-xs flex items-center gap-2 cursor-pointer"
+              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3 sm:px-4 py-2.5 rounded-xl shadow-md shadow-amber-500/20 active:scale-95 transition-all text-xs flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
             >
-              <Navigation className="w-4 h-4" />
+              <Navigation className="w-4 h-4 shrink-0" />
               <span>GPS Check-In</span>
             </button>
             <button
               type="button"
               onClick={fetchStats}
-              className="p-2.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-slate-900 shadow-2xs transition-all cursor-pointer"
+              className="hidden md:inline-flex p-2.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 hover:text-slate-900 shadow-2xs transition-all cursor-pointer shrink-0"
               title="Refresh Stats"
+              aria-label="Refresh Stats"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
