@@ -4,7 +4,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import {
   MapPin, Navigation, Play, CheckCircle2, Clock, Store,
-  ArrowRight, Flag, RefreshCw, ChevronRight, AlertCircle
+  ArrowRight, Flag, RefreshCw, ChevronRight, ChevronDown, AlertCircle, Search, X
 } from 'lucide-react';
 
 function loadLeaflet() {
@@ -43,6 +43,8 @@ export default function SalesBeatPage() {
   const [showChangeBeatModal, setShowChangeBeatModal] = useState(false);
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [finishReason, setFinishReason] = useState('');
+  const [beatShopSearch, setBeatShopSearch] = useState('');
+  const [expandedBeatKey, setExpandedBeatKey] = useState(null);
 
   const [leafletLoaded, setLeafletLoaded] = useState(false);
   const mapRef = useRef(null);
@@ -756,6 +758,28 @@ export default function SalesBeatPage() {
         </div>
       )}
 
+      {/* Search by Shop Name or Beat */}
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={beatShopSearch}
+          onChange={(e) => setBeatShopSearch(e.target.value)}
+          placeholder="Search shop name to find its Beat, or search Beat..."
+          className="w-full bg-white border border-slate-200 focus:border-amber-500 rounded-2xl pl-10 pr-9 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none shadow-2xs"
+        />
+        {beatShopSearch && (
+          <button
+            type="button"
+            onClick={() => setBeatShopSearch('')}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+            aria-label="Clear search"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
       {/* Quick Create / Choose Custom Beat */}
       {!dailyData?.isAdminAssigned && showCreateBeat && (
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
@@ -796,77 +820,182 @@ export default function SalesBeatPage() {
         </div>
       )}
 
-      {availableBeats.length > 0 && (
-        <div className="space-y-2.5">
-          {availableBeats.map(b => {
-            const isDefault = defaultBeat?._id === b._id;
-            const isSelected = previewBeat?._id === b._id;
-            return (
-              <div
-                key={b._id}
-                onClick={() => setPreviewBeatId(b._id)}
-                className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-2 ${
-                  isSelected ? 'bg-amber-50/60 border-amber-500' : 'bg-white border-slate-200'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-900 text-white">
-                      {isDefault && dailyData?.isAdminAssigned ? 'Admin Assigned' : b.code}
-                    </span>
-                    <h3 className="text-sm font-black text-slate-900 mt-1">{b.name}</h3>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={(e) => { e.stopPropagation(); handleStartBeat(b._id); }}
-                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    <span>Start Beat</span>
-                  </button>
-                </div>
+      {(() => {
+        const q = beatShopSearch.trim().toLowerCase();
+        const matchStore = (st) =>
+          String(st.name || '').toLowerCase().includes(q) ||
+          String(st.city || '').toLowerCase().includes(q) ||
+          String(st.address || '').toLowerCase().includes(q) ||
+          String(st.pincode || '').toLowerCase().includes(q);
 
-                <div className="flex items-center gap-4 text-[11px] font-bold text-slate-600">
-                  <span>{b.stores?.length || 0} Stores</span>
-                  <span>{b.estimatedDistanceKm || 0} km</span>
-                  <span>~{Math.round((b.estimatedDurationMin || 0) / 60 * 10) / 10} hrs</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+        const filteredBeats = q
+          ? availableBeats.filter(b =>
+              String(b.name || '').toLowerCase().includes(q) ||
+              String(b.code || '').toLowerCase().includes(q) ||
+              (b.stores || []).some(matchStore)
+            )
+          : availableBeats;
 
-      {/* Always list all Beats grouped by Shop Data (City / Zone) */}
-      {storeAreas.length > 0 ? (
-        <div className="space-y-2.5">
-          <p className="text-xs font-black uppercase text-slate-500 px-1">
-            Beats from Shop Data ({storeAreas.length})
-          </p>
-          {storeAreas.map(area => (
-            <div key={area.area} className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-sm font-black text-slate-900 truncate">{area.area}</h3>
-                <p className="text-[11px] text-slate-500">{area.storeCount} {area.storeCount === 1 ? 'Store' : 'Stores'}</p>
+        const filteredAreas = q
+          ? storeAreas.filter(a =>
+              String(a.area || '').toLowerCase().includes(q) ||
+              (a.stores || []).some(matchStore)
+            )
+          : storeAreas;
+
+        return (
+          <>
+            {filteredBeats.length > 0 && (
+              <div className="space-y-2.5">
+                {filteredBeats.map(b => {
+                  const isDefault = defaultBeat?._id === b._id;
+                  const isSelected = previewBeat?._id === b._id;
+                  const storesList = b.stores || [];
+                  const matchedStores = q ? storesList.filter(matchStore) : storesList;
+                  const isExpanded = expandedBeatKey === b._id || (q && matchedStores.length > 0 && !String(b.name || '').toLowerCase().includes(q));
+                  return (
+                    <div
+                      key={b._id}
+                      onClick={() => setPreviewBeatId(b._id)}
+                      className={`p-4 rounded-2xl border cursor-pointer transition-all space-y-2 ${
+                        isSelected ? 'bg-amber-50/60 border-amber-500' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-900 text-white">
+                            {isDefault && dailyData?.isAdminAssigned ? 'Admin Assigned' : b.code}
+                          </span>
+                          <h3 className="text-sm font-black text-slate-900 mt-1 truncate">{b.name}</h3>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={(e) => { e.stopPropagation(); handleStartBeat(b._id); }}
+                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Start Beat</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
+                        <div className="flex items-center gap-4">
+                          <span>{storesList.length} Stores</span>
+                          <span>{b.estimatedDistanceKm || 0} km</span>
+                          <span>~{Math.round((b.estimatedDurationMin || 0) / 60 * 10) / 10} hrs</span>
+                        </div>
+                        {storesList.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedBeatKey(prev => prev === b._id ? null : b._id);
+                            }}
+                            className="inline-flex items-center gap-1 text-amber-700 hover:text-amber-800 font-bold cursor-pointer"
+                          >
+                            <span>{isExpanded ? 'Hide Shops' : 'View Shops'}</span>
+                            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                          </button>
+                        )}
+                      </div>
+
+                      {isExpanded && matchedStores.length > 0 && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-2 pt-2 border-t border-slate-100 max-h-48 overflow-y-auto space-y-1.5"
+                        >
+                          {matchedStores.map((st, idx) => (
+                            <div key={st._id || idx} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-800 font-black text-[10px] flex items-center justify-center shrink-0">
+                                  {idx + 1}
+                                </span>
+                                <span className="font-bold text-slate-900 truncate">{st.name}</span>
+                              </div>
+                              <span className="text-[10px] text-slate-500 shrink-0 truncate max-w-[120px]">
+                                {st.city || st.address || ''}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-              <button
-                type="button"
-                disabled={actionLoading}
-                onClick={() => handleQuickCreateAndStartBeat(`${area.area} Beat`, area.storeIds)}
-                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <Play className="w-3.5 h-3.5" />
-                <span>Start Beat</span>
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : availableBeats.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
-          No stores or Beats found yet. Register a store in GPS Check-In or create a Beat above.
-        </div>
-      ) : null}
+            )}
+
+            {/* Always list all Beats grouped by Shop Data (City / Zone) */}
+            {filteredAreas.length > 0 ? (
+              <div className="space-y-2.5">
+                <p className="text-xs font-black uppercase text-slate-500 px-1">
+                  Beats from Shop Data ({filteredAreas.length})
+                </p>
+                {filteredAreas.map(area => {
+                  const areaKey = `area:${area.area}`;
+                  const areaStores = area.stores || [];
+                  const matchedAreaStores = q ? areaStores.filter(matchStore) : areaStores;
+                  const isAreaExpanded = expandedBeatKey === areaKey || (q && matchedAreaStores.length > 0 && !String(area.area || '').toLowerCase().includes(q));
+                  return (
+                    <div key={area.area} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-black text-slate-900 truncate">{area.area}</h3>
+                          <div className="flex items-center gap-3 mt-0.5">
+                            <p className="text-[11px] text-slate-500">{area.storeCount} {area.storeCount === 1 ? 'Store' : 'Stores'}</p>
+                            {areaStores.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setExpandedBeatKey(prev => prev === areaKey ? null : areaKey)}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-800 cursor-pointer"
+                              >
+                                <span>{isAreaExpanded ? 'Hide Shops' : 'View Shops'}</span>
+                                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isAreaExpanded ? 'rotate-180' : ''}`} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleQuickCreateAndStartBeat(`${area.area} Beat`, area.storeIds)}
+                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Start Beat</span>
+                        </button>
+                      </div>
+
+                      {isAreaExpanded && matchedAreaStores.length > 0 && (
+                        <div className="pt-2 border-t border-slate-100 max-h-48 overflow-y-auto space-y-1.5">
+                          {matchedAreaStores.map((st, idx) => (
+                            <div key={st._id || idx} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-800 font-black text-[10px] flex items-center justify-center shrink-0">
+                                  {idx + 1}
+                                </span>
+                                <span className="font-bold text-slate-900 truncate">{st.name}</span>
+                              </div>
+                              <span className="text-[10px] text-slate-500 shrink-0 truncate max-w-[120px]">
+                                {st.city || st.address || ''}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : filteredBeats.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-xs text-slate-500">
+                {q ? `No Beats or shops matching "${beatShopSearch}".` : 'No stores or Beats found yet. Register a store in GPS Check-In or create a Beat above.'}
+              </div>
+            ) : null}
+          </>
+        );
+      })()}
     </div>
   );
 }
