@@ -32,6 +32,24 @@ async function run() {
   }
 
   const productById = new Map(products.map(p => [String(p._id), p]));
+  const productBySku = new Map(products.map(p => [String(p.sku || '').trim().toUpperCase(), p]));
+  const LEGACY_NAME_TO_SKU = {
+    'MANSARA URAD PORRIDGE MIX - CLASSIC': 'MF-URAD-CLA-100',
+    'MANSARA URAD PORRIDGE MIX - SALT AND PEPPER': 'MF-URAD-SNP-100',
+    'MANSARA URAD PORRIDGE MIX - MILLET MAGIC': 'MF-URAD-MIL-100',
+    'MANSARA URAD PORRIDGE MIX - PREMIUM': 'MF-URAD-PRE-100',
+    'MANSARA URAD PORRIDGE MIX - BLACK RICE DELIGHT': 'MF-BLAC-DEL-100',
+    'HEALTH MIX - RAGI CHOCO MALT (250G)': 'MF-RAGI-CHO-250',
+    'HEALTH MIX - NUTRIMIX (250G)': 'MF-NUTR-MGM-250'
+  };
+  const resolveProduct = (it) => {
+    if (it.productId && productById.has(String(it.productId))) {
+      return productById.get(String(it.productId));
+    }
+    const rawName = String(it.productName || it.name || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    const sku = LEGACY_NAME_TO_SKU[rawName];
+    return sku ? productBySku.get(sku) : null;
+  };
 
   // Map invoiceId -> resolved Store
   const invToStore = new Map();
@@ -55,9 +73,8 @@ async function run() {
   // Aggregate total billed qty per (storeId, productId)
   const agg = new Map(); // `${storeId}::${productId}` -> { store, product, qty, lastDate }
   for (const it of invItems) {
-    if (!it.productId) continue;
     const invMeta = invToStore.get(String(it.invoiceId));
-    const product = productById.get(String(it.productId));
+    const product = resolveProduct(it);
     if (!invMeta || !product) continue;
 
     const qty = Number(it.quantity) || 0;
