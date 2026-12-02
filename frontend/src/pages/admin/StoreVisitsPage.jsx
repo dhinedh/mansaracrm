@@ -238,7 +238,7 @@ export default function StoreVisitsPage() {
       const params = new URLSearchParams();
       if (targetDate) params.append('date', targetDate);
       if (selectedRepFilter && selectedRepFilter !== 'ALL') params.append('salespersonId', selectedRepFilter);
-      if (selectedStatusTab && selectedStatusTab !== 'ALL') params.append('status', selectedStatusTab);
+      if (selectedStatusTab && selectedStatusTab !== 'ALL' && selectedStatusTab !== 'AUTO_CHECKOUT') params.append('status', selectedStatusTab);
       if (searchQuery.trim()) params.append('search', searchQuery.trim());
 
       const res = await axios.get(`/field-sales/admin/visits/today?${params.toString()}`);
@@ -337,9 +337,12 @@ export default function StoreVisitsPage() {
 
   // Filtered visits on client side for search
   const filteredVisits = useMemo(() => {
-    if (!searchQuery.trim()) return todayVisits;
+    const base = selectedStatusTab === 'AUTO_CHECKOUT'
+      ? todayVisits.filter(v => v.isAutoCheckout || v.checkoutType === 'AUTO')
+      : todayVisits;
+    if (!searchQuery.trim()) return base;
     const q = searchQuery.toLowerCase().trim();
-    return todayVisits.filter(v => {
+    return base.filter(v => {
       const storeName = v.storeId?.name?.toLowerCase() || '';
       const repName = v.salespersonId?.name?.toLowerCase() || '';
       const dealerName = v.dealerId?.companyName?.toLowerCase() || '';
@@ -347,7 +350,7 @@ export default function StoreVisitsPage() {
       const city = v.storeId?.city?.toLowerCase() || '';
       return storeName.includes(q) || repName.includes(q) || dealerName.includes(q) || purpose.includes(q) || city.includes(q);
     });
-  }, [todayVisits, searchQuery]);
+  }, [todayVisits, searchQuery, selectedStatusTab]);
 
   // Quick Date Jump
   const handleQuickDate = (offsetDays) => {
@@ -1119,6 +1122,7 @@ export default function StoreVisitsPage() {
             { id: 'SCHEDULED', label: 'Awaiting Arrival', count: todayStats.pendingCount },
             { id: 'IN_PROGRESS', label: 'In Progress (GPS)', count: todayStats.inProgressCount },
             { id: 'COMPLETED', label: 'Completed', count: todayStats.completedCount },
+            { id: 'AUTO_CHECKOUT', label: 'Auto Check-Out', count: visits.filter(v => v.isAutoCheckout || v.checkoutType === 'AUTO').length },
             { id: 'CANCELLED', label: 'Missed / Cancelled', count: todayStats.cancelledCount }
           ].map(tab => (
             <button
@@ -1235,7 +1239,7 @@ export default function StoreVisitsPage() {
 
                       {/* Timings & Status */}
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {isLive ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
                               <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
@@ -1254,6 +1258,11 @@ export default function StoreVisitsPage() {
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200/60">
                               <Clock className="w-3 h-3" />
                               SCHEDULED
+                            </span>
+                          )}
+                          {(visit.isAutoCheckout || visit.checkoutType === 'AUTO') && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-100 text-rose-700 border border-rose-200">
+                              Auto Check-Out
                             </span>
                           )}
                         </div>

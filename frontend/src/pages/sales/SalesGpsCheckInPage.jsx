@@ -351,7 +351,15 @@ export default function SalesGpsCheckInPage() {
         });
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Check-in failed');
+      const errData = err.response?.data;
+      if (errData?.code === 'OUT_OF_RADIUS') {
+        const nearestHint = errData.nearestStore
+          ? `\n\nNearest store in your radius: ${errData.nearestStore.name} (${errData.nearestStore.distanceMeters}m away)`
+          : '';
+        alert(`${errData.message}${nearestHint}`);
+      } else {
+        alert(errData?.message || 'Check-in failed');
+      }
     } finally {
       setCheckInSubmitting(false);
     }
@@ -399,7 +407,15 @@ export default function SalesGpsCheckInPage() {
         });
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Check-in failed');
+      const errData = err.response?.data;
+      if (errData?.code === 'OUT_OF_RADIUS') {
+        const nearestHint = errData.nearestStore
+          ? `\n\nNearest store in your radius: ${errData.nearestStore.name} (${errData.nearestStore.distanceMeters}m away)`
+          : '';
+        alert(`${errData.message}${nearestHint}`);
+      } else {
+        alert(errData?.message || 'Check-in failed');
+      }
     } finally {
       setCheckInSubmitting(false);
     }
