@@ -264,7 +264,10 @@ export default function SalesStoreVisitPage() {
   };
 
   // 3. Customer 360 Fetcher
-  const fetchCustomer360 = async (storeId, retries = 1) => {
+  const fetchCustomer360 = async (rawStoreId, retries = 1) => {
+    const storeId = typeof rawStoreId === 'object' && rawStoreId !== null
+      ? (rawStoreId._id || rawStoreId.id || urlStoreId)
+      : (rawStoreId || urlStoreId);
     if (!storeId) return;
     setShop360Loading(true);
     try {
