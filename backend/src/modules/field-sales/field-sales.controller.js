@@ -1089,28 +1089,51 @@ exports.getDashboardStats = async (req, res, next) => {
     const monthlyTarget = profile?.monthlyTarget || 100000;
     const dailyVisitsTarget = profile?.dailyVisitsTarget || 6;
 
-    const visitOwnerFilter = req.user.role === 'SALESPERSON' ? { salespersonId: userId } : {};
+    const visitOwnerFilter = { salespersonId: userId };
+    const FieldSalesOrderModel = mongoose.model('FieldSalesOrder');
 
-    // Today's visits
-    const { data: todayVisits } = await prisma.visit.findMany({
-      where: {
-        ...visitOwnerFilter,
-        createdAt: { gte: todayStart, lte: todayEnd }
-      }
-    });
+    // Today's visits & orders
+    const [{ data: todayVisits }, todayFieldOrders] = await Promise.all([
+      prisma.visit.findMany({
+        where: {
+          ...visitOwnerFilter,
+          createdAt: { gte: todayStart, lte: todayEnd }
+        }
+      }),
+      FieldSalesOrderModel.find({
+        salespersonId: userId,
+        $or: [
+          { orderDate: { $gte: todayStart, $lte: todayEnd } },
+          { createdAt: { $gte: todayStart, $lte: todayEnd } }
+        ]
+      }).lean()
+    ]);
 
     const completedVisits = todayVisits.filter(v => v.checkOutTime != null);
-    const todayOrdersVal = todayVisits.reduce((acc, v) => acc + (parseFloat(v.orderValue) || 0), 0);
+    const todayVisitOrdersVal = todayVisits.reduce((acc, v) => acc + (parseFloat(v.orderValue) || 0), 0);
+    const todayFieldOrdersVal = (todayFieldOrders || []).reduce((acc, o) => acc + (parseFloat(o.totalAmount) || 0), 0);
+    const todayOrdersVal = Math.max(todayVisitOrdersVal, todayFieldOrdersVal);
     const todayCollections = todayVisits.reduce((acc, v) => acc + (parseFloat(v.paymentsCollected) || 0), 0);
 
     // Month to date visits & sales
-    const { data: monthVisits } = await prisma.visit.findMany({
-      where: {
-        ...visitOwnerFilter,
-        createdAt: { gte: monthStart }
-      }
-    });
-    const monthlySalesAchieved = monthVisits.reduce((acc, v) => acc + (parseFloat(v.orderValue) || 0), 0);
+    const [{ data: monthVisits }, monthFieldOrders] = await Promise.all([
+      prisma.visit.findMany({
+        where: {
+          ...visitOwnerFilter,
+          createdAt: { gte: monthStart }
+        }
+      }),
+      FieldSalesOrderModel.find({
+        salespersonId: userId,
+        $or: [
+          { orderDate: { $gte: monthStart } },
+          { createdAt: { $gte: monthStart } }
+        ]
+      }).lean()
+    ]);
+    const monthVisitSales = monthVisits.reduce((acc, v) => acc + (parseFloat(v.orderValue) || 0), 0);
+    const monthFieldSales = (monthFieldOrders || []).reduce((acc, o) => acc + (parseFloat(o.totalAmount) || 0), 0);
+    const monthlySalesAchieved = Math.max(monthVisitSales, monthFieldSales);
     const monthlyCollectionsAchieved = monthVisits.reduce((acc, v) => acc + (parseFloat(v.paymentsCollected) || 0), 0);
 
     // Pending follow-ups

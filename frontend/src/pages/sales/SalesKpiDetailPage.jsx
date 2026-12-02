@@ -14,6 +14,7 @@ export default function SalesKpiDetailPage() {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState(null);
   const [todayVisits, setTodayVisits] = useState([]);
+  const [todayOrders, setTodayOrders] = useState([]);
   const [followUps, setFollowUps] = useState([]);
   const [completingId, setCompletingId] = useState(null);
 
@@ -24,9 +25,10 @@ export default function SalesKpiDetailPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [statsRes, visitsRes, followUpsRes] = await Promise.all([
+      const [statsRes, visitsRes, ordersRes, followUpsRes] = await Promise.all([
         axios.get('/field-sales/dashboard/stats').catch(() => ({ data: null })),
         axios.get('/field-sales/visits?limit=50').catch(() => ({ data: null })),
+        axios.get('/field-sales/orders').catch(() => ({ data: null })),
         axios.get('/field-sales/follow-ups?status=PENDING').catch(() => ({ data: null }))
       ]);
       if (statsRes.data?.success) {
@@ -36,6 +38,10 @@ export default function SalesKpiDetailPage() {
       const todayStr = new Date().toDateString();
       setTodayVisits(
         allVisits.filter(v => new Date(v.createdAt || v.checkInTime || v.date).toDateString() === todayStr)
+      );
+      const allOrders = ordersRes.data?.data || [];
+      setTodayOrders(
+        allOrders.filter(o => new Date(o.orderDate || o.createdAt).toDateString() === todayStr)
       );
       setFollowUps(followUpsRes.data?.data || []);
     } catch (err) {
@@ -247,15 +253,27 @@ export default function SalesKpiDetailPage() {
             )}
 
             {activeTab === 'sales' && (
-              salesVisits.length === 0 ? (
+              todayOrders.length === 0 && salesVisits.length === 0 ? (
                 <div className="text-center py-10 text-slate-500 text-xs">
                   No sales booked across field visits today yet.
                 </div>
+              ) : todayOrders.length > 0 ? (
+                todayOrders.map((o) => (
+                  <div key={o._id || o.id} className="p-3.5 rounded-2xl border border-amber-200/70 bg-amber-50/40 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">{o.storeName || o.storeId?.name || 'Store Order'}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {o.orderNo || 'Order'} &bull; {new Date(o.orderDate || o.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    </div>
+                    <span className="text-sm font-black text-amber-700">₹{parseFloat(o.totalAmount || 0).toLocaleString('en-IN')}</span>
+                  </div>
+                ))
               ) : (
                 salesVisits.map((v) => {
-                  const name = v.store?.name || v.lead?.shopName || v.lead?.name || v.dealer?.businessName || 'Store';
+                  const name = v.storeName || v.store?.name || v.lead?.shopName || v.lead?.name || v.dealer?.businessName || 'Store';
                   return (
-                    <div key={v.id} className="p-3.5 rounded-2xl border border-amber-200/70 bg-amber-50/40 flex items-center justify-between gap-3">
+                    <div key={v.id || v._id} className="p-3.5 rounded-2xl border border-amber-200/70 bg-amber-50/40 flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-900 truncate">{name}</p>
                         <p className="text-[11px] text-slate-500">
