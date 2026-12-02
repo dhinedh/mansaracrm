@@ -882,7 +882,12 @@ exports.startBeatSession = async (req, res, next) => {
 
     const existingActive = await BeatSessionModel.findOne({ salespersonId: userId, date, status: 'IN_PROGRESS' });
     if (existingActive) {
-      return res.json({ success: true, message: 'Beat session already in progress', data: existingActive });
+      if (String(existingActive.beatId) === String(beatId)) {
+        return res.json({ success: true, message: 'Beat session already in progress', data: existingActive });
+      }
+      existingActive.status = 'COMPLETED';
+      existingActive.endTime = new Date();
+      await existingActive.save();
     }
 
     let beat = await BeatModel.findById(beatId).populate('stores', 'name address city phone pincode latitude longitude');
