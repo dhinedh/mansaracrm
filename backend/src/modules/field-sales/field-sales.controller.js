@@ -62,8 +62,9 @@ exports.reverseGeocode = async (req, res, next) => {
           const pincode = a.postcode || '';
           const state = a.state || 'Tamil Nadu';
           const area = a.suburb || a.neighbourhood || a.city_district || '';
+          const placeName = response.data.name || a.shop || a.amenity || a.supermarket || a.building || '';
           const fullAddress = response.data.display_name || `${street ? street + ', ' : ''}${city} - ${pincode}, ${state}`;
-          result = { fullAddress, street: street || city, city, pincode, state, area };
+          result = { fullAddress, street: street || city, city, pincode, state, area, placeName };
         }
       }
     } catch (apiErr) {
@@ -201,6 +202,91 @@ exports.checkInVisit = async (req, res, next) => {
 
     if (!latitude || !longitude) {
       return res.status(400).json({ success: false, message: 'Mandatory Check-In: GPS coordinates (latitude & longitude) are required.' });
+    }
+
+    const userLat = parseFloat(latitude);
+    const userLng = parseFloat(longitude);
+    const MAX_CHECKIN_RADIUS_METERS = 300;
+    const haversineMeters = (lat1, lon1, lat2, lon2) => {
+      const toRad = (v) => (v * Math.PI) / 180;
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+
+    // Enforce GPS radius check for existing stores
+    if (storeId && mongoose.Types.ObjectId.isValid(storeId) && !isNewStore) {
+      const StoreModel = mongoose.model('Store');
+      const targetStore = await StoreModel.findById(storeId).select('name latitude longitude').lean();
+      if (targetStore && targetStore.latitude && targetStore.longitude) {
+        const dist = haversineMeters(userLat, userLng, targetStore.latitude, targetStore.longitude);
+        if (dist > MAX_CHECKIN_RADIUS_METERS) {
+          const allCoordsStores = await StoreModel.find({
+            _id: { $ne: storeId },
+            isActive: { $ne: false },
+            latitude: { $ne: null },
+            longitude: { $ne: null }
+          }).select('name address city phone latitude longitude').lean();
+
+          let nearestWithinRadius = null;
+          let closestAny = null;
+          let minD = Infinity;
+          for (const st of allCoordsStores) {
+            const d = haversineMeters(userLat, userLng, st.latitude, st.longitude);
+            if (d < minD) {
+              minD = d;
+              closestAny = { ...st, distanceMeters: Math.round(d) };
+              if (d <= MAX_CHECKIN_RADIUS_METERS) {
+                nearestWithinRadius = { ...st, distanceMeters: Math.round(d) };
+              }
+            }
+          }
+
+          const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)}m`;
+          return res.status(400).json({
+            success: false,
+            code: 'OUT_OF_RADIUS',
+            message: `You are not here! You are ${distLabel} away from ${targetStore.name}.`,
+            distanceMeters: Math.round(dist),
+            radiusMeters: MAX_CHECKIN_RADIUS_METERS,
+            storeName: targetStore.name,
+            nearestStore: nearestWithinRadius,
+            closestStore: closestAny
+          });
+        }
+      }
+    }
+
+    // Auto check-out any previous open IN_PROGRESS visit for this salesperson (preserving its initial purpose & flagging it)
+    let autoCheckedOutStoreNames = [];
+    try {
+      const VisitModel = mongoose.model('Visit');
+      const openVisits = await VisitModel.find({
+        salespersonId: req.user.id,
+        status: 'IN_PROGRESS',
+        checkOutTime: null,
+        ...(visitId ? { _id: { $ne: visitId } } : {})
+      }).populate('storeId', 'name');
+      const now = new Date();
+      for (const prev of openVisits) {
+        const startMs = new Date(prev.checkInTime || prev.createdAt || now).getTime();
+        const durMins = Math.max(1, Math.round((now.getTime() - startMs) / 60000));
+        prev.checkOutTime = now;
+        prev.durationMinutes = durMins;
+        prev.status = 'COMPLETED';
+        prev.isAutoCheckout = true;
+        prev.checkoutType = 'AUTO';
+        prev.outcome = 'Auto Check-Out (Pending Manual Reason)';
+        prev.remarks = prev.remarks
+          ? `${prev.remarks} | Auto Check-Out (next store check-in)`
+          : 'Auto Check-Out (next store check-in)';
+        await prev.save();
+        if (prev.storeId?.name) autoCheckedOutStoreNames.push(prev.storeId.name);
+      }
+    } catch (autoErr) {
+      console.warn('Auto check-out of previous visit failed:', autoErr.message);
     }
 
     let resolvedPurpose = purpose;
@@ -362,7 +448,14 @@ exports.checkInVisit = async (req, res, next) => {
       // ignore
     }
 
-    res.status(201).json({ success: true, message: 'Checked in successfully', data: visit });
+    res.status(201).json({
+      success: true,
+      message: autoCheckedOutStoreNames.length > 0
+        ? `Checked in! Previous visit (${autoCheckedOutStoreNames.join(', ')}) was flagged Auto Check-Out.`
+        : 'Checked in successfully',
+      data: visit,
+      autoCheckedOutStores: autoCheckedOutStoreNames
+    });
   } catch (error) {
     next(error);
   }
@@ -1375,6 +1468,9 @@ exports.registerShopLead = async (req, res, next) => {
     let targetDealerId = (dealerId && mongoose.Types.ObjectId.isValid(dealerId)) ? dealerId : undefined;
 
     const StoreModel = mongoose.model('Store');
+    const resolvedClassification = ['RETAIL', 'KIRANA', 'DEALER', 'D2C'].includes(String(category).toUpperCase())
+      ? String(category).toUpperCase()
+      : 'RETAIL';
     const newStore = await StoreModel.create({
       name,
       ownerName: ownerName || name,
@@ -1382,9 +1478,9 @@ exports.registerShopLead = async (req, res, next) => {
       address,
       city: city || undefined,
       pincode: pincode || undefined,
-      gstNumber,
+      gstNumber: gstNumber ? String(gstNumber).trim().toUpperCase() : undefined,
       dealerId: targetDealerId,
-      category,
+      classification: resolvedClassification,
       latitude: latitude ? parseFloat(latitude) : undefined,
       longitude: longitude ? parseFloat(longitude) : undefined,
       locationName: locationName || undefined,

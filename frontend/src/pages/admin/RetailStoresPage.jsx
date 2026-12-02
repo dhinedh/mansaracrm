@@ -58,6 +58,20 @@ function ClassificationBadge({ type }) {
       </span>
     );
   }
+  if (type === 'DEALER') {
+    return (
+      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase bg-blue-50 text-blue-800 border border-blue-100">
+        Dealer / B2B
+      </span>
+    );
+  }
+  if (type === 'D2C') {
+    return (
+      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase bg-purple-50 text-purple-800 border border-purple-100">
+        D2C / Person
+      </span>
+    );
+  }
   return (
     <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase bg-emerald-50 text-emerald-800 border border-emerald-100">
       Retail
@@ -354,7 +368,10 @@ export default function RetailStoresPage() {
     e.preventDefault();
     setEditSaving(true);
     try {
-      const res = await axios.put(`/stores/${editFormData.id}`, editFormData);
+      const res = await axios.put(`/stores/${editFormData.id}`, {
+        ...editFormData,
+        classification: editFormData.category || 'RETAIL'
+      });
       if (res.data?.success) {
         setMessage({ text: 'Store details updated successfully!', type: 'success' });
         setShowEditModal(false);
@@ -559,6 +576,8 @@ export default function RetailStoresPage() {
               <option value="">All Categories</option>
               <option value="RETAIL">Retail / Supermarket</option>
               <option value="KIRANA">Kirana Store</option>
+              <option value="DEALER">Dealer / B2B</option>
+              <option value="D2C">Individual / D2C</option>
             </select>
           </div>
 
@@ -1323,6 +1342,8 @@ export default function RetailStoresPage() {
                   >
                     <option value="RETAIL">Retail / Supermarket</option>
                     <option value="KIRANA">Kirana Store</option>
+                    <option value="DEALER">Dealer / B2B</option>
+                    <option value="D2C">Individual / D2C</option>
                   </select>
                 </div>
                 <div>

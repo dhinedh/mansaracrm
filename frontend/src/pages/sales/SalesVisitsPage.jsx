@@ -148,11 +148,13 @@ export default function SalesVisitsPage() {
   const [newShopCity, setNewShopCity] = useState('');
   const [newShopPincode, setNewShopPincode] = useState('');
   const [newShopCategory, setNewShopCategory] = useState('RETAIL');
+  const [newShopGst, setNewShopGst] = useState('');
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
 
   // Visit history list
   const [visitHistory, setVisitHistory] = useState([]);
   const [allocatedDayFilter, setAllocatedDayFilter] = useState('ALL');
+  const [outOfRadiusInfo, setOutOfRadiusInfo] = useState(null);
 
   // Calculate distance between two GPS coordinates using Haversine formula (in meters)
   const calculateDistance = (lat1, lon1, lat2, lon2) => {
@@ -687,13 +689,27 @@ export default function SalesVisitsPage() {
     setPurposeModalOpen(false);
 
     try {
+      let lat = currentCoords?.latitude;
+      let lng = currentCoords?.longitude;
+      if (!lat || !lng) {
+        if (!navigator.geolocation) {
+          alert('GPS location is required to check in.');
+          return;
+        }
+        const pos = await new Promise((resolve, reject) =>
+          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 8000 })
+        );
+        lat = pos.coords.latitude;
+        lng = pos.coords.longitude;
+      }
+
       const payload = {
         storeId: shop._id,
         dealerId: shop.dealerId?._id || shop.dealerId,
         visitorName: 'Sales Representative',
         purpose: finalPurpose,
-        latitude: currentCoords?.latitude || 13.0827,
-        longitude: currentCoords?.longitude || 80.2707,
+        latitude: lat,
+        longitude: lng,
         remarks: `Live GPS Check-In (${finalPurpose}) from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
       };
 
@@ -718,7 +734,12 @@ export default function SalesVisitsPage() {
         });
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Check-in failed');
+      const errData = err.response?.data;
+      if (errData?.code === 'OUT_OF_RADIUS') {
+        setOutOfRadiusInfo({ ...errData, targetStore: shop, purpose: finalPurpose });
+      } else {
+        alert(errData?.message || err.message || 'Check-in failed');
+      }
     }
   };
 
@@ -755,11 +776,12 @@ export default function SalesVisitsPage() {
     }
   };
 
-  // Open Register Shop Modal with auto-fetched Google / OSM address
+  // Open Register Shop Modal with auto-fetched Google / OSM address & pin place name
   const handleOpenRegisterWithAutoAddress = async () => {
-    setNewShopName('');
+    setNewShopName(geoAddress?.placeName || '');
     setNewShopOwner('');
     setNewShopPhone('');
+    setNewShopGst('');
     setSmartCheckInModalOpen(false);
     setRegisterModalOpen(true);
 
@@ -782,6 +804,7 @@ export default function SalesVisitsPage() {
       if (coords) {
         const addr = await reverseGeocode(coords.latitude, coords.longitude);
         if (addr) {
+          if (addr.placeName) setNewShopName(prev => prev || addr.placeName);
           setNewShopAddress(addr.fullAddress);
           setNewShopCity(addr.city);
           setNewShopPincode(addr.pincode);
@@ -807,6 +830,7 @@ export default function SalesVisitsPage() {
         address: newShopAddress,
         city: newShopCity,
         pincode: newShopPincode,
+        gstNumber: newShopGst.trim().toUpperCase() || undefined,
         category: newShopCategory,
         latitude: currentCoords?.latitude,
         longitude: currentCoords?.longitude,
@@ -1973,9 +1997,16 @@ export default function SalesVisitsPage() {
                         {shopName}
                       </td>
                       <td className="px-3 sm:px-4 py-3">
-                        <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                          {v.purpose || 'Store Visit'}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                            {v.purpose || 'Store Visit'}
+                          </span>
+                          {(v.isAutoCheckout || v.checkoutType === 'AUTO') && (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9px] font-black uppercase">
+                              Auto Check-Out
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1996,13 +2027,20 @@ export default function SalesVisitsPage() {
               >
                 <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
                   <div className="min-w-0 pr-3">
-                    <span className={`inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full mb-1 ${
-                      selectedHistoryVisit.checkOutTime
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}>
-                      {selectedHistoryVisit.checkOutTime ? 'Completed' : 'Pending Check-out'}
-                    </span>
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <span className={`inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                        selectedHistoryVisit.checkOutTime
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {selectedHistoryVisit.checkOutTime ? 'Completed' : 'Pending Check-out'}
+                      </span>
+                      {(selectedHistoryVisit.isAutoCheckout || selectedHistoryVisit.checkoutType === 'AUTO') && (
+                        <span className="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                          Auto Check-Out Flag
+                        </span>
+                      )}
+                    </div>
                     <h3 className="text-base font-black text-slate-900 truncate">
                       {selectedHistoryVisit._resolvedShopName || 'Retail Outlet'}
                     </h3>
@@ -2312,12 +2350,29 @@ export default function SalesVisitsPage() {
                     onChange={(e) => setNewShopCategory(e.target.value)}
                     className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
                   >
-                    <option value="RETAIL">Retail Grocer</option>
-                    <option value="SUPERMARKET">Supermarket</option>
-                    <option value="WHOLESALE">Wholesale Trader</option>
-                    <option value="BAKERY">Bakery / Snacks</option>
+                    <option value="RETAIL">Retail / Supermarket</option>
+                    <option value="KIRANA">Kirana Store</option>
+                    <option value="DEALER">Dealer / B2B</option>
+                    <option value="D2C">Individual / D2C</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1 flex items-center justify-between">
+                  <span>GST Number (Optional)</span>
+                  {newShopGst.trim().length === 15 && /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(newShopGst.trim().toUpperCase()) && (
+                    <span className="text-[10px] font-bold text-emerald-400 normal-case">Valid GSTIN Format</span>
+                  )}
+                </label>
+                <input
+                  type="text"
+                  maxLength={15}
+                  value={newShopGst}
+                  onChange={(e) => setNewShopGst(e.target.value.toUpperCase())}
+                  placeholder="e.g. 33AABCU9603R1ZM"
+                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:outline-none focus:border-amber-500"
+                />
               </div>
 
               <div>
@@ -2857,6 +2912,80 @@ export default function SalesVisitsPage() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* You Are Not Here (Out of Radius) Modal */}
+      {outOfRadiusInfo && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 w-full max-w-md space-y-3.5 text-xs shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 text-rose-600">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <h3 className="text-sm font-black text-slate-900">You are not here</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOutOfRadiusInfo(null)}
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-slate-600 leading-relaxed">
+              {outOfRadiusInfo.message} Check-in is only allowed within{' '}
+              <span className="font-bold text-slate-900">{outOfRadiusInfo.radiusMeters || 300}m</span> of the store.
+            </p>
+
+            {outOfRadiusInfo.nearestStore ? (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-2">
+                <p className="text-[11px] font-black text-emerald-800 uppercase">Nearest Store in Your Radius</p>
+                <p className="text-xs font-black text-slate-900">
+                  {outOfRadiusInfo.nearestStore.name} ({outOfRadiusInfo.nearestStore.distanceMeters}m away)
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ns = outOfRadiusInfo.nearestStore;
+                    const p = outOfRadiusInfo.purpose || 'Routine Beat';
+                    setOutOfRadiusInfo(null);
+                    handleConfirmCheckInWithPurpose(p, ns);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer"
+                >
+                  Check-In to {outOfRadiusInfo.nearestStore.name}
+                </button>
+              </div>
+            ) : outOfRadiusInfo.closestStore ? (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                <p className="text-[11px] font-bold text-amber-900">
+                  Closest store to your GPS: <span className="font-black">{outOfRadiusInfo.closestStore.name}</span>{' '}
+                  ({outOfRadiusInfo.closestStore.distanceMeters >= 1000
+                    ? `${(outOfRadiusInfo.closestStore.distanceMeters / 1000).toFixed(2)} km`
+                    : `${outOfRadiusInfo.closestStore.distanceMeters}m`} away)
+                </p>
+              </div>
+            ) : null}
+
+            <div className="flex gap-2">
+              {outOfRadiusInfo.targetStore?.latitude && outOfRadiusInfo.targetStore?.longitude && (
+                <button
+                  type="button"
+                  onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${outOfRadiusInfo.targetStore.latitude},${outOfRadiusInfo.targetStore.longitude}`, '_blank')}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                >
+                  Get Directions
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOutOfRadiusInfo(null)}
+                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

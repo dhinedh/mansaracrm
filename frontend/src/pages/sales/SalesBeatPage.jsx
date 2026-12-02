@@ -37,6 +37,8 @@ export default function SalesBeatPage() {
   const [skipStore, setSkipStore] = useState(null);
   const [skipReason, setSkipReason] = useState('Store Closed');
   const [rescheduleDate, setRescheduleDate] = useState('');
+  const [outOfRadiusInfo, setOutOfRadiusInfo] = useState(null);
+  const [focusTopTen, setFocusTopTen] = useState(true);
   const [showCreateBeat, setShowCreateBeat] = useState(false);
   const [customBeatName, setCustomBeatName] = useState('');
   const [customBeatStoreIds, setCustomBeatStoreIds] = useState([]);
@@ -295,17 +297,29 @@ export default function SalesBeatPage() {
     }
   };
 
+  const getLiveCoords = () => new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      return reject(new Error('GPS is not supported on this device.'));
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+      (err) => reject(new Error(err?.message || 'Unable to get live GPS location. Please enable location permissions.')),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+    );
+  });
+
   const handleCheckInStore = async (st) => {
     if (!st) return;
     setActionLoading(true);
     try {
+      const coords = await getLiveCoords();
       const res = await axios.post('/field-sales/visits/check-in', {
         storeId: st._id,
         dealerId: st.dealerId?._id || st.dealerId,
         visitorName: 'Sales Representative',
         purpose: 'AUTO',
-        latitude: st.latitude || 12.9249,
-        longitude: st.longitude || 80.1000,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
         remarks: `Beat Check-In at ${st.name}`
       });
       if (res.data?.success) {
@@ -320,7 +334,12 @@ export default function SalesBeatPage() {
         navigate(`/sales/store-visit/${st._id}`, { state: activeData });
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Check-in failed');
+      const errData = err.response?.data;
+      if (errData?.code === 'OUT_OF_RADIUS') {
+        setOutOfRadiusInfo({ ...errData, targetStore: st });
+      } else {
+        alert(errData?.message || err.message || 'Check-in failed');
+      }
     } finally {
       setActionLoading(false);
     }
@@ -466,32 +485,75 @@ export default function SalesBeatPage() {
           <div ref={mapRef} className="w-full h-56 rounded-xl bg-slate-100 relative z-0" />
         </div>
 
-        {/* 3. Planned Route List */}
-        <div className="space-y-2">
-          <h3 className="text-xs font-black uppercase text-slate-500 px-1">Beat Route ({plannedList.length} Stops)</h3>
-          {plannedList.map((item) => (
-            <div
-              key={item.store._id}
-              onClick={() => setSelectedStopId(item.store._id)}
-              className={`p-3 rounded-2xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${
-                item.status === 'COMPLETED'
-                  ? 'bg-emerald-50/50 border-emerald-200'
-                  : selectedStopId === item.store._id
-                  ? 'bg-amber-50 border-amber-400'
-                  : 'bg-white border-slate-200'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={`w-6 h-6 rounded-full font-black flex items-center justify-center shrink-0 text-[11px] ${
-                  item.status === 'COMPLETED' ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-800'
-                }`}>
-                  {item.sequence}
-                </span>
-                <div className="min-w-0">
-                  <div className="font-bold text-slate-900 truncate">{item.store.name}</div>
-                  <div className="text-[11px] text-slate-500 truncate">{item.store.address || item.store.city}</div>
+        {/* 3. Planned Route List (10-store daily target @ 30 min/store + Travel ETA) */}
+        {(() => {
+          const displayedStops = (focusTopTen && plannedList.length > 10)
+            ? plannedList.slice(0, 10)
+            : plannedList;
+          const estHours = ((displayedStops.length * 30) / 60).toFixed(1);
+          const calcEtaText = (idx) => {
+            if (idx === 0) return null;
+            const prev = displayedStops[idx - 1]?.store;
+            const cur = displayedStops[idx]?.store;
+            if (!prev?.latitude || !prev?.longitude || !cur?.latitude || !cur?.longitude) return null;
+            const toRad = (v) => (v * Math.PI) / 180;
+            const dLat = toRad(cur.latitude - prev.latitude);
+            const dLon = toRad(cur.longitude - prev.longitude);
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(prev.latitude)) * Math.cos(toRad(cur.latitude)) * Math.sin(dLon / 2) ** 2;
+            const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            const mins = Math.max(3, Math.round((km / 20) * 60 + 2));
+            return `${km.toFixed(1)} km • ~${mins} min`;
+          };
+
+          return (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div>
+                  <h3 className="text-xs font-black uppercase text-slate-500">
+                    Beat Route ({displayedStops.length}{plannedList.length > 10 && focusTopTen ? ` of ${plannedList.length}` : ''} Stops)
+                  </h3>
+                  <p className="text-[10px] text-slate-400 font-semibold">
+                    ~30 min/store • Est. {estHours} hrs{plannedList.length > 10 ? ' (10-store daily target)' : ''}
+                  </p>
                 </div>
+                {plannedList.length > 10 && (
+                  <button
+                    type="button"
+                    onClick={() => setFocusTopTen(prev => !prev)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-black cursor-pointer shrink-0"
+                  >
+                    {focusTopTen ? `Show All (${plannedList.length})` : 'Focus First 10'}
+                  </button>
+                )}
               </div>
+              {displayedStops.map((item, idx) => {
+                const eta = calcEtaText(idx);
+                return (
+                  <div
+                    key={item.store._id}
+                    onClick={() => setSelectedStopId(item.store._id)}
+                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${
+                      item.status === 'COMPLETED'
+                        ? 'bg-emerald-50/50 border-emerald-200'
+                        : selectedStopId === item.store._id
+                        ? 'bg-amber-50 border-amber-400'
+                        : 'bg-white border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className={`w-6 h-6 rounded-full font-black flex items-center justify-center shrink-0 text-[11px] ${
+                        item.status === 'COMPLETED' ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-800'
+                      }`}>
+                        {item.sequence}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 truncate">{item.store.name}</div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {item.store.address || item.store.city}
+                          {eta ? ` • ${eta}` : ''}
+                        </div>
+                      </div>
+                    </div>
               {item.status === 'COMPLETED' ? (
                 <span className="text-[10px] font-black text-emerald-700 shrink-0">Visited ✓</span>
               ) : item.status === 'SKIPPED' ? (
@@ -521,9 +583,12 @@ export default function SalesBeatPage() {
                   </button>
                 </div>
               )}
+                  </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
+          );
+        })()}
 
         {/* Unplanned / Newly Added Beat Stores available to add to Today's Route */}
         {(() => {
@@ -712,6 +777,79 @@ export default function SalesBeatPage() {
                 </button>
               </div>
             </form>
+          </div>
+        )}
+
+        {/* You Are Not Here (Out of Radius) Modal */}
+        {outOfRadiusInfo && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 w-full max-w-md space-y-3.5 text-xs shadow-xl">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 text-rose-600">
+                  <AlertCircle className="w-5 h-5 shrink-0" />
+                  <h3 className="text-sm font-black text-slate-900">You are not here</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOutOfRadiusInfo(null)}
+                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-slate-600 leading-relaxed">
+                {outOfRadiusInfo.message} Check-in is only allowed within{' '}
+                <span className="font-bold text-slate-900">{outOfRadiusInfo.radiusMeters || 300}m</span> of the store.
+              </p>
+
+              {outOfRadiusInfo.nearestStore ? (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-2">
+                  <p className="text-[11px] font-black text-emerald-800 uppercase">Nearest Store in Your Radius</p>
+                  <p className="text-xs font-black text-slate-900">
+                    {outOfRadiusInfo.nearestStore.name} ({outOfRadiusInfo.nearestStore.distanceMeters}m away)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ns = outOfRadiusInfo.nearestStore;
+                      setOutOfRadiusInfo(null);
+                      handleCheckInStore(ns);
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs cursor-pointer"
+                  >
+                    Check-In to {outOfRadiusInfo.nearestStore.name}
+                  </button>
+                </div>
+              ) : outOfRadiusInfo.closestStore ? (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                  <p className="text-[11px] font-bold text-amber-900">
+                    Closest store to your GPS: <span className="font-black">{outOfRadiusInfo.closestStore.name}</span>{' '}
+                    ({outOfRadiusInfo.closestStore.distanceMeters >= 1000
+                      ? `${(outOfRadiusInfo.closestStore.distanceMeters / 1000).toFixed(2)} km`
+                      : `${outOfRadiusInfo.closestStore.distanceMeters}m`} away)
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="flex gap-2">
+                {outOfRadiusInfo.targetStore && (
+                  <button
+                    type="button"
+                    onClick={() => openDirections(outOfRadiusInfo.targetStore)}
+                    className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                  >
+                    Get Directions
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setOutOfRadiusInfo(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

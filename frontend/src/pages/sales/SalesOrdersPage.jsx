@@ -5,7 +5,7 @@ import axios from 'axios';
 import { 
   ShoppingBag, Plus, Trash2, Clock, CheckCircle2, 
   FileText, Send, ArrowRight, RefreshCw, X, AlertCircle,
-  Download, Eye, Printer, Copy
+  Download, Eye, Printer, Copy, Search
 } from 'lucide-react';
 import WhatsAppShareModal from '../../components/WhatsAppShareModal';
 import {
@@ -40,9 +40,11 @@ export default function SalesOrdersPage() {
 
   // Booked Orders state
   const [bookedOrders, setBookedOrders] = useState([]);
+  const [orderSearch, setOrderSearch] = useState('');
 
   // Quotation state (Module 20)
   const [quotations, setQuotations] = useState([]);
+  const [quoteSearch, setQuoteSearch] = useState('');
   const [quoteStatusFilter, setQuoteStatusFilter] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('status') || 'ALL';
@@ -421,7 +423,16 @@ export default function SalesOrdersPage() {
       )}
 
       {/* Tab: Booked Orders (Salesperson Traceability) */}
-      {activeTab === 'orders' && (
+      {activeTab === 'orders' && (() => {
+        const oq = orderSearch.trim().toLowerCase();
+        const filteredOrders = oq
+          ? bookedOrders.filter(o =>
+              (o.orderNumber || o.orderNo || '').toLowerCase().includes(oq) ||
+              (o.storeId?.name || o.storeName || o.customerName || '').toLowerCase().includes(oq) ||
+              (o.status || '').toLowerCase().includes(oq)
+            )
+          : bookedOrders;
+        return (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs text-slate-500">
@@ -437,10 +448,23 @@ export default function SalesOrdersPage() {
             </button>
           </div>
 
-          {bookedOrders.length === 0 ? (
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={orderSearch}
+              onChange={(e) => setOrderSearch(e.target.value)}
+              placeholder="Search orders by order #, store name, status..."
+              className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500"
+            />
+          </div>
+
+          {filteredOrders.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-xs">
               <ShoppingBag className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-              <h3 className="text-sm font-bold text-slate-900 mb-1">No Orders Booked Yet</h3>
+              <h3 className="text-sm font-bold text-slate-900 mb-1">
+                {bookedOrders.length === 0 ? 'No Orders Booked Yet' : 'No matching orders found'}
+              </h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
                 Use the "Create Order" tab to take spot bookings from retail stores.
               </p>
@@ -454,7 +478,7 @@ export default function SalesOrdersPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {bookedOrders.map((ord) => {
+              {filteredOrders.map((ord) => {
                 const statusColors = {
                   PENDING: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
                   APPROVED: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
@@ -539,16 +563,26 @@ export default function SalesOrdersPage() {
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Tab 2: Quotations (Module 20) */}
       {activeTab === 'quotations' && (() => {
         const isPendingQuote = (q) => ['PENDING', 'PENDING_APPROVAL'].includes(q.status || 'PENDING');
-        const filteredQuotes = quoteStatusFilter === 'ALL'
+        const qq = quoteSearch.trim().toLowerCase();
+        const statusFilteredQuotes = quoteStatusFilter === 'ALL'
           ? quotations
           : quoteStatusFilter === 'PENDING'
             ? quotations.filter(isPendingQuote)
             : quotations.filter(q => q.status === quoteStatusFilter);
+        const filteredQuotes = qq
+          ? statusFilteredQuotes.filter(q =>
+              (q.quotationNo || '').toLowerCase().includes(qq) ||
+              (q.customerName || '').toLowerCase().includes(qq) ||
+              (q.customerPhone || '').toLowerCase().includes(qq) ||
+              (q.status || '').toLowerCase().includes(qq)
+            )
+          : statusFilteredQuotes;
         return (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -575,6 +609,17 @@ export default function SalesOrdersPage() {
             ))}
           </div>
 
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={quoteSearch}
+              onChange={(e) => setQuoteSearch(e.target.value)}
+              placeholder="Search quotations by quote #, store / customer, phone..."
+              className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500"
+            />
+          </div>
+
           {filteredQuotes.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-500 shadow-xs">
               <FileText className="w-10 h-10 text-slate-400 mx-auto mb-2" />
@@ -584,7 +629,63 @@ export default function SalesOrdersPage() {
               <p className="text-xs text-slate-500 mt-1">Draft a commercial quote from a store visit or order.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <>
+              {/* Mobile Table View */}
+              <div className="md:hidden bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500 uppercase font-black text-[10px] border-b border-slate-200">
+                    <tr>
+                      <th className="px-3 py-2.5">Quote / Store</th>
+                      <th className="px-2 py-2.5 text-right">Amount</th>
+                      <th className="px-3 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredQuotes.map((q) => (
+                      <tr key={`m-${q._id}`} className="hover:bg-slate-50">
+                        <td className="px-3 py-2.5">
+                          <div className="font-black text-slate-900 truncate max-w-[130px]">{q.customerName}</div>
+                          <div className="text-[10px] font-mono text-slate-500">{q.quotationNo}</div>
+                        </td>
+                        <td className="px-2 py-2.5 text-right font-black text-amber-700 whitespace-nowrap">
+                          ₹{(q.grandTotal || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleShareWhatsApp(q)}
+                              className="p-2 rounded-lg bg-emerald-600 text-white cursor-pointer"
+                              aria-label="WhatsApp"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadQuotation(q)}
+                              className="p-2 rounded-lg bg-rose-600 text-white cursor-pointer"
+                              aria-label="Download"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewQuote(q)}
+                              className="p-2 rounded-lg bg-slate-100 text-slate-800 cursor-pointer"
+                              aria-label="View"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Desktop Card ("Dabba") View */}
+              <div className="hidden md:grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredQuotes.map((q) => (
                 <div key={q._id} className="bg-white border border-slate-200 p-5 rounded-2xl space-y-3 hover:border-amber-400 transition flex flex-col justify-between shadow-xs">
                   <div className="space-y-2">
@@ -644,17 +745,18 @@ export default function SalesOrdersPage() {
                       <button
                         type="button"
                         onClick={() => setPreviewQuote(q)}
-                        className="py-1.5 px-2 bg-white/10 hover:bg-white/20 text-slate-200 rounded-xl font-bold flex items-center justify-center gap-1 active:scale-95 transition cursor-pointer text-[11px]"
+                        className="py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-bold flex items-center justify-center gap-1 active:scale-95 transition cursor-pointer text-[11px]"
                         title="Preview Details"
                       >
-                        <Eye className="w-3.5 h-3.5 text-amber-400" />
+                        <Eye className="w-3.5 h-3.5 text-amber-600" />
                         <span>View</span>
                       </button>
                     </div>
                   </div>
                 </div>
               ))}
-            </div>
+              </div>
+            </>
           )}
         </div>
         );
