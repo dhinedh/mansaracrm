@@ -4,7 +4,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import {
   MapPin, Navigation, Play, CheckCircle2, Clock, Store,
-  ArrowRight, Flag, RefreshCw, ChevronRight, ChevronDown, AlertCircle, Search, X
+  ArrowRight, ArrowLeft, Flag, RefreshCw, ChevronRight, ChevronDown, AlertCircle, Search, X
 } from 'lucide-react';
 
 function loadLeaflet() {
@@ -720,11 +720,22 @@ export default function SalesBeatPage() {
   return (
     <div className="max-w-2xl mx-auto space-y-4 pb-24">
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="text-lg sm:text-xl font-black text-slate-900">
-            {dailyData?.isAdminAssigned ? 'Your Assigned Beat for Today' : 'Select Your Beat for Today'}
-          </h1>
-          <p className="text-xs text-slate-500">{dailyData?.weekday} • {dailyData?.date}</p>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate('/sales')}
+            className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer shrink-0 shadow-2xs"
+            aria-label="Back to Dashboard"
+            title="Back"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 leading-tight">
+              {dailyData?.isAdminAssigned ? 'Your Assigned Beat for Today' : 'Select Your Beat for Today'}
+            </h1>
+            <p className="text-xs text-slate-500">{dailyData?.weekday} • {dailyData?.date}</p>
+          </div>
         </div>
         {!dailyData?.isAdminAssigned && (
           <button
