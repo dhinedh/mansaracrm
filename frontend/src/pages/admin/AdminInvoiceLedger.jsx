@@ -1064,7 +1064,8 @@ export default function AdminInvoiceLedger() {
       (inv.customerName || '').toLowerCase().includes(term) ||
       (inv.store?.name || '').toLowerCase().includes(term);
     const matchesDealer = !selectedDealer || inv.dealerId === selectedDealer;
-    const matchesStatus = !selectedStatus || inv.status === selectedStatus;
+    const isInvalidOrDeleted = inv.status === 'INVALID' || inv.status === 'DELETED' || (String(inv.customerName || '').trim().toLowerCase() === 'nil' && (Number(inv.totalAmount) || 0) <= 0);
+    const matchesStatus = selectedStatus ? inv.status === selectedStatus : !isInvalidOrDeleted;
     const matchesChannel = !selectedChannel || selectedChannel === 'ALL' || cat === selectedChannel || (inv.channel || 'B2B') === selectedChannel;
     const invDate = new Date(inv.createdAt);
     const matchesStart = !startDate || invDate >= new Date(startDate + 'T00:00:00');
@@ -1296,6 +1297,8 @@ export default function AdminInvoiceLedger() {
                 <option value="OPEN">OPEN</option>
                 <option value="CLOSED">CLOSED</option>
                 <option value="GENERATED">GENERATED</option>
+                <option value="INVALID">INVALID / NIL</option>
+                <option value="DELETED">DELETED</option>
               </select>
               <div className="flex gap-2">
                 <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)}

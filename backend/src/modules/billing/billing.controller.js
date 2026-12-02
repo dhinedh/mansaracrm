@@ -878,6 +878,11 @@ exports.getInvoices = async (req, res, next) => {
     if (req.query.storeId) {
       where.storeId = req.query.storeId;
     }
+    if (req.query.status) {
+      where.status = req.query.status;
+    } else {
+      where.status = { $nin: ['INVALID', 'DELETED'] };
+    }
     const { data: invoices, total } = await prisma.invoice.findMany({
       where,
       include: {

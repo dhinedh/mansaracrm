@@ -799,8 +799,33 @@ export default function RetailStoresPage() {
                     </div>
                     <div>
                       <h3 className="font-bold text-slate-800 text-sm leading-tight">{store.name}</h3>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <ClassificationBadge type={store.classification} />
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        {isAdmin ? (
+                          <select
+                            value={store.classification || 'RETAIL'}
+                            onChange={async (e) => {
+                              const nextType = e.target.value;
+                              try {
+                                const res = await axios.put(`/stores/${store.id}`, { classification: nextType });
+                                if (res.data?.success) {
+                                  setMessage({ text: `Updated "${store.name}" to ${nextType}`, type: 'success' });
+                                  fetchStores();
+                                }
+                              } catch (err) {
+                                setMessage({ text: err.response?.data?.message || 'Failed to update store type', type: 'error' });
+                              }
+                            }}
+                            className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 cursor-pointer focus:outline-none"
+                            title="Change Store Type"
+                          >
+                            <option value="RETAIL">Retail</option>
+                            <option value="KIRANA">Kirana</option>
+                            <option value="DEALER">Dealer / B2B</option>
+                            <option value="D2C">D2C / Person</option>
+                          </select>
+                        ) : (
+                          <ClassificationBadge type={store.classification} />
+                        )}
                         <LocationStatusBadge status={store.locationStatus} isVerified={store.isLocationVerified} />
                       </div>
                     </div>
