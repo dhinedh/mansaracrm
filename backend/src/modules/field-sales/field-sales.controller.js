@@ -1342,6 +1342,7 @@ exports.getDashboardStats = async (req, res, next) => {
 // ======================================================
 // In-memory cache for fast nearby shops lookups (15-second TTL)
 const shopsCache = new Map();
+exports.clearShopsCache = () => shopsCache.clear();
 
 // 3–10. SHOPS & CUSTOMER 360 & BEAT (Modules 3-10)
 // ======================================================

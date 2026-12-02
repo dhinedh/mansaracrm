@@ -1005,6 +1005,7 @@ exports.mergeDuplicateStores = async (req, res, next) => {
     }
 
     await dstStore.save();
+    try { require('../field-sales/field-sales.controller').clearShopsCache(); } catch (e) {}
 
     await logAudit({
       userId: req.user.id,
