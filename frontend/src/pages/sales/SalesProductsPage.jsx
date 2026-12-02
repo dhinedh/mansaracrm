@@ -1,10 +1,10 @@
 // src/pages/sales/SalesProductsPage.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { 
   Package, Search, DollarSign, Calculator, Tag, 
-  CheckCircle2, Sparkles, AlertCircle, ShoppingBag, Send, Store 
+  CheckCircle2, Sparkles, AlertCircle, ShoppingBag, Send, Store, ChevronDown, X 
 } from 'lucide-react';
 import PriceSimulatorPage from '../admin/PriceSimulatorPage';
 
@@ -27,6 +27,9 @@ export default function SalesProductsPage() {
   const [schemes, setSchemes] = useState([]);
   const [shops, setShops] = useState([]);
   const [selectedShopId, setSelectedShopId] = useState('');
+  const [shopSearch, setShopSearch] = useState('');
+  const [shopDropdownOpen, setShopDropdownOpen] = useState(false);
+  const shopDropdownRef = useRef(null);
   const [storeStockMap, setStoreStockMap] = useState({});
   const [stockLoading, setStockLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -107,6 +110,16 @@ export default function SalesProductsPage() {
       });
     return () => { cancelled = true; };
   }, [selectedShopId]);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (shopDropdownRef.current && !shopDropdownRef.current.contains(e.target)) {
+        setShopDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Sync activeSubTab when URL pathname changes
   useEffect(() => {
@@ -238,28 +251,105 @@ export default function SalesProductsPage() {
             </div>
           </div>
 
-          {/* Store Selector */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex items-center gap-2 text-slate-700">
-              <Store className="w-4 h-4 text-amber-600 shrink-0" />
-              <span className="text-xs font-black uppercase tracking-wider">Select Store / Shop</span>
-            </div>
-            <select
-              value={selectedShopId}
-              onChange={(e) => setSelectedShopId(e.target.value)}
-              className="w-full sm:w-80 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-500 cursor-pointer"
-            >
-              {shops.length === 0 ? (
-                <option value="">No assigned stores found</option>
-              ) : (
-                shops.map((shop) => (
-                  <option key={shop._id || shop.id} value={shop._id || shop.id}>
-                    {shop.name}{shop.city ? ` (${shop.city})` : ''}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
+          {/* Store Selector (Search & Selection) */}
+          {(() => {
+            const selectedShop = shops.find(s => String(s._id || s.id) === String(selectedShopId));
+            const selectedShopLabel = selectedShop
+              ? `${selectedShop.name}${selectedShop.city ? ` (${selectedShop.city})` : ''}`
+              : '';
+            const q = shopSearch.trim().toLowerCase();
+            const matchingShops = q
+              ? shops.filter(s =>
+                  s.name?.toLowerCase().includes(q) ||
+                  s.city?.toLowerCase().includes(q) ||
+                  s.phone?.includes(q)
+                )
+              : shops;
+
+            return (
+              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex items-center gap-2 text-slate-700">
+                  <Store className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span className="text-xs font-black uppercase tracking-wider">Select Store / Shop</span>
+                </div>
+                <div ref={shopDropdownRef} className="relative w-full sm:w-80">
+                  <div className="relative flex items-center">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={shopDropdownOpen ? shopSearch : selectedShopLabel}
+                      onFocus={() => {
+                        setShopSearch('');
+                        setShopDropdownOpen(true);
+                      }}
+                      onChange={(e) => {
+                        setShopSearch(e.target.value);
+                        if (!shopDropdownOpen) setShopDropdownOpen(true);
+                      }}
+                      placeholder={shops.length === 0 ? 'No assigned stores found' : 'Search & select store...'}
+                      disabled={shops.length === 0}
+                      className="w-full pl-8 pr-12 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-amber-500 focus:bg-white transition-colors"
+                    />
+                    {shopDropdownOpen && shopSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setShopSearch('')}
+                        className="absolute right-8 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        aria-label="Clear store search"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShopDropdownOpen(prev => !prev)}
+                      disabled={shops.length === 0}
+                      className="absolute right-2.5 p-1 text-slate-500 hover:text-slate-700 cursor-pointer"
+                      aria-label="Toggle store list"
+                    >
+                      <ChevronDown className={`w-4 h-4 transition-transform ${shopDropdownOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                  </div>
+
+                  {shopDropdownOpen && (
+                    <div className="absolute z-30 mt-1.5 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-64 overflow-y-auto py-1">
+                      {matchingShops.length === 0 ? (
+                        <div className="px-3.5 py-3 text-xs text-slate-400 text-center font-semibold">
+                          No matching stores found
+                        </div>
+                      ) : (
+                        matchingShops.map((shop) => {
+                          const sid = String(shop._id || shop.id);
+                          const isSelected = sid === String(selectedShopId);
+                          return (
+                            <button
+                              key={sid}
+                              type="button"
+                              onClick={() => {
+                                setSelectedShopId(sid);
+                                setShopSearch('');
+                                setShopDropdownOpen(false);
+                              }}
+                              className={`w-full text-left px-3.5 py-2 text-xs sm:text-sm flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'bg-amber-50 text-amber-900 font-black'
+                                  : 'text-slate-700 hover:bg-slate-50 font-semibold'
+                              }`}
+                            >
+                              <span className="truncate">
+                                {shop.name}{shop.city ? ` (${shop.city})` : ''}
+                              </span>
+                              {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
             {filteredProducts.length === 0 ? (
