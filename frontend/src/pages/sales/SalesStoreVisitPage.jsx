@@ -223,8 +223,9 @@ export default function SalesStoreVisitPage() {
           }
         }
 
-        if (currentStore?._id) {
-          fetchCustomer360(currentStore._id);
+        const resolvedStoreId = currentStore?._id || currentStore?.id || urlStoreId;
+        if (resolvedStoreId) {
+          fetchCustomer360(resolvedStoreId);
         }
       } catch (err) {
         console.error('Error initializing store visit:', err);
@@ -591,13 +592,17 @@ export default function SalesStoreVisitPage() {
 
     setSoldSubmitting(true);
     try {
+      const targetStoreId = store?._id || store?.id || urlStoreId;
+      const nextAvail = Math.max(0, parseInt(availableStockInput, 10) || 0);
       const payload = {
-        storeId: store?._id,
+        storeId: targetStoreId,
         dealerId: store?.dealerId?._id || store?.dealerId,
+        availableStock: nextAvail,
         items: [{
           productId,
           productName,
           quantity: qty,
+          availableStock: nextAvail,
           unitPrice: price,
           totalPrice: qty * price
         }],
@@ -613,10 +618,45 @@ export default function SalesStoreVisitPage() {
         setStockSoldModalOpen(false);
         setSoldQty(0);
         setAvailableStockInput(0);
-        fetchCustomer360(store._id);
+        fetchCustomer360(targetStoreId);
       }
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to generate bill');
+    } finally {
+      setSoldSubmitting(false);
+    }
+  };
+
+  const handleSaveUpdatedStock = async () => {
+    const stockList = (shop360Data?.stockSummary?.productsBreakdown || []).filter(
+      item => (item.currentStock || item.suppliedStock || 0) > 0
+    );
+    const activeId = String(soldProductId || stockList[0]?.productId || stockList[0]?._id || catalogue[0]?._id || '');
+    const stockItem = stockList.find(item => String(item.productId || item._id || item.id) === activeId);
+    const catalogItem = catalogue.find(item => String(item._id || item.id) === activeId);
+    const productId = stockItem?.productId || catalogItem?._id || activeId;
+    const targetStoreId = store?._id || store?.id || urlStoreId;
+
+    if (!targetStoreId || !productId) {
+      alert('Please select a product.');
+      return;
+    }
+    const nextQty = Math.max(0, parseInt(availableStockInput, 10) || 0);
+    setSoldSubmitting(true);
+    try {
+      const res = await axios.put(`/field-sales/shops/${targetStoreId}/stock`, {
+        productId,
+        currentStock: nextQty,
+        notes: `Updated during store visit at ${store?.name || 'store'}`
+      });
+      if (res.data?.success) {
+        setStockSoldModalOpen(false);
+        setSoldQty(0);
+        setAvailableStockInput(0);
+        fetchCustomer360(targetStoreId);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update store stock');
     } finally {
       setSoldSubmitting(false);
     }
@@ -2176,7 +2216,7 @@ export default function SalesStoreVisitPage() {
               </span>
               <button
                 type="button"
-                onClick={() => fetchCustomer360(store._id)}
+                onClick={() => fetchCustomer360(store?._id || store?.id || urlStoreId)}
                 disabled={shop360Loading}
                 className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1"
               >
@@ -2595,6 +2635,15 @@ export default function SalesStoreVisitPage() {
                   </div>
 
                   <div className="flex items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={handleSaveUpdatedStock}
+                      disabled={soldSubmitting}
+                      className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-black py-2.5 px-3 rounded-xl text-xs active:scale-95 transition-all cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{soldSubmitting ? 'Saving...' : 'Save Stock'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={handleGenerateBillForSold}

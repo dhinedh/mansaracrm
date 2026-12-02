@@ -1598,19 +1598,21 @@ exports.getCustomer360 = async (req, res, next) => {
       productMap[pId].suppliedStock += qty;
     }
 
-    // Merge persisted StoreStock records (e.g. from Excel import or Stock Audits)
+    // Merge persisted StoreStock records (e.g. from Excel import, Admin Stores, or Field Stock Updates)
     let storeStockQty = 0;
+    const explicitStoreStockIds = new Set();
     try {
       const StoreStockModel = mongoose.model('StoreStock');
-      const storeStocks = await StoreStockModel.find(storeQuery).populate('productId', 'name sku mrp unit').lean();
+      const storeStocks = await StoreStockModel.find(storeQuery).populate('productId', 'name sku mrp price unit').lean();
       for (const ss of storeStocks) {
-        const qty = Number(ss.currentStock) || 0;
-        if (qty <= 0) continue;
-        storeStockQty += qty;
+        const qty = Math.max(0, Number(ss.currentStock) || 0);
         const pId = ss.productId?._id ? String(ss.productId._id) : String(ss.productId);
+        explicitStoreStockIds.add(pId);
+        storeStockQty += qty;
         const pName = ss.productId?.name || 'Product SKU';
-        const price = Number(ss.productId?.mrp) || 0;
+        const price = Number(ss.productId?.mrp || ss.productId?.price) || 0;
         if (!productMap[pId]) {
+          if (qty <= 0) continue;
           productMap[pId] = {
             productId: pId,
             productName: pName,
@@ -1623,8 +1625,8 @@ exports.getCustomer360 = async (req, res, next) => {
             unbilledAmount: 0
           };
         } else {
-          productMap[pId].suppliedStock = Math.max(productMap[pId].suppliedStock, qty);
-          if (productMap[pId].billedStock === 0 && productMap[pId].unbilledStock === 0) {
+          productMap[pId].suppliedStock = qty;
+          if (productMap[pId].billedStock === 0 && productMap[pId].unbilledStock === 0 && qty > 0) {
             productMap[pId].billedStock = qty;
           }
         }
@@ -1633,16 +1635,42 @@ exports.getCustomer360 = async (req, res, next) => {
       console.warn('Error fetching StoreStock in getCustomer360:', e.message);
     }
 
+    // Fallback: merge legacy store.stockConfig entries if not present in StoreStock
+    if (Array.isArray(store.stockConfig) && store.stockConfig.length > 0) {
+      for (const sc of store.stockConfig) {
+        const pId = sc.productId ? String(sc.productId) : '';
+        if (!pId || explicitStoreStockIds.has(pId)) continue;
+        const qty = Math.max(0, Number(sc.currentStock ?? sc.assignedStock) || 0);
+        if (qty <= 0) continue;
+        const price = Number(sc.price) || 0;
+        if (!productMap[pId]) {
+          productMap[pId] = {
+            productId: pId,
+            productName: sc.productName || 'Product SKU',
+            unit: 'PCS',
+            price,
+            suppliedStock: qty,
+            billedStock: qty,
+            unbilledStock: 0,
+            billedAmount: qty * price,
+            unbilledAmount: 0
+          };
+        } else {
+          productMap[pId].suppliedStock = Math.max(productMap[pId].suppliedStock, qty);
+        }
+      }
+    }
+
     // Total on-hand / supplied stock at store
+    let totalStock = 0;
     for (const k in productMap) {
       const p = productMap[k];
-      if (p.suppliedStock < (p.billedStock + p.unbilledStock)) {
+      if (!explicitStoreStockIds.has(k) && p.suppliedStock < (p.billedStock + p.unbilledStock)) {
         p.suppliedStock = p.billedStock + p.unbilledStock;
       }
       p.currentStock = p.suppliedStock;
+      totalStock += (Number(p.currentStock) || 0);
     }
-
-    const totalStock = Math.max(storeStockQty, transferStockQty, billedStockQty + unbilledStockQty);
 
     const stockSummary = {
       currentStock: totalStock,
@@ -2194,7 +2222,9 @@ exports.issueFieldBill = async (req, res, next) => {
       paidAt: isCredit ? null : new Date()
     });
 
-    // Create InvoiceItems
+    // Create InvoiceItems and optionally sync StoreStock if availableStock was provided
+    const StoreStockModel = mongoose.model('StoreStock');
+    let stockConfigChanged = false;
     for (const bit of processedBillingItems) {
       await InvoiceItemModel.create({
         invoiceId: invoice._id,
@@ -2207,6 +2237,66 @@ exports.issueFieldBill = async (req, res, next) => {
         gstAmount: bit.gstAmount,
         lineTotal: bit.lineTotal
       });
+
+      const nextAvail = bit.availableStock !== undefined
+        ? Number(bit.availableStock)
+        : (processedBillingItems.length === 1 && req.body.availableStock !== undefined ? Number(req.body.availableStock) : undefined);
+
+      if (nextAvail !== undefined && !Number.isNaN(nextAvail) && bit.productId && mongoose.Types.ObjectId.isValid(bit.productId)) {
+        const clampedAvail = Math.max(0, Math.round(nextAvail));
+        let ss = await StoreStockModel.findOne({ storeId: store._id, productId: bit.productId });
+        const prevQty = ss ? (Number(ss.currentStock) || 0) : 0;
+        if (ss) {
+          ss.currentStock = clampedAvail;
+          ss.updatedBy = userId;
+          ss.lastAuditAt = new Date();
+          ss.history.push({
+            action: 'SALE_UPDATE',
+            quantityChanged: clampedAvail - prevQty,
+            previousStock: prevQty,
+            newStock: clampedAvail,
+            notes: `Sold ${bit.quantity} units via Field Bill #${invoiceNo}`,
+            updatedBy: userId,
+            date: new Date()
+          });
+          await ss.save();
+        } else {
+          await StoreStockModel.create({
+            storeId: store._id,
+            productId: bit.productId,
+            currentStock: clampedAvail,
+            minThreshold: 10,
+            updatedBy: userId,
+            lastAuditAt: new Date(),
+            history: [{
+              action: 'SALE_UPDATE',
+              quantityChanged: clampedAvail,
+              previousStock: 0,
+              newStock: clampedAvail,
+              notes: `Sold ${bit.quantity} units via Field Bill #${invoiceNo}`,
+              updatedBy: userId,
+              date: new Date()
+            }]
+          });
+        }
+        if (!store.stockConfig) store.stockConfig = [];
+        const cfgIdx = store.stockConfig.findIndex(c => String(c.productId) === String(bit.productId));
+        if (cfgIdx >= 0) {
+          store.stockConfig[cfgIdx].currentStock = clampedAvail;
+        } else {
+          store.stockConfig.push({
+            productId: bit.productId,
+            productName: bit.productName || 'Product SKU',
+            assignedStock: clampedAvail,
+            currentStock: clampedAvail,
+            price: bit.mrp || bit.finalSellingPrice || 0
+          });
+        }
+        stockConfigChanged = true;
+      }
+    }
+    if (stockConfigChanged) {
+      await store.save();
     }
 
     // Link invoiceId to all linked orders
@@ -2228,7 +2318,7 @@ exports.issueFieldBill = async (req, res, next) => {
       details:
 `• *Invoice No:* #${invoiceNo}
 • *Store:* ${store.name} (${store.phone || 'N/A'})
-• *Total Bill Amount:* ₹${grandTotal.toFixed(2)} (Subtotal: ₹${subtotal.toFixed(2)} + GST: ₹${totalGst.toFixed(2)})
+• *Total Bill Amount:* ₹${grandTotal.toFixed(2)} (Subtotal: ₹${taxableSubtotal.toFixed(2)} + GST: ₹${totalGst.toFixed(2)})
 • *Payment Mode:* ${paymentMethod} (${isCredit ? 'Pending Payment / Due 15 days' : 'Collected / Paid'})
 • *Reason:* ${billingReason}`,
       metadata: {
@@ -4764,6 +4854,98 @@ exports.recordStockAdjustment = async (req, res, next) => {
     }).catch(err => console.warn('Stock adjustment notification failed:', err.message));
 
     res.status(201).json({ success: true, message: `Stock ${actionType.toLowerCase()} recorded successfully`, data: adjustment });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update StoreStock & store.stockConfig directly from Field Sales Store Visit page
+exports.updateFieldStoreStock = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { productId, currentStock, notes = '' } = req.body;
+
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Valid Store ID is required' });
+    }
+    if (!productId || !mongoose.Types.ObjectId.isValid(productId) || currentStock === undefined) {
+      return res.status(400).json({ success: false, message: 'Valid Product ID and currentStock are required' });
+    }
+
+    const StoreModel = mongoose.model('Store');
+    const store = await StoreModel.findById(id);
+    if (!store) {
+      return res.status(404).json({ success: false, message: 'Store not found' });
+    }
+
+    const ProductModel = mongoose.model('Product');
+    const product = await ProductModel.findById(productId);
+    if (!product) {
+      return res.status(404).json({ success: false, message: 'Product not found' });
+    }
+
+    const newStockQty = Math.max(0, parseInt(currentStock, 10) || 0);
+    const StoreStockModel = mongoose.model('StoreStock');
+    let record = await StoreStockModel.findOne({ storeId: id, productId });
+    const prevStockQty = record ? (Number(record.currentStock) || 0) : 0;
+    const change = newStockQty - prevStockQty;
+
+    if (record) {
+      record.currentStock = newStockQty;
+      record.updatedBy = req.user.id;
+      record.lastAuditAt = new Date();
+      if (change > 0) record.lastRestockedAt = new Date();
+      record.history.push({
+        action: 'MANUAL_UPDATE',
+        quantityChanged: change,
+        previousStock: prevStockQty,
+        newStock: newStockQty,
+        notes: (notes || '').trim() || `Updated during store visit by ${req.user.name || 'Sales Officer'}`,
+        updatedBy: req.user.id,
+        date: new Date()
+      });
+      await record.save();
+    } else {
+      record = await StoreStockModel.create({
+        storeId: id,
+        productId,
+        currentStock: newStockQty,
+        minThreshold: 10,
+        updatedBy: req.user.id,
+        lastRestockedAt: newStockQty > 0 ? new Date() : undefined,
+        lastAuditAt: new Date(),
+        history: [{
+          action: 'INITIAL',
+          quantityChanged: newStockQty,
+          previousStock: 0,
+          newStock: newStockQty,
+          notes: (notes || '').trim() || `Initial stock update during store visit by ${req.user.name || 'Sales Officer'}`,
+          updatedBy: req.user.id,
+          date: new Date()
+        }]
+      });
+    }
+
+    if (!store.stockConfig) store.stockConfig = [];
+    const cfgIdx = store.stockConfig.findIndex(c => String(c.productId) === String(productId));
+    if (cfgIdx >= 0) {
+      store.stockConfig[cfgIdx].currentStock = newStockQty;
+    } else {
+      store.stockConfig.push({
+        productId: product._id,
+        productName: product.name,
+        assignedStock: newStockQty,
+        currentStock: newStockQty,
+        price: product.price || product.mrp || 0
+      });
+    }
+    await store.save();
+
+    res.json({
+      success: true,
+      message: `Store stock updated for ${product.name} (${newStockQty} units)`,
+      data: record
+    });
   } catch (error) {
     next(error);
   }
