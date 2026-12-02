@@ -92,7 +92,14 @@ export default function SalesBeatPage() {
 
   useEffect(() => {
     const mapStops = activeSessionData?.plannedList?.length ? activeSessionData.plannedList : previewStops;
-    if (!leafletLoaded || !mapRef.current || mapStops.length === 0) return;
+    if (!leafletLoaded || !mapRef.current || mapStops.length === 0 || eodSummary || !activeSessionData) {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        layerRef.current = null;
+      }
+      return;
+    }
     const L = window.L;
     if (!mapInstanceRef.current) {
       mapInstanceRef.current = L.map(mapRef.current).setView([13.0695, 80.1304], 13);
@@ -162,7 +169,7 @@ export default function SalesBeatPage() {
       mapInstanceRef.current.fitBounds(coords, { padding: [25, 25], maxZoom: 14 });
     }
     setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
-  }, [leafletLoaded, activeSessionData, previewStops, selectedStopId]);
+  }, [leafletLoaded, activeSessionData, previewStops, selectedStopId, eodSummary]);
 
   const handleStartBeat = async (beatId) => {
     setActionLoading(true);
@@ -235,6 +242,11 @@ export default function SalesBeatPage() {
         incompleteReason: reasonText.trim()
       });
       if (res.data?.success) {
+        if (mapInstanceRef.current) {
+          mapInstanceRef.current.remove();
+          mapInstanceRef.current = null;
+          layerRef.current = null;
+        }
         setShowFinishModal(false);
         setFinishReason('');
         setEodSummary(res.data.data.summary);
@@ -388,7 +400,7 @@ export default function SalesBeatPage() {
         <button
           type="button"
           onClick={() => { setEodSummary(null); fetchBeatState(); }}
-          className="w-full py-3 rounded-xl bg-slate-900 text-white font-black text-xs cursor-pointer"
+          className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer shadow-xs"
         >
           Back to Daily Beats
         </button>
@@ -400,7 +412,7 @@ export default function SalesBeatPage() {
   if (activeSessionData) {
     const { beat, totalStores, completedCount, remainingCount, progressPct, nextPlannedStop, plannedList } = activeSessionData;
     return (
-      <div className="max-w-2xl mx-auto space-y-4 pb-24">
+      <div key="active-beat" className="max-w-2xl mx-auto space-y-4 pb-24">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-base sm:text-lg font-black text-slate-900 truncate min-w-0">{beat?.name}</h1>
@@ -718,7 +730,7 @@ export default function SalesBeatPage() {
   const previewBeat = availableBeats.find(b => b._id === previewBeatId) || null;
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4 pb-24">
+    <div key="daily-beats" className="max-w-2xl mx-auto space-y-4 pb-24">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
