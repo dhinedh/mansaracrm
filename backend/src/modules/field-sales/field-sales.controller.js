@@ -144,17 +144,19 @@ exports.getActiveVisit = async (req, res, next) => {
       return res.json({ success: true, hasActiveCheckIn: false, data: null });
     }
 
-    // Check if visit is from today / within 16 hours
+    // Auto-close any open visit from a previous IST calendar day
     const visitDate = new Date(activeVisit.checkInTime || activeVisit.createdAt);
-    const hoursOld = (Date.now() - visitDate.getTime()) / (1000 * 60 * 60);
-    if (hoursOld > 16) {
+    const istOffsetMs = 5.5 * 60 * 60 * 1000;
+    const istNow = new Date(Date.now() + istOffsetMs);
+    const todayStartIST = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), 0, 0, 0, 0) - istOffsetMs);
+    if (visitDate < todayStartIST) {
       // Auto-complete stale orphan visits from previous days
       await prisma.visit.update({
         where: { id: activeVisit.id },
         data: {
           status: 'COMPLETED',
           checkOutTime: new Date(),
-          outcome: 'Auto-closed stale visit'
+          outcome: 'Auto-closed stale visit from previous day'
         }
       });
       return res.json({ success: true, hasActiveCheckIn: false, data: null });
