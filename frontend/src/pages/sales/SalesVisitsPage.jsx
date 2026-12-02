@@ -815,8 +815,12 @@ export default function SalesVisitsPage() {
       const res = await axios.post('/field-sales/shops', payload);
       if (res.data?.success) {
         const newStore = res.data.data;
+        const assignedBeat = res.data.assignedBeat;
         setRegisterModalOpen(false);
         await fetchShops();
+        if (assignedBeat?.name) {
+          alert(`Shop registered & auto-assigned to Beat: ${assignedBeat.name}`);
+        }
 
         // Immediately Check-In to this newly registered shop and open its window!
         await handleCheckInToShop(newStore, 'First Visit & Store Onboarding');

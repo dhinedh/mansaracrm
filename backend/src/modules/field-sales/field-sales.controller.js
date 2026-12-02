@@ -1341,6 +1341,18 @@ exports.registerShopLead = async (req, res, next) => {
       googlePlaceId: googlePlaceId || undefined
     });
 
+    // Auto-assign Beat based on Location (Polygon / Radius) & Nearest Existing Shop
+    let assignedBeat = null;
+    try {
+      const { assignBeatByLocationAndNearestShop } = require('./beat.controller');
+      const assignResult = await assignBeatByLocationAndNearestShop(newStore);
+      if (assignResult?.assigned && assignResult.beat) {
+        assignedBeat = assignResult.beat;
+      }
+    } catch (beatErr) {
+      console.warn('Auto-assign beat on shop registration failed:', beatErr.message);
+    }
+
     // Invalidate cached shops so newly registered shop shows up immediately
     shopsCache.clear();
 
@@ -1368,7 +1380,14 @@ ${gstNumber ? `• *GSTIN:* ${gstNumber}\n` : ''}• *Registered By:* ${req.user
       targetUrl: 'https://crm.mansarafoods.com/admin/retail-stores'
     }).catch(err => console.warn('New store notification failed:', err.message));
 
-    res.status(201).json({ success: true, message: 'Shop registered successfully', data: newStore });
+    res.status(201).json({
+      success: true,
+      message: assignedBeat
+        ? `Shop registered and auto-assigned to ${assignedBeat.name}`
+        : 'Shop registered successfully',
+      data: newStore,
+      assignedBeat
+    });
   } catch (error) {
     next(error);
   }

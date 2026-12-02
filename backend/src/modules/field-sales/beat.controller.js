@@ -412,74 +412,122 @@ exports.removeStoreFromBeat = async (req, res, next) => {
   }
 };
 
-exports.autoAssignBeatForStore = async (req, res, next) => {
-  try {
-    const { storeId, latitude, longitude } = req.body;
-    const BeatModel = mongoose.model('Beat');
-    const StoreModel = mongoose.model('Store');
+async function assignBeatByLocationAndNearestShop(store, latOverride, lngOverride) {
+  const BeatModel = mongoose.model('Beat');
+  const StoreModel = mongoose.model('Store');
 
-    const store = storeId ? await StoreModel.findById(storeId) : null;
-    const lat = latitude != null ? Number(latitude) : store?.latitude;
-    const lng = longitude != null ? Number(longitude) : store?.longitude;
+  let lat = latOverride != null ? Number(latOverride) : store?.latitude;
+  let lng = lngOverride != null ? Number(lngOverride) : store?.longitude;
+  const hasGps = lat != null && lng != null && !Number.isNaN(lat) && !Number.isNaN(lng) && Math.abs(lat) > 1 && Math.abs(lng) > 1;
 
-    if (lat == null || lng == null) {
-      return res.json({ success: true, assigned: false, reason: 'NO_GPS', message: 'GPS unavailable — placed in Unassigned queue' });
+  if (!hasGps) {
+    const pinKey = String(store?.pincode || '').trim();
+    const fallback = PIN_COORDS_FALLBACK[pinKey];
+    if (fallback) {
+      [lat, lng] = fallback;
+    } else {
+      return { assigned: false, reason: 'NO_GPS', message: 'Location unavailable — placed in Unassigned queue' };
     }
+  }
 
-    const activeBeats = await BeatModel.find({ status: 'ACTIVE' });
-    let matchedBeat = null;
+  const activeBeats = await BeatModel.find({ status: 'ACTIVE' })
+    .populate('stores', 'name pincode latitude longitude');
+  let matchedBeat = null;
+  let matchedBy = null;
 
-    // 1. Polygon Geofencing Match
-    const polygonMatches = activeBeats.filter(b => pointInPolygon(lat, lng, b.boundary?.polygon));
-    if (polygonMatches.length >= 1) {
-      matchedBeat = polygonMatches[0];
-    }
+  // 1. Polygon Geofencing Match
+  const polygonMatches = activeBeats.filter(b => pointInPolygon(lat, lng, b.boundary?.polygon));
+  if (polygonMatches.length >= 1) {
+    matchedBeat = polygonMatches[0];
+    matchedBy = 'POLYGON';
+  }
 
-    // 2. Radius Fallback Match
-    if (!matchedBeat) {
-      let bestDist = Infinity;
-      for (const b of activeBeats) {
-        if (b.boundary?.centerLat != null && b.boundary?.centerLng != null) {
-          const d = haversineKm(lat, lng, b.boundary.centerLat, b.boundary.centerLng);
-          const rad = b.boundary.radiusKm || 5;
-          if (d <= rad && d < bestDist) {
-            bestDist = d;
-            matchedBeat = b;
-          }
+  // 2. Radius Fallback Match
+  if (!matchedBeat) {
+    let bestDist = Infinity;
+    for (const b of activeBeats) {
+      if (b.boundary?.centerLat != null && b.boundary?.centerLng != null) {
+        const d = haversineKm(lat, lng, b.boundary.centerLat, b.boundary.centerLng);
+        const rad = b.boundary.radiusKm || 5;
+        if (d <= rad && d < bestDist) {
+          bestDist = d;
+          matchedBeat = b;
+          matchedBy = 'RADIUS';
         }
       }
     }
+  }
 
-    if (!matchedBeat) {
-      return res.json({
-        success: true,
-        assigned: false,
-        reason: 'OUTSIDE_BEATS',
-        message: 'Store is outside all Beat boundaries — placed in Unassigned queue'
-      });
-    }
-
-    if (store) {
-      await BeatModel.updateMany({ _id: { $ne: matchedBeat._id } }, { $pull: { stores: store._id, plannedRoute: { storeId: store._id } } });
-      if (!matchedBeat.stores.some(s => String(s) === String(store._id))) {
-        matchedBeat.stores.push(store._id);
+  // 3. Nearest Existing Shop Check (within 10 km or matching pincode)
+  if (!matchedBeat) {
+    let bestShopDist = Infinity;
+    const storePin = String(store?.pincode || '').trim();
+    for (const b of activeBeats) {
+      for (const s of (b.stores || [])) {
+        if (store && String(s._id) === String(store._id)) continue;
+        const samePin = storePin && String(s.pincode || '').trim() === storePin;
+        const [sLat, sLng] = getEffectiveCoords(s);
+        const d = haversineKm(lat, lng, sLat, sLng);
+        if ((d <= 10 || samePin) && d < bestShopDist) {
+          bestShopDist = d;
+          matchedBeat = b;
+          matchedBy = samePin && d > 10 ? 'PINCODE' : 'NEAREST_SHOP';
+        }
       }
-      store.primaryBeatId = matchedBeat._id;
-      await store.save();
-
-      const stores = await StoreModel.find({ _id: { $in: matchedBeat.stores } }).select('name latitude longitude');
-      const metrics = computeRouteMetrics(stores);
-      matchedBeat.plannedRoute = metrics.plannedRoute;
-      matchedBeat.estimatedDistanceKm = metrics.estimatedDistanceKm;
-      matchedBeat.estimatedDurationMin = metrics.estimatedDurationMin;
-      await matchedBeat.save();
     }
+  }
 
-    res.json({
-      success: true,
-      assigned: true,
-      beat: { _id: matchedBeat._id, name: matchedBeat.name, code: matchedBeat.code, storeCount: matchedBeat.stores.length }
-    });
+  if (!matchedBeat) {
+    return {
+      assigned: false,
+      reason: 'OUTSIDE_BEATS',
+      message: 'Store is outside all Beat boundaries and nearby shops — placed in Unassigned queue'
+    };
+  }
+
+  if (store) {
+    await BeatModel.updateMany(
+      { _id: { $ne: matchedBeat._id } },
+      { $pull: { stores: store._id, plannedRoute: { storeId: store._id } } }
+    );
+    const existingStoreIds = (matchedBeat.stores || []).map(s => (typeof s === 'object' ? s._id : s));
+    if (!existingStoreIds.some(id => String(id) === String(store._id))) {
+      existingStoreIds.push(store._id);
+    }
+    matchedBeat.stores = existingStoreIds;
+    store.primaryBeatId = matchedBeat._id;
+    await store.save();
+
+    const fullStores = await StoreModel.find({ _id: { $in: existingStoreIds } }).select('name pincode latitude longitude');
+    const ordered = nearestNeighborOptimize(fullStores);
+    const metrics = computeRouteMetrics(ordered);
+    matchedBeat.plannedRoute = metrics.plannedRoute;
+    matchedBeat.estimatedDistanceKm = metrics.estimatedDistanceKm;
+    matchedBeat.estimatedDurationMin = metrics.estimatedDurationMin;
+    await matchedBeat.save();
+  }
+
+  return {
+    assigned: true,
+    matchedBy,
+    beat: {
+      _id: matchedBeat._id,
+      name: matchedBeat.name,
+      code: matchedBeat.code,
+      storeCount: matchedBeat.stores.length
+    }
+  };
+}
+
+exports.assignBeatByLocationAndNearestShop = assignBeatByLocationAndNearestShop;
+
+exports.autoAssignBeatForStore = async (req, res, next) => {
+  try {
+    const { storeId, latitude, longitude } = req.body;
+    const StoreModel = mongoose.model('Store');
+    const store = storeId ? await StoreModel.findById(storeId) : null;
+    const result = await assignBeatByLocationAndNearestShop(store, latitude, longitude);
+    res.json({ success: true, ...result });
   } catch (error) {
     next(error);
   }
