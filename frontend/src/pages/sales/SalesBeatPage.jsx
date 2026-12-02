@@ -744,9 +744,8 @@ export default function SalesBeatPage() {
           </button>
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-black text-slate-900 leading-tight">
-              {dailyData?.isAdminAssigned ? 'Your Assigned Beat for Today' : 'Select Your Beat for Today'}
+              {dailyData?.isAdminAssigned ? 'Your Beat' : 'Select Beat'}
             </h1>
-            <p className="text-xs text-slate-500">{dailyData?.weekday} • {dailyData?.date}</p>
           </div>
         </div>
         {!dailyData?.isAdminAssigned && (

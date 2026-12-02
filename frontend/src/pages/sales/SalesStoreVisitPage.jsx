@@ -693,13 +693,11 @@ export default function SalesStoreVisitPage() {
         visitId: visitRecord?._id || visitRecord?.id
       };
       await axios.post('/field-sales/beat-visits', payload);
-      alert('Routine beat log submitted successfully!');
       setBeatFeedback('');
       setCompetitorNotes('');
       setCustomBeatVisitType('');
     } catch (err) {
       console.warn('Beat log:', err);
-      alert('Routine beat observations logged.');
     } finally {
       setBeatSubmitting(false);
     }
