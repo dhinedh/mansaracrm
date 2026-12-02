@@ -203,25 +203,6 @@ exports.checkInVisit = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Mandatory Check-In: GPS coordinates (latitude & longitude) are required.' });
     }
 
-    // Mandatory Start Beat before shop check-in for salespersons
-    if (req.user.role === 'SALESPERSON') {
-      const BeatSessionModel = mongoose.model('BeatSession');
-      const istOffsetMs = 5.5 * 60 * 60 * 1000;
-      const todayIst = new Date(Date.now() + istOffsetMs).toISOString().split('T')[0];
-      const activeBeat = await BeatSessionModel.findOne({
-        salespersonId: req.user.id,
-        date: todayIst,
-        status: 'IN_PROGRESS'
-      }).lean();
-      if (!activeBeat) {
-        return res.status(400).json({
-          success: false,
-          code: 'BEAT_NOT_STARTED',
-          message: "Please start today's Beat before checking in to a shop."
-        });
-      }
-    }
-
     let resolvedPurpose = purpose;
     if (!resolvedPurpose || resolvedPurpose === 'AUTO') {
       if (isNewStore) {
@@ -282,6 +263,73 @@ exports.checkInVisit = async (req, res, next) => {
           outcome: 'Checked In - Visit Pending checkout'
         }
       });
+    }
+
+    // Auto-note & update today's Beat route based on this GPS Check-In
+    if (storeId && mongoose.Types.ObjectId.isValid(storeId)) {
+      try {
+        const BeatSessionModel = mongoose.model('BeatSession');
+        const BeatModel = mongoose.model('Beat');
+        const StoreModel = mongoose.model('Store');
+        const istOffsetMs = 5.5 * 60 * 60 * 1000;
+        const todayIst = new Date(Date.now() + istOffsetMs).toISOString().split('T')[0];
+
+        let activeSession = await BeatSessionModel.findOne({
+          salespersonId: req.user.id,
+          date: todayIst,
+          status: 'IN_PROGRESS'
+        });
+
+        if (!activeSession) {
+          // Find Beat containing this store (or auto-assign by location/nearest shop)
+          const storeDoc = await StoreModel.findById(storeId);
+          let beat = await BeatModel.findOne({ status: 'ACTIVE', stores: storeId });
+          if (!beat && storeDoc) {
+            const { assignBeatByLocationAndNearestShop } = require('./beat.controller');
+            const assignRes = await assignBeatByLocationAndNearestShop(storeDoc, latitude, longitude);
+            if (assignRes?.assigned && assignRes.beat?._id) {
+              beat = await BeatModel.findById(assignRes.beat._id);
+            }
+          }
+          if (beat) {
+            const plannedStops = (beat.plannedRoute && beat.plannedRoute.length > 0)
+              ? beat.plannedRoute.map(r => ({ storeId: r.storeId, sequence: r.sequence }))
+              : (beat.stores || []).map((sId, idx) => ({ storeId: sId, sequence: idx + 1 }));
+            activeSession = await BeatSessionModel.create({
+              beatId: beat._id,
+              salespersonId: req.user.id,
+              date: todayIst,
+              startTime: new Date(),
+              startLat: parseFloat(latitude),
+              startLng: parseFloat(longitude),
+              status: 'IN_PROGRESS',
+              plannedStops,
+              actualStops: []
+            });
+          }
+        }
+
+        if (activeSession) {
+          let seq = activeSession.plannedStops.find(p => String(p.storeId) === String(storeId))?.sequence;
+          if (!seq) {
+            seq = activeSession.plannedStops.length + 1;
+            activeSession.plannedStops.push({ storeId, sequence: seq });
+          }
+          const alreadyLogged = activeSession.actualStops.some(a => String(a.storeId) === String(storeId));
+          if (!alreadyLogged) {
+            activeSession.actualStops.push({
+              storeId,
+              sequence: seq,
+              visitId: visit?.id ? String(visit.id) : '',
+              visitedAt: new Date(),
+              skipped: false
+            });
+          }
+          await activeSession.save();
+        }
+      } catch (beatSyncErr) {
+        console.warn('Auto-update beat on check-in failed:', beatSyncErr.message);
+      }
     }
 
     // Notify Admin of Store Visit Check-in
