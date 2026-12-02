@@ -129,8 +129,8 @@ export default function SalesBeatPage() {
       const hasValidGps = st.latitude != null && st.longitude != null && !Number.isNaN(lat) && !Number.isNaN(lng) && Math.abs(lat) > 1 && Math.abs(lng) > 1;
       if (!hasValidGps) {
         const base = PIN_COORDS[String(st.pincode || '').trim()] || [13.0695, 80.1304];
-        const angle = idx * 1.15;
-        const radius = 0.0022 * (1 + Math.floor(idx / 6) * 0.5);
+        const angle = (idx / Math.max(mapStops.length, 1)) * Math.PI * 1.65;
+        const radius = 0.0018;
         lat = base[0] + radius * Math.cos(angle);
         lng = base[1] + radius * Math.sin(angle);
       }

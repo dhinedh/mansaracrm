@@ -70,29 +70,87 @@ function computeRouteMetrics(orderedStores) {
   };
 }
 
+const PIN_COORDS_FALLBACK = {
+  '600077': [13.0695, 80.1304],
+  '600056': [13.0473, 80.0945],
+  '600050': [13.0878, 80.1774],
+  '600037': [13.0853, 80.1752],
+  '600040': [13.0850, 80.2101],
+  '600101': [13.0891, 80.1945],
+  '600110': [13.1488, 80.2306],
+  '600001': [13.0951, 80.2879],
+  '600017': [13.0418, 80.2341],
+  '600078': [13.0405, 80.2008],
+  '600095': [13.0692, 80.1636],
+  '600122': [13.0410, 80.1112],
+  '600125': [13.0258, 80.1558],
+  '603210': [12.8336, 80.0685]
+};
+
+function getEffectiveCoords(store) {
+  if (!store) return [13.0695, 80.1304];
+  const lat = Number(store.latitude);
+  const lng = Number(store.longitude);
+  if (
+    store.latitude != null && store.longitude != null &&
+    !Number.isNaN(lat) && !Number.isNaN(lng) &&
+    Math.abs(lat) > 1 && Math.abs(lng) > 1
+  ) {
+    return [lat, lng];
+  }
+  return PIN_COORDS_FALLBACK[String(store.pincode || '').trim()] || [13.0695, 80.1304];
+}
+
+function twoOptUncross(ordered) {
+  if (!ordered || ordered.length <= 3) return ordered;
+  const route = [...ordered];
+  let improved = true;
+  let guard = 0;
+  while (improved && guard < 50) {
+    improved = false;
+    guard++;
+    for (let i = 0; i < route.length - 2; i++) {
+      for (let j = i + 2; j < route.length - 1; j++) {
+        const [aLat, aLng] = getEffectiveCoords(route[i]);
+        const [bLat, bLng] = getEffectiveCoords(route[i + 1]);
+        const [cLat, cLng] = getEffectiveCoords(route[j]);
+        const [dLat, dLng] = getEffectiveCoords(route[j + 1]);
+        const cur = haversineKm(aLat, aLng, bLat, bLng) + haversineKm(cLat, cLng, dLat, dLng);
+        const swapped = haversineKm(aLat, aLng, cLat, cLng) + haversineKm(bLat, bLng, dLat, dLng);
+        if (swapped + 0.001 < cur) {
+          const rev = route.slice(i + 1, j + 1).reverse();
+          route.splice(i + 1, j - i, ...rev);
+          improved = true;
+        }
+      }
+    }
+  }
+  return route;
+}
+
 function nearestNeighborOptimize(stores, startLat, startLng) {
   if (!stores || stores.length <= 1) return stores || [];
   const remaining = [...stores];
   const ordered = [];
 
-  let curLat = startLat != null ? Number(startLat) : Number(remaining[0].latitude || 0);
-  let curLng = startLng != null ? Number(startLng) : Number(remaining[0].longitude || 0);
+  let curLat;
+  let curLng;
 
-  if (startLat == null || startLng == null) {
+  if (startLat != null && startLng != null) {
+    curLat = Number(startLat);
+    curLng = Number(startLng);
+  } else {
     const first = remaining.shift();
     ordered.push(first);
-    curLat = Number(first.latitude || 0);
-    curLng = Number(first.longitude || 0);
+    [curLat, curLng] = getEffectiveCoords(first);
   }
 
   while (remaining.length > 0) {
     let bestIdx = 0;
     let bestDist = Infinity;
     for (let i = 0; i < remaining.length; i++) {
-      const s = remaining[i];
-      const d = (s.latitude != null && s.longitude != null)
-        ? haversineKm(curLat, curLng, s.latitude, s.longitude)
-        : 99999;
+      const [sLat, sLng] = getEffectiveCoords(remaining[i]);
+      const d = haversineKm(curLat, curLng, sLat, sLng);
       if (d < bestDist) {
         bestDist = d;
         bestIdx = i;
@@ -100,12 +158,9 @@ function nearestNeighborOptimize(stores, startLat, startLng) {
     }
     const chosen = remaining.splice(bestIdx, 1)[0];
     ordered.push(chosen);
-    if (chosen.latitude != null && chosen.longitude != null) {
-      curLat = Number(chosen.latitude);
-      curLng = Number(chosen.longitude);
-    }
+    [curLat, curLng] = getEffectiveCoords(chosen);
   }
-  return ordered;
+  return twoOptUncross(ordered);
 }
 
 function todayStr() {
@@ -830,20 +885,31 @@ exports.startBeatSession = async (req, res, next) => {
       return res.json({ success: true, message: 'Beat session already in progress', data: existingActive });
     }
 
-    let beat = await BeatModel.findById(beatId).populate('stores', 'name address city phone latitude longitude');
+    let beat = await BeatModel.findById(beatId).populate('stores', 'name address city phone pincode latitude longitude');
     if (!beat) return res.status(404).json({ success: false, message: 'Beat not found' });
 
     // If a 0-store duplicate Beat was selected, resolve to the populated Beat with the same normalized name
     if ((beat.stores || []).length === 0 && (beat.plannedRoute || []).length === 0) {
       const targetKey = normalizeBeatKey(beat.name);
-      const candidates = await BeatModel.find({ status: 'ACTIVE' }).populate('stores', 'name address city phone latitude longitude');
+      const candidates = await BeatModel.find({ status: 'ACTIVE' }).populate('stores', 'name address city phone pincode latitude longitude');
       const populated = candidates.find(c => normalizeBeatKey(c.name) === targetKey && (c.stores || []).length > 0);
       if (populated) beat = populated;
     }
 
-    let plannedStops = (beat.plannedRoute && beat.plannedRoute.length > 0)
-      ? beat.plannedRoute.map(r => ({ storeId: r.storeId, sequence: r.sequence }))
-      : beat.stores.map((s, idx) => ({ storeId: s._id, sequence: idx + 1 }));
+    let plannedStops;
+    if (beat.plannedRoute && beat.plannedRoute.length > 0) {
+      // Re-optimize remaining stops after Stop #1 if Admin locked Stop #1, or full nearest-shop order
+      const storeById = new Map((beat.stores || []).map(s => [String(s._id), s]));
+      const routeStores = beat.plannedRoute.map(r => storeById.get(String(r.storeId))).filter(Boolean);
+      const first = routeStores[0];
+      const rest = routeStores.slice(1);
+      const optimizedRest = first ? nearestNeighborOptimize(rest, ...getEffectiveCoords(first)) : [];
+      const finalStores = first ? [first, ...optimizedRest] : nearestNeighborOptimize(beat.stores || [], latitude, longitude);
+      plannedStops = finalStores.map((s, idx) => ({ storeId: s._id, sequence: idx + 1 }));
+    } else {
+      const optimized = nearestNeighborOptimize(beat.stores || [], latitude, longitude);
+      plannedStops = optimized.map((s, idx) => ({ storeId: s._id, sequence: idx + 1 }));
+    }
 
     // If Admin allocated a specific number of shops to visit today, slice plannedStops accordingly
     const dailyAssignment = await BeatAssignmentModel.findOne({ salespersonId: userId, date });
@@ -887,7 +953,7 @@ exports.getActiveBeatSession = async (req, res, next) => {
     const session = await BeatSessionModel.findOne({ salespersonId: userId, date, status: 'IN_PROGRESS' })
       .populate({
         path: 'beatId',
-        populate: { path: 'stores', select: 'name address city phone latitude longitude visitFrequency storePriority' }
+        populate: { path: 'stores', select: 'name address city phone pincode latitude longitude visitFrequency storePriority' }
       });
 
     if (!session) {
