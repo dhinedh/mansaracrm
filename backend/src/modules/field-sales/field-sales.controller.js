@@ -1377,26 +1377,80 @@ exports.getShops = async (req, res, next) => {
       .limit(500)
       .lean();
 
-    // Deduplicate near-identical store names (e.g. Thawa mart vs THAWA MART), keeping the richest record
+    // Deduplicate near-identical store names (e.g. Thawa mart vs THAWA MART), keeping the record with stock/invoices first
     const normShopKey = (s) => String(s || '')
       .toLowerCase()
       .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
       .replace(/[^a-z0-9]/g, '');
-    const shopScore = (st) =>
-      (st.latitude != null && st.longitude != null ? 100 : 0) +
-      (st.isLocationVerified ? 50 : 0) +
-      (st.gstNumber ? 20 : 0) +
-      (st.phone && !String(st.phone).includes('9840000000') ? 10 : 0) +
-      (st.address ? 5 : 0);
-    const dedupMap = new Map();
+
+    const groupedByKey = new Map();
     for (const st of rawStores) {
       const k = normShopKey(st.name) || String(st.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') || String(st._id);
-      const prev = dedupMap.get(k);
-      if (!prev || shopScore(st) > shopScore(prev)) {
-        dedupMap.set(k, st);
+      if (!groupedByKey.has(k)) groupedByKey.set(k, []);
+      groupedByKey.get(k).push(st);
+    }
+
+    const dupStoreIds = [];
+    for (const list of groupedByKey.values()) {
+      if (list.length > 1) {
+        for (const st of list) dupStoreIds.push(st._id);
       }
     }
-    let stores = Array.from(dedupMap.values());
+
+    const ssMap = new Map();
+    const invMap = new Map();
+    if (dupStoreIds.length > 0) {
+      const StoreStockModel = mongoose.model('StoreStock');
+      const InvoiceModel = mongoose.model('Invoice');
+      const [ssAgg, invAgg] = await Promise.all([
+        StoreStockModel.aggregate([
+          { $match: { storeId: { $in: dupStoreIds } } },
+          { $group: { _id: '$storeId', skus: { $sum: 1 }, units: { $sum: '$currentStock' } } }
+        ]),
+        InvoiceModel.aggregate([
+          { $match: { storeId: { $in: dupStoreIds }, status: { $nin: ['CANCELLED', 'INVALID', 'DELETED'] } } },
+          { $group: { _id: '$storeId', count: { $sum: 1 } } }
+        ])
+      ]);
+      for (const x of ssAgg) ssMap.set(String(x._id), x);
+      for (const x of invAgg) invMap.set(String(x._id), x.count);
+    }
+
+    const shopScore = (st) => {
+      const id = String(st._id);
+      const ss = ssMap.get(id);
+      const invCount = invMap.get(id) || 0;
+      return (
+        (ss && ss.units > 0 ? 100000 : 0) +
+        (ss ? ss.skus * 1000 : 0) +
+        invCount * 5000 +
+        (st.latitude != null && st.longitude != null ? 100 : 0) +
+        (st.isLocationVerified ? 50 : 0) +
+        (st.gstNumber ? 20 : 0) +
+        (st.phone && !String(st.phone).includes('9840000000') ? 10 : 0) +
+        (st.address ? 5 : 0)
+      );
+    };
+
+    let stores = [];
+    for (const list of groupedByKey.values()) {
+      if (list.length === 1) {
+        stores.push(list[0]);
+        continue;
+      }
+      list.sort((a, b) => shopScore(b) - shopScore(a));
+      const best = { ...list[0] };
+      if ((best.latitude == null || best.longitude == null)) {
+        const withGps = list.find(s => s.latitude != null && s.longitude != null);
+        if (withGps) {
+          best.latitude = withGps.latitude;
+          best.longitude = withGps.longitude;
+          best.isLocationVerified = withGps.isLocationVerified;
+          best.locationStatus = withGps.locationStatus;
+        }
+      }
+      stores.push(best);
+    }
 
     // If salesperson GPS coordinates are provided, compute distance in meters and sort by proximity
     if (lat && lng) {
