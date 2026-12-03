@@ -868,62 +868,143 @@ exports.deleteStore = async (req, res, next) => {
   }
 };
 
+async function scanDuplicateStoreGroups() {
+  const StoreModel = mongoose.model('Store');
+  const InvoiceModel = mongoose.model('Invoice');
+  const StoreStockModel = mongoose.model('StoreStock');
+  const VisitModel = mongoose.model('Visit');
+  const FieldOrderModel = mongoose.model('FieldSalesOrder');
+
+  const [stores, invAgg, ssAgg, visAgg, ordAgg] = await Promise.all([
+    StoreModel.find({ isActive: { $ne: false } }).select('name phone city address classification createdAt').lean(),
+    InvoiceModel.aggregate([
+      { $match: { status: { $nin: ['CANCELLED', 'INVALID', 'DELETED'] }, storeId: { $ne: null } } },
+      { $group: { _id: '$storeId', count: { $sum: 1 } } }
+    ]),
+    StoreStockModel.aggregate([
+      { $group: { _id: '$storeId', skus: { $sum: 1 }, units: { $sum: '$currentStock' } } }
+    ]),
+    VisitModel.aggregate([
+      { $match: { storeId: { $ne: null } } },
+      { $group: { _id: '$storeId', count: { $sum: 1 } } }
+    ]),
+    FieldOrderModel.aggregate([
+      { $match: { storeId: { $ne: null } } },
+      { $group: { _id: '$storeId', count: { $sum: 1 } } }
+    ])
+  ]);
+
+  const invMap = new Map(invAgg.map(x => [String(x._id), x.count]));
+  const ssMap = new Map(ssAgg.map(x => [String(x._id), x]));
+  const visMap = new Map(visAgg.map(x => [String(x._id), x.count]));
+  const ordMap = new Map(ordAgg.map(x => [String(x._id), x.count]));
+
+  const norm = (s) => String(s || '')
+    .toLowerCase()
+    .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+
+  const groups = new Map();
+  for (const s of stores) {
+    const k = norm(s.name) || String(s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!k) continue;
+    if (!groups.has(k)) groups.set(k, []);
+    const ss = ssMap.get(String(s._id));
+    const invoiceCount = invMap.get(String(s._id)) || 0;
+    const stockSkus = ss ? ss.skus : 0;
+    const stockUnits = ss ? ss.units : 0;
+    const visitCount = visMap.get(String(s._id)) || 0;
+    const orderCount = ordMap.get(String(s._id)) || 0;
+    groups.get(k).push({
+      id: String(s._id),
+      name: s.name,
+      phone: s.phone || '',
+      city: s.city || '',
+      address: s.address || '',
+      classification: s.classification || 'RETAIL',
+      invoiceCount,
+      stockSkus,
+      stockUnits,
+      visitCount,
+      orderCount,
+      hasData: (invoiceCount + stockSkus + stockUnits + visitCount + orderCount) > 0,
+      createdAt: s.createdAt
+    });
+  }
+
+  const score = (st) =>
+    st.invoiceCount * 10000 +
+    st.stockUnits * 100 +
+    st.orderCount * 20 +
+    st.visitCount * 10 +
+    (st.phone ? 2 : 0) +
+    (st.address ? 1 : 0);
+
+  const duplicateGroups = [];
+  for (const [key, list] of groups.entries()) {
+    if (list.length > 1) {
+      list.sort((a, b) => score(b) - score(a));
+      duplicateGroups.push({ key, stores: list, suggestedTargetId: list[0].id });
+    }
+  }
+  return duplicateGroups;
+}
+
 // Scan active stores for near-duplicate names (e.g. Thawa mart vs THAWA MART, Garuda Super Market vs GARUDA SUPERMARKET)
 exports.getDuplicateStores = async (req, res, next) => {
   try {
+    const duplicateGroups = await scanDuplicateStoreGroups();
+    res.json({ success: true, data: duplicateGroups });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Remove duplicate stores that have zero data (no invoices, stock, visits, or orders), keeping the primary store
+exports.removeEmptyDuplicateStores = async (req, res, next) => {
+  try {
     const StoreModel = mongoose.model('Store');
-    const InvoiceModel = mongoose.model('Invoice');
-    const StoreStockModel = mongoose.model('StoreStock');
+    const BeatModel = mongoose.model('Beat');
 
-    const [stores, invAgg, ssAgg] = await Promise.all([
-      StoreModel.find({ isActive: { $ne: false } }).select('name phone city address classification createdAt').lean(),
-      InvoiceModel.aggregate([
-        { $match: { status: { $nin: ['CANCELLED', 'INVALID', 'DELETED'] }, storeId: { $ne: null } } },
-        { $group: { _id: '$storeId', count: { $sum: 1 } } }
-      ]),
-      StoreStockModel.aggregate([
-        { $group: { _id: '$storeId', skus: { $sum: 1 }, units: { $sum: '$currentStock' } } }
-      ])
-    ]);
+    const duplicateGroups = await scanDuplicateStoreGroups();
+    const idsToDelete = [];
 
-    const invMap = new Map(invAgg.map(x => [String(x._id), x.count]));
-    const ssMap = new Map(ssAgg.map(x => [String(x._id), x]));
-
-    const norm = (s) => String(s || '')
-      .toLowerCase()
-      .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
-      .replace(/[^a-z0-9]/g, '');
-
-    const groups = new Map();
-    for (const s of stores) {
-      const k = norm(s.name) || String(s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (!k) continue;
-      if (!groups.has(k)) groups.set(k, []);
-      const ss = ssMap.get(String(s._id));
-      groups.get(k).push({
-        id: String(s._id),
-        name: s.name,
-        phone: s.phone || '',
-        city: s.city || '',
-        address: s.address || '',
-        classification: s.classification || 'RETAIL',
-        invoiceCount: invMap.get(String(s._id)) || 0,
-        stockSkus: ss ? ss.skus : 0,
-        stockUnits: ss ? ss.units : 0,
-        createdAt: s.createdAt
-      });
-    }
-
-    const duplicateGroups = [];
-    for (const [key, list] of groups.entries()) {
-      if (list.length > 1) {
-        // Sort so store with most invoices/stock is suggested first as primary
-        list.sort((a, b) => (b.invoiceCount * 1000 + b.stockUnits) - (a.invoiceCount * 1000 + a.stockUnits));
-        duplicateGroups.push({ key, stores: list, suggestedTargetId: list[0].id });
+    for (const group of duplicateGroups) {
+      const targetId = group.suggestedTargetId;
+      for (const st of group.stores) {
+        if (st.id !== targetId && !st.hasData) {
+          idsToDelete.push(st.id);
+        }
       }
     }
 
-    res.json({ success: true, data: duplicateGroups });
+    if (idsToDelete.length > 0) {
+      await Promise.all([
+        BeatModel.updateMany({ stores: { $in: idsToDelete } }, { $pull: { stores: { $in: idsToDelete } } }),
+        BeatModel.updateMany({ storeIds: { $in: idsToDelete } }, { $pull: { storeIds: { $in: idsToDelete } } }),
+        StoreModel.deleteMany({ _id: { $in: idsToDelete } })
+      ]);
+
+      try { require('../field-sales/field-sales.controller').clearShopsCache(); } catch (e) {}
+
+      await logAudit({
+        userId: req.user.id,
+        action: 'DELETE',
+        entity: 'Store',
+        recordTitle: 'Empty Duplicate Stores Cleanup',
+        details: `Removed ${idsToDelete.length} empty duplicate store(s) with no data`,
+        req
+      });
+    }
+
+    const remainingGroups = await scanDuplicateStoreGroups();
+    res.json({
+      success: true,
+      message: idsToDelete.length > 0
+        ? `Removed ${idsToDelete.length} empty duplicate shop(s) with no data`
+        : 'No empty duplicate shops found',
+      data: { removedCount: idsToDelete.length, remainingGroups }
+    });
   } catch (error) {
     next(error);
   }

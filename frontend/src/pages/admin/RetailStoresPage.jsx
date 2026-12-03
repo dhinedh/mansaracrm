@@ -431,6 +431,28 @@ export default function RetailStoresPage() {
     }
   };
 
+  const handleRemoveEmptyDuplicates = async () => {
+    if (duplicateGroups.length === 0) return;
+    setDupMerging(true);
+    try {
+      const res = await axios.post('/stores/remove-empty-duplicates');
+      if (res.data?.success) {
+        const remaining = res.data.data?.remainingGroups || [];
+        setMessage({ text: res.data.message || 'Removed empty duplicate shops!', type: 'success' });
+        setDuplicateGroups(remaining);
+        const defaults = {};
+        remaining.forEach(g => { defaults[g.key] = g.suggestedTargetId; });
+        setSelectedTargets(defaults);
+        if (remaining.length === 0) setShowDuplicatesModal(false);
+        fetchStores();
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to remove empty duplicates');
+    } finally {
+      setDupMerging(false);
+    }
+  };
+
   const handleMergeAllGroups = async () => {
     if (duplicateGroups.length === 0) return;
     setDupMerging(true);
@@ -1762,8 +1784,17 @@ export default function RetailStoresPage() {
                                 </div>
                               </div>
                               <div className="text-right shrink-0 font-mono text-[11px]">
-                                <div className="font-bold text-slate-800">{st.invoiceCount} inv</div>
-                                <div className="text-slate-500">{st.stockUnits} units ({st.stockSkus} SKUs)</div>
+                                <div className="font-bold text-slate-800">
+                                  {st.invoiceCount} inv{st.orderCount ? ` • ${st.orderCount} ord` : ''}{st.visitCount ? ` • ${st.visitCount} vis` : ''}
+                                </div>
+                                <div className="text-slate-500">
+                                  {st.stockUnits} units ({st.stockSkus} SKUs)
+                                  {!isTarget && st.hasData === false && (
+                                    <span className="ml-1.5 text-[9px] font-black text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                                      NO DATA
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </label>
                           );
@@ -1783,6 +1814,14 @@ export default function RetailStoresPage() {
                   className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 font-bold text-xs cursor-pointer"
                 >
                   Close
+                </button>
+                <button
+                  type="button"
+                  disabled={dupMerging}
+                  onClick={handleRemoveEmptyDuplicates}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs cursor-pointer disabled:opacity-50"
+                >
+                  {dupMerging ? 'Cleaning...' : 'Remove Empty Duplicates'}
                 </button>
                 <button
                   type="button"
