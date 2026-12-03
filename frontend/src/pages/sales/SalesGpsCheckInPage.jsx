@@ -503,6 +503,17 @@ export default function SalesGpsCheckInPage() {
     e.preventDefault();
     setRegisterSubmitting(true);
     try {
+      let lat = currentCoords?.latitude;
+      let lng = currentCoords?.longitude;
+      if ((lat == null || lng == null) && navigator.geolocation) {
+        try {
+          const pos = await new Promise((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 5000 })
+          );
+          lat = pos.coords.latitude;
+          lng = pos.coords.longitude;
+        } catch (_) {}
+      }
       const payload = {
         name: newShopName,
         ownerName: newShopOwner,
@@ -511,8 +522,8 @@ export default function SalesGpsCheckInPage() {
         city: newShopCity,
         pincode: newShopPincode,
         category: newShopCategory,
-        latitude: currentCoords?.latitude,
-        longitude: currentCoords?.longitude,
+        latitude: lat,
+        longitude: lng,
         source: 'GPS_FIELD_APP'
       };
 
@@ -523,13 +534,13 @@ export default function SalesGpsCheckInPage() {
         try {
           await axios.post('/field-sales/stores/auto-assign-beat', {
             storeId: createdShop._id,
-            latitude: currentCoords?.latitude,
-            longitude: currentCoords?.longitude
+            latitude: lat,
+            longitude: lng
           });
         } catch (e) {}
         setRegisterModalOpen(false);
         // Refresh shops list
-        await fetchShops(currentCoords?.latitude, currentCoords?.longitude);
+        await fetchShops(lat, lng);
         // Prompt immediate check-in for the newly registered shop (Initial Visit)
         handleStartCheckIn(createdShop, true);
       }

@@ -823,6 +823,17 @@ export default function SalesVisitsPage() {
 
     setRegisterSubmitting(true);
     try {
+      let lat = currentCoords?.latitude;
+      let lng = currentCoords?.longitude;
+      if ((lat == null || lng == null) && navigator.geolocation) {
+        try {
+          const pos = await new Promise((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 5000 })
+          );
+          lat = pos.coords.latitude;
+          lng = pos.coords.longitude;
+        } catch (_) {}
+      }
       const payload = {
         name: newShopName,
         ownerName: newShopOwner || newShopName,
@@ -832,8 +843,8 @@ export default function SalesVisitsPage() {
         pincode: newShopPincode,
         gstNumber: newShopGst.trim().toUpperCase() || undefined,
         category: newShopCategory,
-        latitude: currentCoords?.latitude,
-        longitude: currentCoords?.longitude,
+        latitude: lat,
+        longitude: lng,
         locationName: geoAddress?.street || geoAddress?.city
       };
 

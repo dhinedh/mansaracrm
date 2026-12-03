@@ -1357,7 +1357,7 @@ exports.getShops = async (req, res, next) => {
       return res.json({ success: true, data: cachedEntry.data, cached: true });
     }
 
-    const query = {};
+    const query = { isActive: { $ne: false } };
 
     if (search) {
       query.$or = [
@@ -1370,12 +1370,33 @@ exports.getShops = async (req, res, next) => {
     if (category) query.category = category;
 
     const StoreModel = mongoose.model('Store');
-    let stores = await StoreModel.find(query)
-      .select('name ownerName phone address city state pincode category latitude longitude dealer')
+    const rawStores = await StoreModel.find(query)
+      .select('name ownerName phone address city state pincode gstNumber category latitude longitude isLocationVerified locationStatus dealer')
       .populate('dealer', 'companyName phone')
       .sort({ updatedAt: -1 })
-      .limit(100)
+      .limit(500)
       .lean();
+
+    // Deduplicate near-identical store names (e.g. Thawa mart vs THAWA MART), keeping the richest record
+    const normShopKey = (s) => String(s || '')
+      .toLowerCase()
+      .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    const shopScore = (st) =>
+      (st.latitude != null && st.longitude != null ? 100 : 0) +
+      (st.isLocationVerified ? 50 : 0) +
+      (st.gstNumber ? 20 : 0) +
+      (st.phone && !String(st.phone).includes('9840000000') ? 10 : 0) +
+      (st.address ? 5 : 0);
+    const dedupMap = new Map();
+    for (const st of rawStores) {
+      const k = normShopKey(st.name) || String(st.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') || String(st._id);
+      const prev = dedupMap.get(k);
+      if (!prev || shopScore(st) > shopScore(prev)) {
+        dedupMap.set(k, st);
+      }
+    }
+    let stores = Array.from(dedupMap.values());
 
     // If salesperson GPS coordinates are provided, compute distance in meters and sort by proximity
     if (lat && lng) {
@@ -1469,11 +1490,35 @@ exports.registerShopLead = async (req, res, next) => {
     let targetDealerId = (dealerId && mongoose.Types.ObjectId.isValid(dealerId)) ? dealerId : undefined;
 
     const StoreModel = mongoose.model('Store');
+
+    // Prevent duplicate store creation by salesperson (case-insensitive normalized name check)
+    const normKey = (s) => String(s || '')
+      .toLowerCase()
+      .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    const targetKey = normKey(name) || String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
+    const activeStores = await StoreModel.find({ isActive: { $ne: false } }).select('name city phone').lean();
+    const duplicateStore = activeStores.find(st => {
+      const k = normKey(st.name) || String(st.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      return k && targetKey && k === targetKey;
+    });
+    if (duplicateStore) {
+      return res.status(409).json({
+        success: false,
+        message: `Shop "${duplicateStore.name}" already exists. Please select it from the list instead of registering a duplicate.`,
+        existingStore: duplicateStore
+      });
+    }
+
+    const parsedLat = latitude !== undefined && latitude !== null && latitude !== '' ? parseFloat(latitude) : NaN;
+    const parsedLng = longitude !== undefined && longitude !== null && longitude !== '' ? parseFloat(longitude) : NaN;
+    const hasValidCoords = Number.isFinite(parsedLat) && Number.isFinite(parsedLng) && !(parsedLat === 0 && parsedLng === 0);
+
     const resolvedClassification = ['RETAIL', 'KIRANA', 'DEALER', 'D2C'].includes(String(category).toUpperCase())
       ? String(category).toUpperCase()
       : 'RETAIL';
     const newStore = await StoreModel.create({
-      name,
+      name: String(name).trim(),
       ownerName: ownerName || name,
       phone,
       address,
@@ -1482,8 +1527,12 @@ exports.registerShopLead = async (req, res, next) => {
       gstNumber: gstNumber ? String(gstNumber).trim().toUpperCase() : undefined,
       dealerId: targetDealerId,
       classification: resolvedClassification,
-      latitude: latitude ? parseFloat(latitude) : undefined,
-      longitude: longitude ? parseFloat(longitude) : undefined,
+      latitude: hasValidCoords ? parsedLat : undefined,
+      longitude: hasValidCoords ? parsedLng : undefined,
+      isLocationVerified: hasValidCoords,
+      locationStatus: hasValidCoords ? 'VERIFIED' : 'PENDING_COORDINATES',
+      locationCapturedAt: hasValidCoords ? new Date() : undefined,
+      locationCapturedBy: hasValidCoords ? (req.user?.id || req.user?._id) : undefined,
       locationName: locationName || undefined,
       googlePlaceId: googlePlaceId || undefined
     });
