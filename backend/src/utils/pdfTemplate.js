@@ -81,7 +81,7 @@ const buildInvoiceHtml = (company, invoice) => {
   const shipToCity    = cleanStr(isRetail ? (invoice.store?.city || invoice.customerCity) : (invoice.dealer?.city || invoice.customerCity || invoice.store?.city));
   const shipToState   = cleanStr(isRetail ? (invoice.store?.state || invoice.customerState) : (invoice.dealer?.state || invoice.customerState || invoice.store?.state));
   const shipToPin     = cleanStr(isRetail ? (invoice.store?.pincode || invoice.customerPincode) : (invoice.dealer?.pincode || invoice.customerPincode || invoice.store?.pincode));
-  const shipToGst     = cleanStr(isRetail ? (invoice.store?.gstNumber) : (invoice.dealer?.gstNumber || invoice.customerGst));
+  const shipToGst     = cleanStr(isRetail ? (invoice.store?.gstNumber || invoice.store?.gstNo || invoice.store?.gstin || invoice.customerGst) : (invoice.dealer?.gstNumber || invoice.dealer?.gstNo || invoice.dealer?.gstin || invoice.customerGst || invoice.store?.gstNumber));
   const shipToPhone   = cleanStr(isRetail ? (invoice.store?.phone || invoice.customerPhone) : (invoice.dealer?.phone || invoice.customerPhone || invoice.store?.phone));
 
   // Logo rendering logic (dealer logo > saved company logo > disk logo > text name)
@@ -330,6 +330,7 @@ const buildInvoiceHtml = (company, invoice) => {
         ${shipToAddr}${shipToCity ? ', ' + shipToCity : ''}${shipToState ? ', ' + shipToState : ''}${shipToPin ? ', ' + shipToPin : ''}<br>
         ${shipToPhone ? 'PH. ' + shipToPhone : ''}
       </div>
+      ${shipToGst && shipToGst !== 'N/A' ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
     </div>
   </div>
 
@@ -461,10 +462,11 @@ const buildSimpleRetailInvoiceHtml = (company, invoice) => {
   const billerPhone = dealer.phone        || company.phone;
   const billerGst   = dealer.gstNumber    || company.gstNumber || company.gst || '33AAUCM3644B1ZJ';
 
+  const cleanStr    = (val) => (!val || val === 'undefined' || val === 'null' ? '' : String(val).trim());
   const shipToName  = store.name    || invoice.customerName || 'Valued Customer';
   const shipToAddr  = store.address || invoice.customerAddress || '';
   const shipToPhone = store.phone   || invoice.customerPhone || '';
-  const shipToGst   = store.gstNumber || invoice.customerGst || '';
+  const shipToGst   = cleanStr(store.gstNumber || store.gstNo || store.gstin || invoice.customerGst);
 
   const rawDate = invoice.invoiceDate || invoice.createdAt;
   const invDate = new Date(rawDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' });
@@ -632,13 +634,13 @@ const buildSimpleRetailInvoiceHtml = (company, invoice) => {
       <div class="section-hdr">Bill To</div>
       <div class="bill-name">${shipToName}</div>
       <div class="bill-addr">${shipToAddr}${shipToPhone ? '<br>PH. ' + shipToPhone : ''}</div>
-      ${shipToGst ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
+      ${shipToGst && shipToGst !== 'N/A' ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
     </div>
     <div class="ship-cell">
       <div class="section-hdr">Ship To</div>
       <div class="bill-name">${shipToName}</div>
       <div class="bill-addr">${shipToAddr}${shipToPhone ? '<br>PH. ' + shipToPhone : ''}</div>
-      ${shipToGst ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
+      ${shipToGst && shipToGst !== 'N/A' ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
     </div>
   </div>
 

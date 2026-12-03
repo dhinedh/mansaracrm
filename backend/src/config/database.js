@@ -661,6 +661,7 @@ const InvoiceSchema = new Schema({
   customerName: { type: String },
   customerPhone: { type: String },
   customerAddress: { type: String },
+  customerGst: { type: String },
   channel: { type: String, enum: ['B2B', 'RETAIL', 'STORE', 'CUSTOMER', 'DIRECT', 'WEBSITE', 'E_COMMERCE'], default: 'B2B' },
   subtotal: { type: Number, required: true },
   totalDiscount: { type: Number, default: 0 },
@@ -1088,6 +1089,7 @@ const QuotationSchema = new Schema({
   customerName: { type: String, required: true },
   customerPhone: { type: String },
   customerAddress: { type: String },
+  customerGst: { type: String },
   customerType: { type: String },
   items: [{
     productId: { type: Schema.Types.Mixed },

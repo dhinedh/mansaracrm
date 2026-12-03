@@ -2482,6 +2482,7 @@ exports.createQuotation = async (req, res, next) => {
       customerName, 
       customerPhone, 
       customerAddress,
+      customerGst,
       customerType,
       dealerId, 
       items, 
@@ -2498,8 +2499,9 @@ exports.createQuotation = async (req, res, next) => {
     let resolvedCustomerName = cleanVal(customerName);
     let resolvedCustomerPhone = cleanVal(customerPhone);
     let resolvedCustomerAddress = cleanVal(customerAddress);
+    let resolvedCustomerGst = cleanVal(customerGst);
 
-    if (customerId && (!resolvedCustomerName || !resolvedCustomerAddress || !resolvedCustomerPhone)) {
+    if (customerId && (!resolvedCustomerName || !resolvedCustomerAddress || !resolvedCustomerPhone || !resolvedCustomerGst)) {
       try {
         const StoreModel = mongoose.model('Store');
         const store = await StoreModel.findById(customerId);
@@ -2507,10 +2509,11 @@ exports.createQuotation = async (req, res, next) => {
           if (!resolvedCustomerName) resolvedCustomerName = cleanVal(store.name);
           if (!resolvedCustomerAddress) resolvedCustomerAddress = cleanVal(store.address);
           if (!resolvedCustomerPhone) resolvedCustomerPhone = cleanVal(store.phone);
+          if (!resolvedCustomerGst) resolvedCustomerGst = cleanVal(store.gstNumber);
         }
       } catch (e) {}
     }
-    if (dealerId && (!resolvedCustomerName || !resolvedCustomerAddress || !resolvedCustomerPhone)) {
+    if (dealerId && (!resolvedCustomerName || !resolvedCustomerAddress || !resolvedCustomerPhone || !resolvedCustomerGst)) {
       try {
         const DealerModel = mongoose.model('Dealer');
         const dealer = await DealerModel.findById(dealerId);
@@ -2518,6 +2521,7 @@ exports.createQuotation = async (req, res, next) => {
           if (!resolvedCustomerName) resolvedCustomerName = cleanVal(dealer.companyName || dealer.name);
           if (!resolvedCustomerAddress) resolvedCustomerAddress = cleanVal(dealer.address);
           if (!resolvedCustomerPhone) resolvedCustomerPhone = cleanVal(dealer.phone);
+          if (!resolvedCustomerGst) resolvedCustomerGst = cleanVal(dealer.gstNumber);
         }
       } catch (e) {}
     }
@@ -2571,6 +2575,7 @@ exports.createQuotation = async (req, res, next) => {
       existingQuote.customerName = resolvedCustomerName;
       existingQuote.customerPhone = resolvedCustomerPhone;
       existingQuote.customerAddress = resolvedCustomerAddress;
+      if (resolvedCustomerGst) existingQuote.customerGst = resolvedCustomerGst;
       if (customerType) existingQuote.customerType = customerType;
       if (customerId) existingQuote.customerId = customerId;
       if (dealerId) existingQuote.dealerId = dealerId;
@@ -2610,6 +2615,7 @@ exports.createQuotation = async (req, res, next) => {
           collision.customerName = resolvedCustomerName;
           collision.customerPhone = resolvedCustomerPhone;
           collision.customerAddress = resolvedCustomerAddress;
+          if (resolvedCustomerGst) collision.customerGst = resolvedCustomerGst;
           if (customerType) collision.customerType = customerType;
           if (customerId) collision.customerId = customerId;
           if (dealerId) collision.dealerId = dealerId;
@@ -2673,6 +2679,7 @@ exports.createQuotation = async (req, res, next) => {
       customerName: resolvedCustomerName,
       customerPhone: resolvedCustomerPhone,
       customerAddress: resolvedCustomerAddress,
+      customerGst: resolvedCustomerGst,
       customerType,
       items: quoteItems,
       rawItems,
@@ -3940,6 +3947,7 @@ exports.reviewQuotationApproval = async (req, res, next) => {
       const custName = cleanVal(quotation.customerName) || cleanVal(quotation.customerId?.name) || cleanVal(quotation.dealerId?.companyName) || 'Valued Trade Partner';
       const custPhone = cleanVal(quotation.customerPhone) || cleanVal(quotation.customerId?.phone) || cleanVal(quotation.dealerId?.phone) || '';
       const custAddress = cleanVal(quotation.customerAddress) || cleanVal(quotation.customerId?.address) || cleanVal(quotation.dealerId?.address) || '';
+      const custGst = cleanVal(quotation.customerGst) || cleanVal(quotation.customerId?.gstNumber) || cleanVal(quotation.dealerId?.gstNumber) || '';
 
       // 1. Resolve invoice date: by default exactly matches quotation generated date
       let finalInvoiceDate = quotation.createdAt || new Date();
@@ -4002,6 +4010,7 @@ exports.reviewQuotationApproval = async (req, res, next) => {
         customerName: custName,
         customerPhone: custPhone,
         customerAddress: custAddress,
+        customerGst: custGst,
         channel: invChannel,
         subtotal: quotation.subtotal,
         totalDiscount: quotation.discountTotal || 0,

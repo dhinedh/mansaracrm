@@ -1661,6 +1661,9 @@ export default function AdminInvoiceLedger() {
                   <p className="font-bold text-slate-800">Distributor: {selectedInvoice.dealer?.companyName || selectedInvoice.customerName || '—'}</p>
                   <p className="text-slate-500 font-medium">Billed To: {selectedInvoice.store?.name && selectedInvoice.store.name !== (selectedInvoice.dealer?.companyName || selectedInvoice.customerName) ? selectedInvoice.store.name : 'B2B Trade Partner Direct'}</p>
                   {selectedInvoice.store && <p className="text-slate-400">Store GST: {selectedInvoice.store.gstNumber || 'N/A'}</p>}
+                  {!selectedInvoice.store && (selectedInvoice.dealer?.gstNumber || selectedInvoice.customerGst) && (
+                    <p className="text-slate-400">GSTIN: {selectedInvoice.dealer?.gstNumber || selectedInvoice.customerGst}</p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <span className="block text-[9px] font-black uppercase text-slate-400 tracking-wider">Invoice Info</span>

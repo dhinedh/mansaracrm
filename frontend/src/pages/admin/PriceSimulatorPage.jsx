@@ -1250,6 +1250,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
       customerName: activeCustomerName,
       customerPhone: selectedCustomer?.phone || '',
       customerAddress: selectedCustomer?.address || '',
+      customerGst: selectedCustomer?.gstNumber || '',
       customerType: selectedCustomer?.type || 'PROSPECT',
       rateMode: calculationSummary.rateMode,
       items: calculationSummary.items.map(it => ({
