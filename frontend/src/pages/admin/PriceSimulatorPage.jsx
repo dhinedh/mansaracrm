@@ -1278,7 +1278,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
       grandTotal: calculationSummary.grandTotal,
       isWithGst: calculationSummary.isWithGst,
       status: 'PENDING_APPROVAL',
-      specialTerms: quotationNotes ? `${quotationNotes}\n[Action: ${actionSource}]` : `[Action: ${actionSource}]`
+      specialTerms: quotationNotes?.trim() || ''
     };
 
     const res = await axios.post('/field-sales/quotations', payload);

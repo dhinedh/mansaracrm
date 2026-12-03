@@ -688,7 +688,13 @@ export const buildQuotationHtml = (rawData) => {
   const defaultTerms = isApprovedInvoice
     ? `1. Payment within 15 days from invoice date.<br>2. Interest @ 2% per month on delayed payment.<br>3. Goods once sold cannot be returned unless transit damage is reported upon receipt.`
     : `1. Quotation valid for 15 days from issue date.<br>2. Wholesale pricing is contingent upon order quantities and margin tiers selected.<br>3. Goods once sold cannot be returned unless transit damage is reported upon receipt.`;
-  const rawTerms = specialTerms || company.invoiceTerms;
+  const sanitizeTerms = (val) => String(val || '')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => l && !/^\[Action:/i.test(l) && !/^Approval Reason:/i.test(l))
+    .join('\n');
+  const cleanedSpecialTerms = sanitizeTerms(specialTerms);
+  const rawTerms = cleanedSpecialTerms || sanitizeTerms(company.invoiceTerms);
   const terms = rawTerms
     ? rawTerms.split('\n').filter(Boolean).map((t, i) => `${i + 1}. ${t.replace(/^\d+\.\s*/, '')}`).join('<br>')
     : defaultTerms;
