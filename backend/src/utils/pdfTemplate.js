@@ -197,12 +197,18 @@ const buildInvoiceHtml = (company, invoice) => {
   };
 
   // Terms
+  const sanitizeTerms = (val) => String(val || '')
+    .split('\n')
+    .map(l => l.trim().replace(/^\d+\.\s*/, ''))
+    .filter(l => l && !/^\[Action:/i.test(l) && !/^Approval Reason:/i.test(l))
+    .join('\n');
+
   const rawTerms = isRetail
-    ? (invoice.dealer?.invoiceTerms || company.invoiceTerms)
-    : (company.invoiceTerms || invoice.dealer?.invoiceTerms);
+    ? (sanitizeTerms(invoice.dealer?.invoiceTerms) || sanitizeTerms(company.invoiceTerms))
+    : (sanitizeTerms(company.invoiceTerms) || sanitizeTerms(invoice.dealer?.invoiceTerms));
 
   const terms = rawTerms
-    ? rawTerms.split('\n').filter(Boolean).map((t, i) => `${i + 1}. ${t.replace(/^\d+\.\s*/, '')}`).join('<br>')
+    ? rawTerms.split('\n').filter(Boolean).map((t, i) => `${i + 1}. ${t}`).join('<br>')
     : `1. Payment within 15 days.<br>2. Interest @ 2% per month on delay.<br>3. Claims if any must be reported at delivery.`;
 
   const placeOfSupply = company.placeOfSupply || 'Tamil Nadu (33)';
@@ -553,8 +559,12 @@ const buildSimpleRetailInvoiceHtml = (company, invoice) => {
     accountType: rawDealerBd.accountType || 'Current',
     upiId: rawDealerBd.upiId || 'vyapar.175693710434@hdfcbank'
   };
-  const terms = dealer.invoiceTerms
-    ? dealer.invoiceTerms.split('\n').map((t, i) => `${i + 1}. ${t}`).join('<br>')
+  const cleanDealerTerms = String(dealer.invoiceTerms || '')
+    .split('\n')
+    .map(l => l.trim().replace(/^\d+\.\s*/, ''))
+    .filter(l => l && !/^\[Action:/i.test(l) && !/^Approval Reason:/i.test(l));
+  const terms = cleanDealerTerms.length > 0
+    ? cleanDealerTerms.map((t, i) => `${i + 1}. ${t}`).join('<br>')
     : `1. Payment within 15 days.<br>2. Interest @ 2% per month on delay.<br>3. Claims must be reported at delivery.`;
 
   return `<!DOCTYPE html>

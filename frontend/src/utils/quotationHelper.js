@@ -690,7 +690,7 @@ export const buildQuotationHtml = (rawData) => {
     : `1. Quotation valid for 15 days from issue date.<br>2. Wholesale pricing is contingent upon order quantities and margin tiers selected.<br>3. Goods once sold cannot be returned unless transit damage is reported upon receipt.`;
   const sanitizeTerms = (val) => String(val || '')
     .split('\n')
-    .map(l => l.trim())
+    .map(l => l.trim().replace(/^\d+\.\s*/, ''))
     .filter(l => l && !/^\[Action:/i.test(l) && !/^Approval Reason:/i.test(l))
     .join('\n');
   const cleanedSpecialTerms = sanitizeTerms(specialTerms);
