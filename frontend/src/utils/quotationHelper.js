@@ -834,7 +834,6 @@ export const buildQuotationHtml = (rawData) => {
         ${formattedCustomerAddr}<br>
         ${shipToPhone ? 'PH. ' + shipToPhone : ''}
       </div>
-      ${shipToGst ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
     </div>
   </div>
 

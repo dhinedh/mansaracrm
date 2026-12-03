@@ -336,7 +336,6 @@ const buildInvoiceHtml = (company, invoice) => {
         ${shipToAddr}${shipToCity ? ', ' + shipToCity : ''}${shipToState ? ', ' + shipToState : ''}${shipToPin ? ', ' + shipToPin : ''}<br>
         ${shipToPhone ? 'PH. ' + shipToPhone : ''}
       </div>
-      ${shipToGst && shipToGst !== 'N/A' ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
     </div>
   </div>
 
@@ -650,7 +649,6 @@ const buildSimpleRetailInvoiceHtml = (company, invoice) => {
       <div class="section-hdr">Ship To</div>
       <div class="bill-name">${shipToName}</div>
       <div class="bill-addr">${shipToAddr}${shipToPhone ? '<br>PH. ' + shipToPhone : ''}</div>
-      ${shipToGst && shipToGst !== 'N/A' ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
     </div>
   </div>
 
