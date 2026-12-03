@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
+import html2pdf from 'html2pdf.js';
 import {
   Receipt,
   Download,
@@ -980,7 +981,62 @@ export default function AdminInvoiceLedger() {
       const response = await axios.get(`/billing/${invoice.id}/pdf`, { responseType: 'blob' });
       const contentType = response.headers['content-type'] || '';
       if (contentType.includes('text/html')) {
-        window.open(URL.createObjectURL(new Blob([response.data], { type: 'text/html' })), '_blank');
+        const htmlText = await new Blob([response.data], { type: 'text/html' }).text();
+        const cleanedHtml = htmlText.replace(/<script>[\s\S]*?<\/script>/gi, '');
+        const styleMatch = cleanedHtml.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+        const bodyMatch = cleanedHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+        const styleContent = styleMatch ? styleMatch[1] : '';
+        const bodyContent = bodyMatch ? bodyMatch[1] : cleanedHtml;
+        const safeNo = String(invoice.invoiceNo || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+        let container = null;
+        try {
+          container = document.createElement('div');
+          container.style.position = 'fixed';
+          container.style.left = '-12000px';
+          container.style.top = '0';
+          container.style.width = '820px';
+          container.style.opacity = '1';
+          container.style.pointerEvents = 'none';
+          container.style.zIndex = '-99999';
+          container.style.backgroundColor = '#ffffff';
+          container.innerHTML = `<style>${styleContent}</style>${bodyContent}`;
+          document.body.appendChild(container);
+
+          const images = container.querySelectorAll('img');
+          await Promise.all(Array.from(images).map(img => {
+            if (img.complete) return Promise.resolve();
+            return new Promise(resolve => {
+              img.onload = resolve;
+              img.onerror = resolve;
+              setTimeout(resolve, 500);
+            });
+          }));
+
+          const targetElement = container.querySelector('.outer') || container;
+          await html2pdf().set({
+            margin: [4, 4, 4, 4],
+            filename: `Invoice_${safeNo}.pdf`,
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: {
+              scale: 2,
+              useCORS: true,
+              allowTaint: true,
+              logging: false,
+              scrollX: 0,
+              scrollY: 0,
+              windowWidth: 820
+            },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+          }).from(targetElement).save();
+        } catch (pdfErr) {
+          console.warn('Client PDF conversion failed, opening printable view:', pdfErr);
+          window.open(URL.createObjectURL(new Blob([response.data], { type: 'text/html' })), '_blank');
+        } finally {
+          if (container && document.body.contains(container)) {
+            try { document.body.removeChild(container); } catch (_) {}
+          }
+        }
       } else {
         const fileURL = URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
         const link = document.createElement('a');
