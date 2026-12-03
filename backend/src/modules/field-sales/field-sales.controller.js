@@ -2739,10 +2739,11 @@ exports.getQuotations = async (req, res, next) => {
     const userId = req.user.id;
     const isSalesperson = req.user.role === 'SALESPERSON';
     const where = isSalesperson ? { salespersonId: userId } : {};
-    const { data: quotes } = await prisma.quotation.findMany({
-      where,
-      orderBy: { createdAt: 'desc' }
-    });
+    const QuotationModel = mongoose.model('Quotation');
+    const quotes = await QuotationModel.find(where)
+      .populate('customerId', 'name address city state pincode phone gstNumber')
+      .populate('dealerId', 'companyName name address city state pincode phone gstNumber')
+      .sort({ createdAt: -1 });
     res.json({ success: true, data: quotes });
   } catch (error) {
     next(error);
@@ -3729,7 +3730,8 @@ exports.getAdminSalespersonDetails = async (req, res, next) => {
 
     // Commercial documents
     const quotations = await QuotationModel.find({ salespersonId: userId })
-      .populate('customerId', 'name address phone')
+      .populate('customerId', 'name address city state pincode phone gstNumber')
+      .populate('dealerId', 'companyName name address city state pincode phone gstNumber')
       .sort({ createdAt: -1 })
       .limit(10);
 
@@ -3871,8 +3873,8 @@ exports.getAdminApprovals = async (req, res, next) => {
     // Pending quotations with complete creator, customer, dealer and approval metadata
     const quotations = await QuotationModel.find({})
       .populate('salespersonId', 'name email phone')
-      .populate('customerId', 'name address phone')
-      .populate('dealerId', 'companyName phone')
+      .populate('customerId', 'name address city state pincode phone gstNumber')
+      .populate('dealerId', 'companyName name address city state pincode phone gstNumber')
       .populate('approvedBy', 'name email')
       .populate('rejectedBy', 'name email')
       .sort({ createdAt: -1 });
