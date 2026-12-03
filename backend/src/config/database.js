@@ -2366,11 +2366,93 @@ async function runDatabaseMigrations() {
   }
 }
 
+// Remove duplicate Store documents that have zero associated data (runs safely on startup)
+async function cleanupEmptyDuplicateStoresOnStartup() {
+  try {
+    const StoreModel = mongoose.model('Store');
+    const InvoiceModel = mongoose.model('Invoice');
+    const StoreStockModel = mongoose.model('StoreStock');
+    const VisitModel = mongoose.model('Visit');
+    const FieldOrderModel = mongoose.model('FieldSalesOrder');
+    const QuotationModel = mongoose.model('Quotation');
+    const BeatModel = mongoose.model('Beat');
+
+    const [stores, invAgg, ssAgg, visAgg, ordAgg, quoAgg] = await Promise.all([
+      StoreModel.find({ isActive: { $ne: false } }).select('name phone address city latitude longitude createdAt').lean(),
+      InvoiceModel.aggregate([{ $match: { storeId: { $ne: null } } }, { $group: { _id: '$storeId', c: { $sum: 1 } } }]),
+      StoreStockModel.aggregate([{ $group: { _id: '$storeId', c: { $sum: 1 } } }]),
+      VisitModel.aggregate([{ $match: { storeId: { $ne: null } } }, { $group: { _id: '$storeId', c: { $sum: 1 } } }]),
+      FieldOrderModel.aggregate([{ $match: { storeId: { $ne: null } } }, { $group: { _id: '$storeId', c: { $sum: 1 } } }]),
+      QuotationModel.aggregate([{ $match: { customerId: { $ne: null } } }, { $group: { _id: '$customerId', c: { $sum: 1 } } }])
+    ]);
+
+    const toCountMap = (arr) => new Map(arr.map(x => [String(x._id), x.c]));
+    const invMap = toCountMap(invAgg);
+    const ssMap = toCountMap(ssAgg);
+    const visMap = toCountMap(visAgg);
+    const ordMap = toCountMap(ordAgg);
+    const quoMap = toCountMap(quoAgg);
+
+    const norm = (s) => String(s || '')
+      .toLowerCase()
+      .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
+      .replace(/[^a-z0-9]/g, '');
+
+    const groups = new Map();
+    for (const s of stores) {
+      const k = norm(s.name) || String(s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!k) continue;
+      if (!groups.has(k)) groups.set(k, []);
+      const id = String(s._id);
+      const dataCount =
+        (invMap.get(id) || 0) +
+        (ssMap.get(id) || 0) +
+        (visMap.get(id) || 0) +
+        (ordMap.get(id) || 0) +
+        (quoMap.get(id) || 0);
+      const score =
+        (invMap.get(id) || 0) * 10000 +
+        (ssMap.get(id) || 0) * 100 +
+        (ordMap.get(id) || 0) * 20 +
+        (visMap.get(id) || 0) * 10 +
+        (quoMap.get(id) || 0) * 10 +
+        (s.phone ? 2 : 0) +
+        (s.address ? 1 : 0);
+      groups.get(k).push({ id, dataCount, score });
+    }
+
+    const idsToDelete = [];
+    for (const list of groups.values()) {
+      if (list.length <= 1) continue;
+      list.sort((a, b) => b.score - a.score);
+      const primaryId = list[0].id;
+      for (const item of list) {
+        if (item.id !== primaryId && item.dataCount === 0) {
+          idsToDelete.push(item.id);
+        }
+      }
+    }
+
+    if (idsToDelete.length > 0) {
+      await Promise.all([
+        BeatModel.updateMany({ stores: { $in: idsToDelete } }, { $pull: { stores: { $in: idsToDelete } } }),
+        BeatModel.updateMany({ storeIds: { $in: idsToDelete } }, { $pull: { storeIds: { $in: idsToDelete } } }),
+        StoreModel.deleteMany({ _id: { $in: idsToDelete } })
+      ]);
+      console.log(`[Migration] Removed ${idsToDelete.length} empty duplicate store(s) with no data.`);
+    }
+  } catch (err) {
+    console.warn('[Migration] Empty duplicate stores cleanup warning:', err.message);
+  }
+}
+
 // Trigger migrations after mongoose is connected
 if (mongoose.connection.readyState === 1) {
   runDatabaseMigrations();
+  cleanupEmptyDuplicateStoresOnStartup();
 } else {
   mongoose.connection.once('connected', runDatabaseMigrations);
+  mongoose.connection.once('connected', cleanupEmptyDuplicateStoresOnStartup);
 }
 
 // ─────────────────────────────────────────────
