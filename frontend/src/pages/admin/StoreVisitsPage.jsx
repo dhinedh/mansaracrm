@@ -1122,7 +1122,7 @@ export default function StoreVisitsPage() {
             { id: 'SCHEDULED', label: 'Awaiting Arrival', count: todayStats.pendingCount },
             { id: 'IN_PROGRESS', label: 'In Progress (GPS)', count: todayStats.inProgressCount },
             { id: 'COMPLETED', label: 'Completed', count: todayStats.completedCount },
-            { id: 'AUTO_CHECKOUT', label: 'Auto Check-Out', count: visits.filter(v => v.isAutoCheckout || v.checkoutType === 'AUTO').length },
+            { id: 'AUTO_CHECKOUT', label: 'Auto Check-Out', count: todayVisits.filter(v => v.isAutoCheckout || v.checkoutType === 'AUTO').length },
             { id: 'CANCELLED', label: 'Missed / Cancelled', count: todayStats.cancelledCount }
           ].map(tab => (
             <button
