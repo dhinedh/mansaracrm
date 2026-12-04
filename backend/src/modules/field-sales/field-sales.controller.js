@@ -4827,20 +4827,22 @@ exports.getAdminTodayVisits = async (req, res, next) => {
 
     const { date, salespersonId, status, search } = req.query;
 
-    // Date range calculation (default today)
-    const baseDate = date ? new Date(date) : new Date();
-    const startOfDay = new Date(baseDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(baseDate);
-    endOfDay.setHours(23, 59, 59, 999);
-
-    const query = {
-      $or: [
-        { scheduledDate: { $gte: startOfDay, $lte: endOfDay } },
-        { date: { $gte: startOfDay, $lte: endOfDay } },
-        { checkInTime: { $gte: startOfDay, $lte: endOfDay } }
-      ]
-    };
+    // Date range calculation (IST +05:30; supports date=ALL for all recent visits)
+    let startOfDay = null;
+    let endOfDay = null;
+    let query = {};
+    if (date !== 'ALL') {
+      const targetDateStr = date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      startOfDay = new Date(`${targetDateStr}T00:00:00+05:30`);
+      endOfDay = new Date(`${targetDateStr}T23:59:59.999+05:30`);
+      query = {
+        $or: [
+          { scheduledDate: { $gte: startOfDay, $lte: endOfDay } },
+          { date: { $gte: startOfDay, $lte: endOfDay } },
+          { checkInTime: { $gte: startOfDay, $lte: endOfDay } }
+        ]
+      };
+    }
 
     if (salespersonId && salespersonId !== 'ALL') {
       query.salespersonId = salespersonId;
@@ -4855,7 +4857,8 @@ exports.getAdminTodayVisits = async (req, res, next) => {
       .populate('storeId', 'name address city phone category outstandingBalance creditLimit')
       .populate('dealerId', 'companyName phone city')
       .populate('allocatedBy', 'name email')
-      .sort({ scheduledDate: 1, createdAt: -1 });
+      .sort(date === 'ALL' ? { createdAt: -1 } : { scheduledDate: 1, createdAt: -1 })
+      .limit(date === 'ALL' ? 100 : 500);
 
     // Optional text search filter
     if (search && search.trim()) {
@@ -4901,9 +4904,8 @@ exports.getAdminTodayVisits = async (req, res, next) => {
     const visitOrderValue = enrichedVisits.reduce((sum, v) => sum + (v.orderValue || 0), 0);
 
     // Also fetch today's FieldSalesOrder total for accurate booked order value
-    const todayOrders = await FieldSalesOrderModel.find({
-      orderDate: { $gte: startOfDay, $lte: endOfDay }
-    });
+    const orderDateFilter = (startOfDay && endOfDay) ? { orderDate: { $gte: startOfDay, $lte: endOfDay } } : {};
+    const todayOrders = await FieldSalesOrderModel.find(orderDateFilter);
     const fieldOrderTotal = todayOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
     const todayOrderValue = Math.max(visitOrderValue, fieldOrderTotal);
 
@@ -4919,7 +4921,7 @@ exports.getAdminTodayVisits = async (req, res, next) => {
           cancelledCount,
           todayOrderValue,
           todayCollections,
-          date: baseDate.toISOString().split('T')[0]
+          date: date === 'ALL' ? 'ALL' : (date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))
         }
       }
     });

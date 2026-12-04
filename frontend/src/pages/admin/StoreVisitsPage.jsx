@@ -617,147 +617,147 @@ export default function StoreVisitsPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-3.5 sm:p-6 pb-24 sm:pb-6 max-w-7xl mx-auto space-y-4 sm:space-y-6">
       
       {/* 1. TOP HEADER & PRIMARY ACTIONS */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-slate-200 rounded-2xl p-6 shadow-xs">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-rose-500/20">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 shadow-xs">
+        <div className="min-w-0">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-rose-500/20">
               <Truck className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                Field Sales & Store Visits
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight leading-tight">
+                Field Sales &amp; Store Visits
               </h1>
-              <p className="text-slate-500 text-xs mt-0.5 font-medium">
+              <p className="text-slate-500 text-xs mt-1 font-medium leading-relaxed">
                 Allocate store visits to sales personnel, track today's live visits, verify GPS check-ins, and inspect field performance.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full md:w-auto">
           <button
             type="button"
             onClick={() => handleOpenAllocateModal()}
-            className="bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white font-black px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer shadow-md shadow-rose-500/20 active:scale-95 transition-all"
+            className="flex-1 sm:flex-none justify-center bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-500 hover:to-amber-400 text-white font-black px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer shadow-md shadow-rose-500/20 active:scale-95 transition-all"
           >
-            <PlusCircle className="w-4 h-4" />
+            <PlusCircle className="w-4 h-4 shrink-0" />
             <span>Allocate Store Visit</span>
           </button>
 
           <button
             type="button"
+            onClick={() => fetchTodayVisits(selectedDate)}
+            className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl cursor-pointer transition active:scale-95 shrink-0 md:order-last"
+            title="Refresh Feed"
+          >
+            <RefreshCw className={`w-4 h-4 ${visitsLoading ? 'animate-spin text-rose-500' : ''}`} />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsSpotBillingOpen(!isSpotBillingOpen)}
-            className={`font-bold px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer border transition-all ${
+            className={`w-full sm:w-auto justify-center font-bold px-3.5 py-2.5 rounded-xl text-xs flex items-center gap-2 cursor-pointer border transition-all ${
               isSpotBillingOpen || activeVisit
                 ? 'bg-rose-50 border-rose-200 text-rose-700'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            <MapPin className="w-4 h-4 text-rose-500" />
+            <MapPin className="w-4 h-4 text-rose-500 shrink-0" />
             <span>{activeVisit ? 'Live Visit In Progress' : 'Direct Spot Check-In / Billing'}</span>
-            {isSpotBillingOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => fetchTodayVisits(selectedDate)}
-            className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl cursor-pointer transition active:scale-95"
-            title="Refresh Feed"
-          >
-            <RefreshCw className={`w-4 h-4 ${visitsLoading ? 'animate-spin text-rose-500' : ''}`} />
+            {isSpotBillingOpen ? <ChevronUp className="w-3.5 h-3.5 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" />}
           </button>
         </div>
       </div>
 
       {/* 2. LIVE TODAY'S OPERATIONAL KPI METRICS STRIP */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
         
         {/* Total Scheduled */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:border-slate-300 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Visits</span>
-            <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-4 shadow-2xs hover:border-slate-300 transition-all">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Total Visits</span>
+            <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600 shrink-0">
               <Calendar className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900 tracking-tight">
+          <div className="mt-2 text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
             {todayStats.totalScheduled}
           </div>
-          <span className="text-[11px] text-slate-400 font-medium">For selected date</span>
+          <span className="text-[10px] sm:text-[11px] text-slate-400 font-medium">{selectedDate === 'ALL' ? 'All recent visits' : 'For selected date'}</span>
         </div>
 
         {/* In-Progress (GPS Verified) */}
-        <div className="bg-white border border-amber-200/80 rounded-2xl p-4 shadow-2xs hover:border-amber-300 transition-all bg-gradient-to-b from-amber-50/30 to-white">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">In Progress</span>
-            <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-amber-100 text-amber-700">
+        <div className="bg-white border border-amber-200/80 rounded-2xl p-3 sm:p-4 shadow-2xs hover:border-amber-300 transition-all bg-gradient-to-b from-amber-50/30 to-white">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-700 leading-tight">In Progress</span>
+            <div className="flex items-center gap-1 p-1.5 rounded-lg bg-amber-100 text-amber-700 shrink-0">
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
               <Navigation className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-black text-amber-600 tracking-tight">
+          <div className="mt-2 text-xl sm:text-2xl font-black text-amber-600 tracking-tight">
             {todayStats.inProgressCount}
           </div>
-          <span className="text-[11px] text-amber-600/80 font-medium">Checked-in on field</span>
+          <span className="text-[10px] sm:text-[11px] text-amber-600/80 font-medium">Checked-in on field</span>
         </div>
 
         {/* Completed */}
-        <div className="bg-white border border-emerald-200/80 rounded-2xl p-4 shadow-2xs hover:border-emerald-300 transition-all bg-gradient-to-b from-emerald-50/30 to-white">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Completed</span>
-            <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
+        <div className="bg-white border border-emerald-200/80 rounded-2xl p-3 sm:p-4 shadow-2xs hover:border-emerald-300 transition-all bg-gradient-to-b from-emerald-50/30 to-white">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-700 leading-tight">Completed</span>
+            <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-black text-emerald-600 tracking-tight">
+          <div className="mt-2 text-xl sm:text-2xl font-black text-emerald-600 tracking-tight">
             {todayStats.completedCount}
           </div>
-          <span className="text-[11px] text-emerald-600/80 font-medium">Wrapped & reported</span>
+          <span className="text-[10px] sm:text-[11px] text-emerald-600/80 font-medium">Wrapped &amp; reported</span>
         </div>
 
         {/* Pending Scheduled */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-2xs hover:border-slate-300 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Scheduled</span>
-            <div className="p-1.5 rounded-lg bg-slate-100 text-slate-600">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-3 sm:p-4 shadow-2xs hover:border-slate-300 transition-all">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Scheduled</span>
+            <div className="p-1.5 rounded-lg bg-slate-100 text-slate-600 shrink-0">
               <Clock3 className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-800 tracking-tight">
+          <div className="mt-2 text-xl sm:text-2xl font-black text-slate-800 tracking-tight">
             {todayStats.pendingCount}
           </div>
-          <span className="text-[11px] text-slate-400 font-medium">Awaiting arrival</span>
+          <span className="text-[10px] sm:text-[11px] text-slate-400 font-medium">Awaiting arrival</span>
         </div>
 
         {/* Today's Orders Booked */}
-        <div className="bg-white border border-rose-200/80 rounded-2xl p-4 shadow-2xs hover:border-rose-300 transition-all bg-gradient-to-b from-rose-50/20 to-white">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700">Booked Orders</span>
-            <div className="p-1.5 rounded-lg bg-rose-100 text-rose-600">
+        <div className="bg-white border border-rose-200/80 rounded-2xl p-3 sm:p-4 shadow-2xs hover:border-rose-300 transition-all bg-gradient-to-b from-rose-50/20 to-white">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-700 leading-tight">Booked Orders</span>
+            <div className="p-1.5 rounded-lg bg-rose-100 text-rose-600 shrink-0">
               <ShoppingBag className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-xl font-black text-rose-600 tracking-tight">
+          <div className="mt-2 text-lg sm:text-xl font-black text-rose-600 tracking-tight">
             ₹{todayStats.todayOrderValue.toLocaleString('en-IN')}
           </div>
-          <span className="text-[11px] text-rose-600/80 font-medium">Primary & secondary</span>
+          <span className="text-[10px] sm:text-[11px] text-rose-600/80 font-medium">Primary &amp; secondary</span>
         </div>
 
         {/* Collections */}
-        <div className="bg-white border border-emerald-200/80 rounded-2xl p-4 shadow-2xs hover:border-emerald-300 transition-all bg-gradient-to-b from-emerald-50/20 to-white">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Collections</span>
-            <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-600">
+        <div className="bg-white border border-emerald-200/80 rounded-2xl p-3 sm:p-4 shadow-2xs hover:border-emerald-300 transition-all bg-gradient-to-b from-emerald-50/20 to-white">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-700 leading-tight">Collections</span>
+            <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-600 shrink-0">
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2 text-xl font-black text-emerald-600 tracking-tight">
+          <div className="mt-2 text-lg sm:text-xl font-black text-emerald-600 tracking-tight">
             ₹{todayStats.todayCollections.toLocaleString('en-IN')}
           </div>
-          <span className="text-[11px] text-emerald-600/80 font-medium">Cash & online cleared</span>
+          <span className="text-[10px] sm:text-[11px] text-emerald-600/80 font-medium">Cash &amp; online cleared</span>
         </div>
 
       </div>
@@ -1043,18 +1043,18 @@ export default function StoreVisitsPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           
           {/* Date Selector */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-rose-500" />
+              <Calendar className="w-4 h-4 text-rose-500 shrink-0" />
               Visit Date:
             </span>
             <input
               type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              value={selectedDate === 'ALL' ? '' : selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value || new Date().toLocaleDateString('en-CA'))}
               className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
             />
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => handleQuickDate(-1)}
@@ -1066,7 +1066,7 @@ export default function StoreVisitsPage() {
                 type="button"
                 onClick={() => handleQuickDate(0)}
                 className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg cursor-pointer transition ${
-                  selectedDate === new Date().toISOString().split('T')[0]
+                  selectedDate === new Date().toLocaleDateString('en-CA')
                     ? 'bg-rose-500 text-white'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
                 }`}
@@ -1080,17 +1080,28 @@ export default function StoreVisitsPage() {
               >
                 Tomorrow
               </button>
+              <button
+                type="button"
+                onClick={() => setSelectedDate('ALL')}
+                className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg cursor-pointer transition ${
+                  selectedDate === 'ALL'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                }`}
+              >
+                All Recent
+              </button>
             </div>
           </div>
 
           {/* Rep Filter & Search */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <UserCheck className="w-4 h-4 text-slate-400" />
+              <UserCheck className="w-4 h-4 text-slate-400 shrink-0" />
               <select
                 value={selectedRepFilter}
                 onChange={(e) => setSelectedRepFilter(e.target.value)}
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                className="w-full sm:w-auto px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20"
               >
                 <option value="ALL">All Sales Executives ({salesTeam.length})</option>
                 {salesTeam.map(item => (
@@ -1101,14 +1112,14 @@ export default function StoreVisitsPage() {
               </select>
             </div>
 
-            <div className="relative">
+            <div className="relative flex-1 sm:flex-none">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search store, rep, dealer, city..."
-                className="pl-8 pr-3 py-1.5 border border-slate-200 rounded-xl text-xs w-52 sm:w-64 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                className="pl-8 pr-3 py-1.5 border border-slate-200 rounded-xl text-xs w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
               />
             </div>
           </div>
@@ -1164,14 +1175,26 @@ export default function StoreVisitsPage() {
             <p className="text-slate-500 text-xs max-w-md mx-auto">
               There are no allocated store visits matching this date and status filter. Click below to assign visits to your field sales team.
             </p>
-            <button
-              type="button"
-              onClick={() => handleOpenAllocateModal()}
-              className="mt-2 bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-xl text-xs inline-flex items-center gap-2 cursor-pointer shadow-xs active:scale-95 transition"
-            >
-              <PlusCircle className="w-4 h-4 text-amber-400" />
-              <span>Allocate Visit to Salesperson</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+              <button
+                type="button"
+                onClick={() => handleOpenAllocateModal()}
+                className="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-xl text-xs inline-flex items-center gap-2 cursor-pointer shadow-xs active:scale-95 transition"
+              >
+                <PlusCircle className="w-4 h-4 text-amber-400" />
+                <span>Allocate Visit to Salesperson</span>
+              </button>
+              {selectedDate !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate('ALL')}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-4 py-2 rounded-xl text-xs inline-flex items-center gap-2 cursor-pointer transition"
+                >
+                  <Calendar className="w-4 h-4 text-rose-500" />
+                  <span>View All Recent Visits</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="overflow-x-auto">
