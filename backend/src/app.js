@@ -95,6 +95,7 @@ app.use(cors({
       allowedOrigins.indexOf(origin) !== -1 ||
       origin.endsWith('mansarafoods.com') ||
       origin.endsWith('onrender.com') ||
+      origin.endsWith('.up.railway.app') ||
       /^https:\/\/mansarafoodscrm(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin) ||
       origin.includes('localhost')
     ) {
@@ -170,8 +171,11 @@ app.get('/api/orders', (req, res, next) => ecomController.getOrders(req, res, ne
 
 // Base Health Check
 app.get('/api/health', (req, res) => {
+  const mongoose = require('mongoose');
   res.json({
     status: 'healthy',
+    demoMode: process.env.DEMO_MODE === 'true',
+    database: mongoose.connection?.name || null,
     timestamp: new Date(),
     uptime: process.uptime()
   });

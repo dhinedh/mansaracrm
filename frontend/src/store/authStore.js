@@ -1,16 +1,16 @@
 import { create } from 'zustand';
 import axios from 'axios';
 
-// Smart API URL determination:
+// Smart API URL determination (demo branch is isolated from production):
 // 1. Use environment variable VITE_API_URL if configured
 // 2. If running locally, point to local backend port 5000
-// 3. If running in production (Vercel/live), point to the Render backend URL
+// 3. Otherwise point to the isolated demo backend service
 const getApiUrl = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL;
   }
   const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-  return isLocal ? `http://localhost:5000/api` : `https://mansaracrm.onrender.com/api`;
+  return isLocal ? `http://localhost:5000/api` : `https://mansara-crm-demo.onrender.com/api`;
 };
 
 export const API_URL = getApiUrl();

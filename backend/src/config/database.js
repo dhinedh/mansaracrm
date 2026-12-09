@@ -2,7 +2,7 @@
 const mongoose = require('mongoose');
 
 // Determine database connection URL
-let dbUrl = process.env.DATABASE_URL || 'mongodb://localhost:27017/mansara_crm';
+let dbUrl = process.env.DATABASE_URL || process.env.MONGO_URL || 'mongodb://localhost:27017/mansara_crm';
 // Strip replicaSet parameters in development to support standalone local MongoDB
 if (process.env.NODE_ENV === 'development') {
   dbUrl = dbUrl.replace(/[?&]replicaSet=[^&]*/, '');

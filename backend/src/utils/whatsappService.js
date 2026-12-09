@@ -31,6 +31,10 @@ const normalizePhone = (phone) => {
  * Sends Vendor Registration details via WhatsApp Chatbot / Meta WhatsApp API
  */
 const sendVendorWhatsAppRegistration = async (details) => {
+  if (process.env.DEMO_MODE === 'true') {
+    console.log('[DEMO_MODE] Skipped outbound WhatsApp (sendVendorWhatsAppRegistration)');
+    return { success: true, demoSkipped: true };
+  }
   const {
     phone,
     name,
@@ -242,6 +246,10 @@ ${frontendUrl}/login
  * Dispatches Admin WhatsApp Operations Alert for B2B Dealer Registrations
  */
 const sendAdminDealerRegistrationAlert = async (details) => {
+  if (process.env.DEMO_MODE === 'true') {
+    console.log('[DEMO_MODE] Skipped outbound WhatsApp (sendAdminDealerRegistrationAlert)');
+    return { success: true, demoSkipped: true };
+  }
   const { phone, name, companyName, email, dealerCategory, defaultMargin } = details;
   const rawPhones = process.env.ADMIN_PHONE || '919342400879,918838887064';
   const adminPhones = rawPhones.split(',').map(p => normalizePhone(p.trim())).filter(Boolean);
@@ -289,6 +297,10 @@ const sendAdminDealerRegistrationAlert = async (details) => {
  * Sends Store / Retail Outlet Registration details via WhatsApp Meta API
  */
 const sendStoreWhatsAppRegistration = async (details) => {
+  if (process.env.DEMO_MODE === 'true') {
+    console.log('[DEMO_MODE] Skipped outbound WhatsApp (sendStoreWhatsAppRegistration)');
+    return { success: true, demoSkipped: true };
+  }
   const {
     phone,
     name,
@@ -395,6 +407,10 @@ Official quotations, invoices, and dispatch confirmations will be shared directl
  * Dispatches Admin WhatsApp Operations Alert for Retail Store Registrations
  */
 const sendAdminStoreRegistrationAlert = async (details) => {
+  if (process.env.DEMO_MODE === 'true') {
+    console.log('[DEMO_MODE] Skipped outbound WhatsApp (sendAdminStoreRegistrationAlert)');
+    return { success: true, demoSkipped: true };
+  }
   const { name, ownerName, phone, city, address, dealerName } = details;
   const rawPhones = process.env.ADMIN_PHONE || '919342400879,918838887064';
   const adminPhones = rawPhones.split(',').map(p => normalizePhone(p.trim())).filter(Boolean);
@@ -442,6 +458,10 @@ const sendAdminStoreRegistrationAlert = async (details) => {
  * Sends Password Reset OTP via WhatsApp Chatbot / Meta WhatsApp API
  */
 const sendWhatsAppOTP = async ({ phone, otp, name }) => {
+  if (process.env.DEMO_MODE === 'true') {
+    console.log('[DEMO_MODE] Skipped outbound WhatsApp (sendWhatsAppOTP)');
+    return { success: true, demoSkipped: true };
+  }
   const normalizedPhone = normalizePhone(phone);
   if (!normalizedPhone) {
     console.warn(`[WHATSAPP SERVICE] Cannot send OTP: Phone number '${phone}' is missing or invalid.`);
@@ -540,6 +560,10 @@ This OTP is valid for 10 minutes. Please do not share this OTP with anyone.
  * Generic Helper to send any Meta Approved Utility Template to a Dealer
  */
 const sendDealerTemplateMessage = async ({ phone, templateName, bodyParameters = [] }) => {
+  if (process.env.DEMO_MODE === 'true') {
+    console.log('[DEMO_MODE] Skipped outbound WhatsApp (sendDealerTemplateMessage)');
+    return { success: true, demoSkipped: true };
+  }
   const normalizedPhone = normalizePhone(phone);
   if (!normalizedPhone) {
     console.warn(`[WHATSAPP SERVICE] Invalid phone number '${phone}' for template '${templateName}'`);
@@ -606,6 +630,10 @@ const sendDealerTemplateMessage = async ({ phone, templateName, bodyParameters =
  * Dispatches Admin WhatsApp Operations Alert for B2B Wholesale Orders
  */
 const sendAdminB2BOrderAlert = async (details) => {
+  if (process.env.DEMO_MODE === 'true') {
+    console.log('[DEMO_MODE] Skipped outbound WhatsApp (sendAdminB2BOrderAlert)');
+    return { success: true, demoSkipped: true };
+  }
   const { orderId, companyName, dealerName, totalAmount, itemsSummary, phone } = details;
   const rawPhones = process.env.ADMIN_PHONE || '919342400879,918838887064';
   const adminPhones = rawPhones.split(',').map(p => normalizePhone(p.trim())).filter(Boolean);
@@ -663,6 +691,10 @@ const sendAdminFieldSalesAlert = async ({
   details = '',
   targetUrl = 'https://crm.mansarafoods.com/admin/field-orders'
 }) => {
+  if (process.env.DEMO_MODE === 'true') {
+    console.log('[DEMO_MODE] Skipped outbound WhatsApp (sendAdminFieldSalesAlert)');
+    return { success: true, demoSkipped: true };
+  }
   const rawPhones = process.env.ADMIN_PHONE || '919342400879,918838887064';
   const adminPhones = rawPhones.split(',').map(p => normalizePhone(p.trim())).filter(Boolean);
   const { metaToken, phoneId } = getMetaCredentials();

@@ -10,6 +10,9 @@ const createTransporter = () => {
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
 
+  if (process.env.DEMO_MODE === 'true') {
+    return null; // Isolated Demo Mode: never send live SMTP emails
+  }
   if (!user || user === 'your_email@gmail.com' || !pass || pass === 'your_app_password') {
     return null; // Development mode fallback (no active SMTP configured)
   }

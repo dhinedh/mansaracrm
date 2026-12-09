@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: mansara-crm-demo
+    runtime: node
+    branch: demo
+    rootDir: backend
+    plan: free
+    buildCommand: PUPPETEER_SKIP_DOWNLOAD=true npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: PUPPETEER_SKIP_DOWNLOAD
+        value: "true"
+      - key: FRONTEND_URL
+        value: https://mansarafoodscrm-git-demo-mugils-projects-d3ef2b12.vercel.app
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
