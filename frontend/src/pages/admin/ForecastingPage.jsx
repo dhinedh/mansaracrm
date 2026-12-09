@@ -116,8 +116,8 @@ export default function ForecastingPage() {
     try {
       // Fetch data sets
       const [prodRes, invRes, stockRes, reqRes] = await Promise.all([
-        axios.get('/products'),
-        axios.get('/billing'),
+        axios.get('/products', { params: { limit: 500 } }),
+        axios.get('/billing', { params: { limit: 1000 } }),
         axios.get('/inventory/company'),
         axios.get('/requests?status=PENDING')
       ]);
@@ -155,20 +155,14 @@ export default function ForecastingPage() {
 
     // Give a small delay to simulate model execution/animation
     setTimeout(() => {
-      // 1. Group invoices by month & product to find sales trends
+      // 1. Group real invoices by month & product (zero mock baselines!)
       const salesByMonthProduct = {}; // { monthStr: { prodId: qty } }
       const monthsSet = new Set();
 
-      // We pre-populate some fallback historical months to ensure a beautiful graph if DB is empty
-      const defaultMonths = ['2026-03', '2026-04', '2026-05'];
-      defaultMonths.forEach(m => {
-        salesByMonthProduct[m] = {};
-        monthsSet.add(m);
-      });
-
-      // Populate actual invoice data
+      // Populate actual invoice data cleanly
       currentInvs.forEach(inv => {
         const date = new Date(inv.createdAt);
+        if (isNaN(date.getTime())) return;
         const monthStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
         salesByMonthProduct[monthStr] = salesByMonthProduct[monthStr] || {};
         monthsSet.add(monthStr);
@@ -180,6 +174,17 @@ export default function ForecastingPage() {
           }
         });
       });
+
+      // Ensure at least trailing 3 real calendar months exist on chart axis (zero-filled if no invoices yet)
+      if (monthsSet.size < 3) {
+        const now = new Date();
+        for (let offset = 2; offset >= 0; offset--) {
+          const dt = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+          const mStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+          salesByMonthProduct[mStr] = salesByMonthProduct[mStr] || {};
+          monthsSet.add(mStr);
+        }
+      }
 
       const sortedMonths = Array.from(monthsSet).sort();
 
@@ -196,34 +201,14 @@ export default function ForecastingPage() {
         });
       });
 
-      // 3. For each product, calculate predicted sales demand
+      // 3. For each product, calculate predicted sales demand strictly from real invoice data
       const forecastDetails = [];
       const totalRawMaterials = {}; // { ingredientName: { amount, unit, category, costPerUnit } }
 
       let aggregateHistoricalSales = sortedMonths.map(m => ({ month: m, quantity: 0, revenue: 0 }));
 
       currentProds.forEach(prod => {
-        // Gather history for this product
-        const historyList = sortedMonths.map(m => {
-          let qty = salesByMonthProduct[m]?.[prod.id] || 0;
-          // If the DB has no records, generate a healthy mock baseline to demonstrate visual curves
-          if (qty === 0) {
-            const prodNameLower = prod.name.toLowerCase();
-            let baseMock = 40;
-            if (prodNameLower.includes('nutri')) {
-              baseMock = 1000;
-            } else if (prodNameLower.includes('ragi')) {
-              baseMock = 660;
-            } else {
-              const hash = prod.sku ? prod.sku.charCodeAt(0) + prod.sku.charCodeAt(1) : prod.name.charCodeAt(0);
-              baseMock = 40 + (hash % 60);
-            }
-            if (m === '2026-03') qty = baseMock;
-            if (m === '2026-04') qty = Math.round(baseMock * 1.1);
-            if (m === '2026-05') qty = Math.round(baseMock * 1.05);
-          }
-          return qty;
-        });
+        const historyList = sortedMonths.map(m => salesByMonthProduct[m]?.[prod.id] || 0);
 
         const prevMonthQty = historyList[historyList.length - 1] || 0;
 

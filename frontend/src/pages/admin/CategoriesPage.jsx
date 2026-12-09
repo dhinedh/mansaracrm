@@ -1,7 +1,7 @@
 // src/pages/admin/CategoriesPage.jsx
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Tag, Plus, Search, RefreshCw, FolderPlus, CheckCircle2, AlertTriangle, Edit3, Trash2, Layers, X, Package } from 'lucide-react';
+import { Tag, Plus, Search, RefreshCw, FolderPlus, CheckCircle2, AlertTriangle, Edit3, Trash2, Layers, X, Package, Power, PowerOff } from 'lucide-react';
 
 const BACKEND_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/api$/, '');
 
@@ -10,6 +10,7 @@ export default function CategoriesPage() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
   
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
@@ -36,8 +37,8 @@ export default function CategoriesPage() {
     setLoading(true);
     try {
       const [catRes, prodRes] = await Promise.all([
-        axios.get('/products/categories?limit=200').catch(() => ({ data: { data: [] } })),
-        axios.get('/products?limit=1000').catch(() => ({ data: { data: [] } }))
+        axios.get('/products/categories?limit=500&status=all').catch(() => ({ data: { data: [] } })),
+        axios.get('/products?limit=1000&status=all').catch(() => ({ data: { data: [] } }))
       ]);
       setCategories(catRes.data?.data || []);
       setProducts(prodRes.data?.data || []);
@@ -172,8 +173,28 @@ export default function CategoriesPage() {
     }
   };
 
-  // Filter categories by category name, description, sub-categories, or product name/SKU
+  // Toggle Category Active/Inactive (controls visibility on Website & E-Com)
+  const handleToggleCategoryStatus = async (category) => {
+    const nextState = category.isActive === false;
+    try {
+      await axios.put(`/products/categories/${category.id}`, {
+        isActive: nextState
+      });
+      setCategories(prev => prev.map(c => c.id === category.id ? { ...c, isActive: nextState } : c));
+      setMessage({
+        text: `Category "${category.name}" is now ${nextState ? 'Active (visible on website)' : 'Inactive (hidden from website)'}.`,
+        type: 'success'
+      });
+    } catch (err) {
+      setMessage({ text: err.response?.data?.message || 'Failed to update category status', type: 'error' });
+    }
+  };
+
+  // Filter categories by status + search term
   const filteredCategories = categories.filter(c => {
+    const isCatActive = c.isActive !== false;
+    if (statusFilter === 'active' && !isCatActive) return false;
+    if (statusFilter === 'inactive' && isCatActive) return false;
     const q = search.toLowerCase().trim();
     if (!q) return true;
 
@@ -228,9 +249,9 @@ export default function CategoriesPage() {
         </div>
       )}
 
-      {/* Controls row: Search input + mobile add/refresh icons */}
-      <div className="flex items-center gap-2 sm:gap-4 bg-white p-3 sm:p-4 border border-slate-150 rounded-2xl shadow-sm">
-        <div className="relative flex-1">
+      {/* Controls row: Search input + status filter + mobile add/refresh icons */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-4 bg-white p-3 sm:p-4 border border-slate-150 rounded-2xl shadow-sm">
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -239,6 +260,21 @@ export default function CategoriesPage() {
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 sm:pl-11 pr-3 sm:pr-4 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none transition-all font-medium"
           />
+        </div>
+
+        <div className="flex items-center bg-slate-100 p-1 rounded-xl gap-1 shrink-0">
+          {['all', 'active', 'inactive'].map(tab => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setStatusFilter(tab)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold capitalize transition-all cursor-pointer ${
+                statusFilter === tab ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
         </div>
 
         {/* Mobile-only action icon buttons: [ + Add Category Icon ] [ Refresh Icon ] */}
@@ -462,10 +498,31 @@ export default function CategoriesPage() {
                   </div>
                 </div>
 
-                {/* Footer info */}
+                {/* Footer info + Website visibility toggle */}
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400 mt-2">
-                  <span>Created: {cat.createdAt ? new Date(cat.createdAt).toLocaleDateString('en-IN') : 'Active'}</span>
-                  <span className="bg-emerald-50 border border-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-black uppercase text-[8px]">Active</span>
+                  <span>Created: {cat.createdAt ? new Date(cat.createdAt).toLocaleDateString('en-IN') : 'Just now'}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleCategoryStatus(cat)}
+                    title={cat.isActive !== false ? 'Deactivate category (hide from website)' : 'Activate category (show on website)'}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-black uppercase text-[9px] border transition-colors cursor-pointer ${
+                      cat.isActive !== false
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                        : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                    }`}
+                  >
+                    {cat.isActive !== false ? (
+                      <>
+                        <Power className="w-3 h-3" />
+                        <span>Active (Website On)</span>
+                      </>
+                    ) : (
+                      <>
+                        <PowerOff className="w-3 h-3" />
+                        <span>Inactive (Hidden)</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
             );

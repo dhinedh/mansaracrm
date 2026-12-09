@@ -62,6 +62,7 @@ export default function DealerDashboard() {
   const navigate = useNavigate();
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [stats, setStats] = useState({
+    skuCount: 0,
     totalStock: 0,
     storeCount: 0,
     pendingShipments: 0,
@@ -72,25 +73,29 @@ export default function DealerDashboard() {
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const [invRes, storesRes, notifRes, transfersRes] = await Promise.all([
+        const [invRes, prodRes, storesRes, notifRes, transfersRes] = await Promise.all([
           axios.get('/inventory/dealer'),
-          axios.get('/stores'),
+          axios.get('/products', { params: { limit: 500, status: 'active' } }).catch(() => ({ data: { data: [] } })),
+          axios.get('/stores', { params: { limit: 200 } }),
           axios.get('/notifications'),
           axios.get('/inventory/transfers')
         ]);
 
         const inventory = invRes.data.data || [];
+        const catalogProds = prodRes.data?.data || [];
         const stores = storesRes.data.data || [];
         const notifications = notifRes.data.data || [];
         const transfers = transfersRes.data.data || [];
 
         const totalStock = inventory.reduce((acc, curr) => acc + (curr.quantity || 0), 0);
         const lowStockCount = inventory.filter(s => (s.quantity || 0) <= 20).length;
+        const skuCount = catalogProds.length || inventory.length;
         const storeCount = stores.length;
         const pendingShipments = transfers.filter(t => t.status === 'PENDING' || t.status === 'IN_TRANSIT').length;
         const unreadCount = notifications.filter(n => !n.isRead).length;
 
         setStats({
+          skuCount,
           totalStock,
           storeCount,
           pendingShipments,
@@ -108,69 +113,72 @@ export default function DealerDashboard() {
 
   return (
     <div className="space-y-8 animate-fade-in">
-      {/* KPI Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      {/* KPI Stats Cards - 4 compact square buttons in a single horizontal line */}
+      <div className="grid grid-cols-4 gap-1.5 sm:gap-4">
         {statsLoading ? (
           Array(4).fill(0).map((_, idx) => (
-            <div key={idx} className="bg-white border border-slate-150 rounded-2xl p-5 shadow-sm animate-pulse space-y-3">
-              <div className="h-4 bg-slate-100 rounded-full w-24"></div>
-              <div className="h-6 bg-slate-100 rounded-full w-16"></div>
+            <div key={idx} className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm animate-pulse space-y-2 aspect-square sm:aspect-auto">
+              <div className="h-3 bg-slate-100 rounded-full w-12 sm:w-20 mx-auto sm:mx-0"></div>
+              <div className="h-5 bg-slate-100 rounded-full w-8 sm:w-14 mx-auto sm:mx-0"></div>
             </div>
           ))
         ) : (
           <>
             <button
               onClick={() => navigate('/dealer/products')}
-              className="bg-white border border-slate-150 rounded-2xl p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex items-center gap-4 animate-fade-in cursor-pointer text-left w-full group"
+              className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-1.5 sm:gap-3.5 animate-fade-in cursor-pointer w-full group min-w-0 overflow-hidden"
             >
-              <div className="p-3.5 bg-emerald-50 rounded-2xl shrink-0 group-hover:scale-110 transition-transform duration-200">
-                <Boxes className="w-6 h-6 text-emerald-600" />
+              <div className="p-2 sm:p-3 bg-emerald-50 rounded-xl shrink-0 group-hover:scale-110 transition-transform duration-200">
+                <Boxes className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
               </div>
-              <div>
-                <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">Available Stock</span>
-                <strong className="text-xl font-black text-slate-800 mt-1 block">{stats.totalStock.toLocaleString()} Units</strong>
-                <span className="text-[9px] text-emerald-500 font-semibold mt-0.5 block opacity-0 group-hover:opacity-100 transition-opacity">Browse Stock →</span>
+              <div className="min-w-0 w-full">
+                <span className="block text-[8px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">SKUs / Stock</span>
+                <strong className="text-xs sm:text-lg font-black text-slate-800 mt-0.5 block leading-tight">
+                  {stats.skuCount} <span className="text-[9px] sm:text-xs font-bold text-slate-500">SKUs</span>
+                </strong>
+                <span className="text-[8px] sm:text-[9px] text-emerald-600 font-semibold block truncate">{stats.totalStock.toLocaleString()} Units</span>
               </div>
             </button>
             <button
               onClick={() => navigate('/dealer/stores')}
-              className="bg-white border border-slate-150 rounded-2xl p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex items-center gap-4 animate-fade-in cursor-pointer text-left w-full group"
+              className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-1.5 sm:gap-3.5 animate-fade-in cursor-pointer w-full group min-w-0 overflow-hidden"
             >
-              <div className="p-3.5 bg-rose-50 rounded-2xl shrink-0 group-hover:scale-110 transition-transform duration-200">
-                <Store className="w-6 h-6 text-rose-600" />
+              <div className="p-2 sm:p-3 bg-rose-50 rounded-xl shrink-0 group-hover:scale-110 transition-transform duration-200">
+                <Store className="w-4 h-4 sm:w-5 sm:h-5 text-rose-600" />
               </div>
-              <div>
-                <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">Active Outlets</span>
-                <strong className="text-xl font-black text-slate-800 mt-1 block">{stats.storeCount} Shops</strong>
-                <span className="text-[9px] text-rose-500 font-semibold mt-0.5 block opacity-0 group-hover:opacity-100 transition-opacity">Manage Shops →</span>
+              <div className="min-w-0 w-full">
+                <span className="block text-[8px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Outlets</span>
+                <strong className="text-xs sm:text-lg font-black text-slate-800 mt-0.5 block leading-tight">
+                  {stats.storeCount} <span className="text-[9px] sm:text-xs font-bold text-slate-500">Shops</span>
+                </strong>
               </div>
             </button>
             <button
               onClick={() => navigate('/dealer/transfers')}
-              className="bg-white border border-slate-150 rounded-2xl p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex items-center gap-4 animate-fade-in cursor-pointer text-left w-full group"
+              className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-1.5 sm:gap-3.5 animate-fade-in cursor-pointer w-full group min-w-0 overflow-hidden"
             >
-              <div className="p-3.5 bg-sky-50 rounded-2xl shrink-0 group-hover:scale-110 transition-transform duration-200">
-                <Truck className="w-6 h-6 text-sky-600" />
+              <div className="p-2 sm:p-3 bg-sky-50 rounded-xl shrink-0 group-hover:scale-110 transition-transform duration-200">
+                <Truck className="w-4 h-4 sm:w-5 sm:h-5 text-sky-600" />
               </div>
-              <div>
-                <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">Incoming Shipments</span>
-                <strong className="text-xl font-black text-slate-800 mt-1 block">{stats.pendingShipments} Transfers</strong>
-                <span className="text-[9px] text-sky-500 font-semibold mt-0.5 block opacity-0 group-hover:opacity-100 transition-opacity">View Transfers →</span>
+              <div className="min-w-0 w-full">
+                <span className="block text-[8px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Shipments</span>
+                <strong className="text-xs sm:text-lg font-black text-slate-800 mt-0.5 block leading-tight">
+                  {stats.pendingShipments} <span className="text-[9px] sm:text-xs font-bold text-slate-500">Active</span>
+                </strong>
               </div>
             </button>
             <button
               onClick={() => navigate('/dealer/products', { state: { filter: 'low_stock' } })}
-              className="bg-white border border-slate-150 rounded-2xl p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex items-center gap-4 animate-fade-in cursor-pointer text-left w-full group"
+              className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-1.5 sm:gap-3.5 animate-fade-in cursor-pointer w-full group min-w-0 overflow-hidden"
             >
-              <div className="p-3.5 bg-amber-50 rounded-2xl shrink-0 group-hover:scale-110 transition-transform duration-200">
-                <AlertCircle className="w-6 h-6 text-amber-600" />
+              <div className="p-2 sm:p-3 bg-amber-50 rounded-xl shrink-0 group-hover:scale-110 transition-transform duration-200">
+                <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
               </div>
-              <div>
-                <span className="block text-[10px] font-black uppercase tracking-widest text-slate-400">Low Stock Alerts</span>
-                <strong className={`text-xl font-black mt-1 block ${stats.lowStockCount > 0 ? 'text-amber-600 animate-pulse' : 'text-slate-800'}`}>
-                  {stats.lowStockCount} items
+              <div className="min-w-0 w-full">
+                <span className="block text-[8px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Low Stock</span>
+                <strong className={`text-xs sm:text-lg font-black mt-0.5 block leading-tight ${stats.lowStockCount > 0 ? 'text-amber-600 animate-pulse' : 'text-slate-800'}`}>
+                  {stats.lowStockCount} <span className="text-[9px] sm:text-xs font-bold">items</span>
                 </strong>
-                <span className="text-[9px] text-amber-500 font-semibold mt-0.5 block opacity-0 group-hover:opacity-100 transition-opacity">View Low Stock →</span>
               </div>
             </button>
           </>

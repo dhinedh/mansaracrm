@@ -26,7 +26,9 @@ import {
 } from 'lucide-react';
 
 export default function ReportsPage() {
-  const [activeTab, setActiveTab] = useState('sales'); // 'sales', 'financial', 'inventory', 'crm'
+  const [activeTab, setActiveTab] = useState('executive'); // 'executive', 'sales', 'financial', 'inventory', 'crm', 'consolidated', 'saved'
+  const [executiveSummary, setExecutiveSummary] = useState(null);
+  const [executiveLoading, setExecutiveLoading] = useState(false);
   const [salesSubTab, setSalesSubTab] = useState('product'); // 'product', 'dealer', 'distributor', 'territory'
   const [inventorySubTab, setInventorySubTab] = useState('aging'); // 'aging', 'expiry'
   const [financialSubTab, setFinancialSubTab] = useState('outstanding'); // 'outstanding', 'collection'
@@ -64,12 +66,19 @@ export default function ReportsPage() {
   const fetchReportData = async () => {
     setLoading(true);
     try {
-      // Fetch all invoices
-      const invRes = await axios.get('/billing');
-      const allInvoices = invRes.data.data || [];
+      const [invRes, stockRes, leadRes, visitRes, sampleRes, savedRes, execRes] = await Promise.all([
+        axios.get('/billing', { params: { limit: 1000 } }).catch(() => ({ data: { data: [] } })),
+        axios.get('/inventory/company').catch(() => ({ data: { data: [] } })),
+        axios.get('/crm/leads').catch(() => ({ data: { data: [] } })),
+        axios.get('/crm/visits').catch(() => ({ data: { data: [] } })),
+        axios.get('/crm/samples').catch(() => ({ data: { data: [] } })),
+        axios.get('/analytics/saved-reports').catch(() => ({ data: { data: [] } })),
+        axios.get('/analytics/executive-summary', { params: { startDate: startDate || undefined, endDate: endDate || undefined } }).catch(() => ({ data: { success: false } }))
+      ]);
+
+      const allInvoices = invRes.data?.data || [];
       setInvoices(allInvoices);
 
-      // Extract unique zones from invoices' dealers
       const zones = new Set();
       allInvoices.forEach(inv => {
         if (inv.dealer?.zones) {
@@ -80,25 +89,32 @@ export default function ReportsPage() {
       });
       setZonesList(Array.from(zones));
 
-      // Fetch warehouse stock
-      const stockRes = await axios.get('/inventory/company');
-      setInventory(stockRes.data.data || []);
-
-      // Fetch CRM data
-      const leadRes = await axios.get('/crm/leads');
-      setLeads(leadRes.data.data || []);
-
-      const visitRes = await axios.get('/crm/visits');
-      setVisits(visitRes.data.data || []);
-
-      const sampleRes = await axios.get('/crm/samples');
-      setSamples(sampleRes.data.data || []);
-
-      await fetchSavedReports();
+      setInventory(stockRes.data?.data || []);
+      setLeads(leadRes.data?.data || []);
+      setVisits(visitRes.data?.data || []);
+      setSamples(sampleRes.data?.data || []);
+      setSavedReports(savedRes.data?.data || []);
+      if (execRes.data?.success) {
+        setExecutiveSummary(execRes.data.data);
+      }
     } catch (err) {
       console.error('Failed to load report datasets', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchExecutiveSummary = async () => {
+    setExecutiveLoading(true);
+    try {
+      const res = await axios.get('/analytics/executive-summary', {
+        params: { startDate: startDate || undefined, endDate: endDate || undefined }
+      });
+      if (res.data?.success) setExecutiveSummary(res.data.data);
+    } catch (err) {
+      console.error('Failed to load executive summary', err);
+    } finally {
+      setExecutiveLoading(false);
     }
   };
 
@@ -524,33 +540,30 @@ export default function ReportsPage() {
     }));
   };
 
-  // 2. Inventory Report Sub-processors
+  // 2. Inventory Report Sub-processors (using real updatedAt/createdAt timestamps)
   const getStockAgingReport = () => {
+    const now = Date.now();
     return inventory.map(item => {
-      // Deterministically assign aging bracket based on SKU to show realistic brackets
-      const hash = item.product?.sku ? item.product.sku.charCodeAt(item.product.sku.length - 1) % 4 : 0;
-      let agingDays = 15;
+      const refDate = new Date(item.updatedAt || item.createdAt || now);
+      const agingDays = Math.max(0, Math.floor((now - refDate.getTime()) / (1000 * 60 * 60 * 24)));
       let bracket = 'New (<30 Days)';
-      if (hash === 1) {
-        agingDays = 45;
-        bracket = 'Mid (30-60 Days)';
-      } else if (hash === 2) {
-        agingDays = 75;
-        bracket = 'Old (60-90 Days)';
-      } else if (hash === 3) {
-        agingDays = 120;
+      if (agingDays >= 90) {
         bracket = 'Critical (90+ Days)';
+      } else if (agingDays >= 60) {
+        bracket = 'Old (60-90 Days)';
+      } else if (agingDays >= 30) {
+        bracket = 'Mid (30-60 Days)';
       }
 
       return {
         sku: item.product?.sku || 'N/A',
-        name: item.product?.name || 'Product',
-        category: item.product?.category?.name || 'N/A',
+        name: item.product?.name || item.itemName || 'Product',
+        category: item.product?.category?.name || item.category || 'N/A',
         quantity: item.quantity,
         agingDays,
         bracket,
-        unitPrice: item.product?.price || 0,
-        totalValue: item.quantity * (item.product?.price || 0)
+        unitPrice: item.product?.price || item.costPerUnit || 0,
+        totalValue: (item.quantity || 0) * (item.product?.price || item.costPerUnit || 0)
       };
     });
   };
@@ -859,8 +872,9 @@ export default function ReportsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200">
+      <div className="flex overflow-x-auto border-b border-slate-200 gap-1 pb-0.5">
         {[
+          { id: 'executive', label: 'Executive Hub (MD)', icon: Layers },
           { id: 'sales', label: 'Sales Report', icon: BarChart3 },
           { id: 'financial', label: 'Financial / Invoices', icon: DollarSign },
           { id: 'inventory', label: 'Inventory Aging', icon: Package },
@@ -873,13 +887,13 @@ export default function ReportsPage() {
             <button
               key={t.id}
               onClick={() => setActiveTab(t.id)}
-              className={`px-5 py-3 text-xs font-bold transition-all border-b-2 flex items-center space-x-2 ${
+              className={`px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs font-bold transition-all border-b-2 flex items-center space-x-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === t.id
                   ? 'border-rose-600 text-rose-700 font-extrabold'
                   : 'border-transparent text-slate-500 hover:text-slate-700'
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4 shrink-0" />
               <span>{t.label}</span>
             </button>
           );
@@ -887,6 +901,91 @@ export default function ReportsPage() {
       </div>
 
       {/* TAB CONTENTS */}
+
+      {/* 0. Executive MD Hub (Sector-Wise + 6 Core Logs + Net P/L) */}
+      {activeTab === 'executive' && (
+        <div className="space-y-6 text-xs animate-fade-in">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-150 p-4 rounded-2xl shadow-sm">
+            <div>
+              <h3 className="font-black text-slate-800 text-sm">Executive Hub — Purchase, Inventory, Stock, Orders &amp; P/L</h3>
+              <p className="text-[11px] text-slate-500">Unified director report across all 9 operational sectors and Net P/L</p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchExecutiveSummary}
+              disabled={executiveLoading}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCcw className={`w-3.5 h-3.5 ${executiveLoading ? 'animate-spin' : ''}`} />
+              <span>Sync Window</span>
+            </button>
+          </div>
+
+          {executiveSummary?.sixCoreMetrics && (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
+                  <span className="text-[9px] font-black uppercase text-slate-400 block">1. Purchase Log</span>
+                  <strong className="text-base sm:text-lg font-black text-slate-900 mt-1 block">
+                    ₹{Number(executiveSummary.sixCoreMetrics.purchaseLog.totalFunds || 0).toLocaleString('en-IN')}
+                  </strong>
+                  <span className="text-[10px] text-slate-500">{executiveSummary.sixCoreMetrics.purchaseLog.count} POs • {executiveSummary.sixCoreMetrics.purchaseLog.grnCount} GRNs</span>
+                </div>
+                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
+                  <span className="text-[9px] font-black uppercase text-slate-400 block">2. Inventories (Raw)</span>
+                  <strong className="text-base sm:text-lg font-black text-indigo-700 mt-1 block">
+                    {executiveSummary.sixCoreMetrics.inventoriesProcessed.inUnits} IN / {executiveSummary.sixCoreMetrics.inventoriesProcessed.outUnits} OUT
+                  </strong>
+                  <span className="text-[10px] text-slate-500">{executiveSummary.sixCoreMetrics.inventoriesProcessed.rawMaterialSkus} Raw Materials</span>
+                </div>
+                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
+                  <span className="text-[9px] font-black uppercase text-slate-400 block">3. Stock Generated</span>
+                  <strong className="text-base sm:text-lg font-black text-emerald-700 mt-1 block">
+                    {executiveSummary.sixCoreMetrics.stockGenerated.currentFinishedStock.toLocaleString('en-IN')} Units
+                  </strong>
+                  <span className="text-[10px] text-slate-500">+{executiveSummary.sixCoreMetrics.stockGenerated.unitsGenerated} Added</span>
+                </div>
+                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
+                  <span className="text-[9px] font-black uppercase text-slate-400 block">4. Transfers &amp; Returns</span>
+                  <strong className="text-base sm:text-lg font-black text-sky-700 mt-1 block">
+                    {executiveSummary.sixCoreMetrics.stockTransferredAndOrders.transfersCount} Dispatches
+                  </strong>
+                  <span className="text-[10px] text-slate-500">
+                    {executiveSummary.sixCoreMetrics.stockTransferredAndOrders.invoicesCount} Inv • {executiveSummary.sixCoreMetrics.stockTransferredAndOrders.returnsCount} Returns
+                  </span>
+                </div>
+                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
+                  <span className="text-[9px] font-black uppercase text-slate-400 block">5. Monthly P/L (Gross)</span>
+                  <strong className={`text-base sm:text-lg font-black mt-1 block ${executiveSummary.sixCoreMetrics.monthlyPL.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                    ₹{Number(executiveSummary.sixCoreMetrics.monthlyPL.grossProfit || 0).toLocaleString('en-IN')}
+                  </strong>
+                  <span className="text-[10px] text-slate-500">Rev ₹{Number(executiveSummary.sixCoreMetrics.monthlyPL.revenue || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
+                  <span className="text-[9px] font-black uppercase text-slate-400 block">6. Net P/L (After OpEx)</span>
+                  <strong className={`text-base sm:text-lg font-black mt-1 block ${executiveSummary.sixCoreMetrics.netPL.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                    ₹{Number(executiveSummary.sixCoreMetrics.netPL.netProfit || 0).toLocaleString('en-IN')}
+                  </strong>
+                  <span className="text-[10px] text-slate-500">OpEx ₹{Number(executiveSummary.sixCoreMetrics.netPL.operationalExpenses || 0).toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-150 p-4 sm:p-5 rounded-2xl shadow-sm space-y-3">
+                <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">Sector-Wise Executive Breakdown</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {(executiveSummary.sectors || []).map((s, idx) => (
+                    <div key={idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between gap-1">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-rose-600">{s.sector}</span>
+                      <span className="text-xs font-bold text-slate-800">{s.value}</span>
+                      <span className="text-[10px] text-slate-500">{s.metricLabel}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
       
       {/* 1. Sales Report */}
       {activeTab === 'sales' && (

@@ -135,7 +135,7 @@ export default function DealerProductsPage() {
   const fetchProductsAndInventory = async () => {
     try {
       // 1. Get products list
-      const prodRes = await axios.get('/products', { params: { search } });
+      const prodRes = await axios.get('/products', { params: { search, limit: 500 } });
 
       // 2. Get dealer stock
       const invRes = await axios.get('/inventory/dealer');

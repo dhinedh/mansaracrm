@@ -1,11 +1,12 @@
 // src/pages/admin/ReturnsPage.jsx
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import { Link } from 'react-router-dom';
 import {
   RotateCcw, Plus, Trash2, CheckCircle2, XCircle, Clock,
   Building2, Package, Eye, AlertTriangle, User, Phone,
   ChevronDown, ChevronUp, Tag, Hash, Calendar, FileText,
-  ArrowUpLeft, ArrowDownRight, IndianRupee, Warehouse
+  ArrowUpLeft, ArrowDownRight, IndianRupee, Warehouse, BarChart3
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 
@@ -48,6 +49,7 @@ export default function ReturnsPage() {
   const [selectedReturn, setSelectedReturn] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [decisionNotes, setDecisionNotes]   = useState('');
+  const [receiveDestination, setReceiveDestination] = useState('WAREHOUSE_STOCK');
   const [processingDecision, setProcessingDecision] = useState(false);
 
   useEffect(() => {
@@ -80,10 +82,10 @@ export default function ReturnsPage() {
   };
 
   const fetchProducts = async () => {
-    try { const res = await axios.get('/products'); setProducts(res.data.data || []); } catch {}
+    try { const res = await axios.get('/products', { params: { limit: 500 } }); setProducts(res.data.data || []); } catch {}
   };
   const fetchStores = async () => {
-    try { const res = await axios.get('/stores'); setStores(res.data.data || []); } catch {}
+    try { const res = await axios.get('/stores', { params: { limit: 500 } }); setStores(res.data.data || []); } catch {}
   };
 
   const handleAddToReturnCart = () => {
@@ -132,9 +134,13 @@ export default function ReturnsPage() {
     if (!window.confirm(`Are you sure you want to ${status === 'APPROVED' ? 'approve' : 'reject'} this return?`)) return;
     setProcessingDecision(true);
     try {
-      await axios.patch(`/returns/${id}/status`, { status, notes: decisionNotes });
-      setMessage({ text: `Return ${status.toLowerCase()} successfully. Stock adjusted.`, type: 'success' });
-      setShowDetailModal(false); setSelectedReturn(null); setDecisionNotes(''); fetchReturns();
+      await axios.patch(`/returns/${id}/status`, {
+        status,
+        notes: decisionNotes,
+        receiveDestination: status === 'APPROVED' ? receiveDestination : undefined
+      });
+      setMessage({ text: `Return ${status.toLowerCase()} successfully. Stock/Inventory audit updated.`, type: 'success' });
+      setShowDetailModal(false); setSelectedReturn(null); setDecisionNotes(''); setReceiveDestination('WAREHOUSE_STOCK'); fetchReturns();
     } catch (err) { alert(err.response?.data?.message || 'Failed to process return'); }
     finally { setProcessingDecision(false); }
   };
@@ -624,11 +630,35 @@ export default function ReturnsPage() {
                       <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
                       <p>Approving will <strong>automatically adjust inventory levels</strong>. This is recorded in audit logs and cannot be undone.</p>
                     </div>
+                    {isAdmin && selectedReturn.type === 'DEALER_TO_WAREHOUSE' && (
+                      <div>
+                        <label className="block text-slate-600 font-bold mb-1.5">Receive Process Target (Inventory vs Stock Separation)</label>
+                        <select
+                          value={receiveDestination}
+                          onChange={(e) => setReceiveDestination(e.target.value)}
+                          className="w-full p-2.5 bg-white border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none font-bold text-slate-700"
+                        >
+                          <option value="WAREHOUSE_STOCK">Finished Warehouse Stock (Good / Sellable Items)</option>
+                          <option value="RAW_INVENTORY">Raw / Inventory Hold (Re-processing Inspection)</option>
+                          <option value="DAMAGED_SCRAP">Damaged / Write-off Ledger (Exclude from Sellable Stock)</option>
+                        </select>
+                      </div>
+                    )}
                     <div>
                       <label className="block text-slate-500 font-bold mb-1.5">Decision Remarks</label>
                       <input type="text" value={decisionNotes} onChange={e => setDecisionNotes(e.target.value)}
                         placeholder="e.g. Approved – damaged items discarded, returned to stock."
                         className="w-full p-2.5 bg-white border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none" />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <Link
+                        to="/admin/reports"
+                        onClick={() => setShowDetailModal(false)}
+                        className="inline-flex items-center gap-1 text-indigo-600 font-bold hover:underline"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" />
+                        <span>View Returns in Executive Reports →</span>
+                      </Link>
                     </div>
                     <div className="flex space-x-3">
                       <button type="button" disabled={processingDecision}

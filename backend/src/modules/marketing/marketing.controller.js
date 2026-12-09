@@ -16,6 +16,7 @@ exports.getEvents = async (req, res, next) => {
       year, 
       assignedTo, 
       search,
+      today,
       view = 'ALL' // 'ALL' or 'MY_EVENTS'
     } = req.query;
 
@@ -29,20 +30,33 @@ exports.getEvents = async (req, res, next) => {
       query.eventType = eventType;
     }
 
-    // Role-based filtering: Sales/Marketing reps only see assigned events when viewing MY_EVENTS
-    if (view === 'MY_EVENTS' || (req.user.role === 'SALES' && !['ADMIN', 'B2B_MANAGER'].includes(req.user.role))) {
+    // Role-based filtering: Sales/Marketing reps see assigned events cleanly
+    const isFieldRep = ['SALES', 'SALESPERSON', 'STAFF', 'MARKETING'].includes(req.user.role);
+    if (view === 'MY_EVENTS' || (isFieldRep && !['ADMIN', 'B2B_MANAGER'].includes(req.user.role))) {
       query.assignedUserIds = req.user.id;
     } else if (assignedTo) {
       query.assignedUserIds = assignedTo;
     }
 
-    // Month & Year filtering
-    if (month !== undefined && year !== undefined && month !== '' && year !== '') {
+    // Today / Month / Year filtering (supports multi-day events overlapping target window!)
+    if (today === 'true') {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const endOfToday = new Date();
+      endOfToday.setHours(23, 59, 59, 999);
+      query.$and = [
+        { startDate: { $lte: endOfToday } },
+        { $or: [{ endDate: { $gte: startOfToday } }, { endDate: null, startDate: { $gte: startOfToday } }] }
+      ];
+    } else if (month !== undefined && year !== undefined && month !== '' && year !== '') {
       const m = parseInt(month, 10);
       const y = parseInt(year, 10);
       const startOfMonth = new Date(y, m, 1);
       const endOfMonth = new Date(y, m + 1, 0, 23, 59, 59, 999);
-      query.startDate = { $gte: startOfMonth, $lte: endOfMonth };
+      query.$and = [
+        { startDate: { $lte: endOfMonth } },
+        { $or: [{ endDate: { $gte: startOfMonth } }, { endDate: null, startDate: { $gte: startOfMonth } }] }
+      ];
     } else if (year) {
       const y = parseInt(year, 10);
       const startOfYear = new Date(y, 0, 1);
@@ -429,7 +443,7 @@ exports.getMarketingStaff = async (req, res, next) => {
     const UserModel = mongoose.model('User');
     const staff = await UserModel.find({
       isActive: true,
-      role: { $in: ['ADMIN', 'SALES', 'B2B_MANAGER', 'STAFF', 'MARKETING'] }
+      role: { $in: ['ADMIN', 'SALES', 'SALESPERSON', 'B2B_MANAGER', 'STAFF', 'MARKETING'] }
     })
       .select('name email phone role')
       .sort({ name: 1 })

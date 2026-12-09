@@ -19,8 +19,8 @@ const crmModules = [
   { name: 'Price Simulator', path: '/admin/price-simulator',   icon: Calculator,    color: '#e11d48', bg: '#fff1f2', desc: 'Margin calculator & pricing suite' },
   { name: 'Products',      path: '/admin/products',            icon: ShoppingBag,   color: '#0369a1', bg: '#e0f2fe', desc: 'Product catalog & pricing' },
   { name: 'Categories',    path: '/admin/categories',          icon: Tag,           color: '#7c3aed', bg: '#ede9fe', desc: 'Product groupings' },
-  { name: 'Inventory',     path: '/admin/inventory',           icon: Warehouse,     color: '#0f766e', bg: '#f0fdfa', desc: 'Master stock management' },
-  { name: 'Stock Slots',   path: '/admin/inventories',         icon: Boxes,         color: '#92400e', bg: '#fef3c7', desc: 'Multi-location inventory' },
+  { name: 'Inventory',     path: '/admin/inventories',         icon: Boxes,         color: '#92400e', bg: '#fef3c7', desc: 'Raw materials & multi-location inventory' },
+  { name: 'Stock',         path: '/admin/inventory',           icon: Warehouse,     color: '#0f766e', bg: '#f0fdfa', desc: 'Master warehouse finished stock' },
   { name: 'Transfers',     path: '/admin/transfers',           icon: Truck,         color: '#1d4ed8', bg: '#eff6ff', desc: 'Dealer stock dispatches' },
   { name: 'Order Requests',path: '/admin/requests',            icon: FileText,      color: '#be185d', bg: '#fdf2f8', desc: 'Pending order queue' },
   { name: 'Returns',       path: '/admin/returns',             icon: RotateCcw,     color: '#b45309', bg: '#fffbeb', desc: 'Return & refund logs' },
@@ -121,19 +121,26 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const fetchStats = () => {
+      axios.get('/products', { params: { limit: 500, status: 'active' } }).then(prodRes => {
+        const prods = prodRes.data?.data || [];
+        setStats(prev => ({
+          ...prev,
+          productsCount: prodRes.data?.total !== undefined ? Math.max(prods.length, prodRes.data.total) : prods.length
+        }));
+      }).catch(err => console.error(err));
+
       axios.get('/inventory/company').then(stockRes => {
         const stocks = stockRes.data.data || [];
         const totalStock = stocks.reduce((acc, curr) => acc + (curr.quantity || 0), 0);
         const lowStockCount = stocks.filter(s => (s.quantity || 0) <= (s.minQuantity || 10)).length;
         setStats(prev => ({
           ...prev,
-          productsCount: stocks.length,
           totalStock,
           lowStockCount
         }));
       }).catch(err => console.error(err));
 
-      axios.get('/dealers').then(dealersRes => {
+      axios.get('/dealers', { params: { limit: 500 } }).then(dealersRes => {
         const dealers = dealersRes.data.data || [];
         setStats(prev => ({ ...prev, dealersCount: dealers.length }));
       }).catch(err => console.error(err));
@@ -159,84 +166,80 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8 animate-fade-in">
-      {/* KPI Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+      {/* KPI Stats Cards - 4 compact square buttons in a single horizontal line */}
+      <div className="grid grid-cols-4 gap-1.5 sm:gap-4">
         {statsLoading ? (
           Array(4).fill(0).map((_, idx) => (
-            <div key={idx} className="bg-white border border-slate-150 rounded-2xl p-3.5 sm:p-5 shadow-sm animate-pulse space-y-3">
-              <div className="w-9 h-9 sm:w-12 sm:h-12 bg-slate-100 rounded-xl"></div>
-              <div className="h-3 sm:h-4 bg-slate-100 rounded-full w-20 sm:w-24"></div>
-              <div className="h-5 sm:h-6 bg-slate-100 rounded-full w-14 sm:w-16"></div>
+            <div key={idx} className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm animate-pulse space-y-2 aspect-square sm:aspect-auto">
+              <div className="w-7 h-7 sm:w-10 sm:h-10 bg-slate-100 rounded-lg sm:rounded-xl mx-auto sm:mx-0"></div>
+              <div className="h-2.5 sm:h-3 bg-slate-100 rounded-full w-12 sm:w-20 mx-auto sm:mx-0"></div>
+              <div className="h-4 sm:h-5 bg-slate-100 rounded-full w-8 sm:w-14 mx-auto sm:mx-0"></div>
             </div>
           ))
         ) : (
           <>
             <button
               onClick={() => navigate('/admin/products')}
-              className="bg-white border border-slate-150 rounded-2xl p-3.5 sm:p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 animate-fade-in cursor-pointer text-left w-full group min-w-0 overflow-hidden"
+              className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-1.5 sm:gap-3.5 animate-fade-in cursor-pointer w-full group min-w-0 overflow-hidden"
             >
-              <div className="p-2.5 sm:p-3.5 bg-sky-50 rounded-xl sm:rounded-2xl shrink-0 group-hover:scale-110 transition-transform duration-200">
-                <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 text-sky-600" />
+              <div className="p-2 sm:p-3 bg-sky-50 rounded-xl shrink-0 group-hover:scale-110 transition-transform duration-200">
+                <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5 text-sky-600" />
               </div>
-              <div className="min-w-0 flex-1">
-                <span className="block text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Available Products</span>
-                <div className="flex items-baseline gap-1 mt-0.5 sm:mt-1 flex-wrap">
-                  <span className="text-base sm:text-xl font-black text-slate-800 leading-tight">{stats.productsCount}</span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-500 leading-tight">SKUs</span>
+              <div className="min-w-0 w-full">
+                <span className="block text-[8px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Products</span>
+                <div className="flex items-baseline justify-center sm:justify-start gap-0.5 sm:gap-1 mt-0.5 flex-wrap">
+                  <span className="text-sm sm:text-xl font-black text-slate-800 leading-tight">{stats.productsCount}</span>
+                  <span className="text-[9px] sm:text-xs font-bold text-slate-500 leading-tight">SKUs</span>
                 </div>
-                <span className="text-[9px] text-sky-500 font-semibold mt-0.5 hidden sm:block opacity-0 group-hover:opacity-100 transition-opacity">View Products →</span>
               </div>
             </button>
             <button
               onClick={() => navigate('/admin/dealers')}
-              className="bg-white border border-slate-150 rounded-2xl p-3.5 sm:p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 animate-fade-in cursor-pointer text-left w-full group min-w-0 overflow-hidden"
+              className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-1.5 sm:gap-3.5 animate-fade-in cursor-pointer w-full group min-w-0 overflow-hidden"
             >
-              <div className="p-2.5 sm:p-3.5 bg-rose-50 rounded-xl sm:rounded-2xl shrink-0 group-hover:scale-110 transition-transform duration-200">
-                <Users className="w-5 h-5 sm:w-6 sm:h-6 text-rose-600" />
+              <div className="p-2 sm:p-3 bg-rose-50 rounded-xl shrink-0 group-hover:scale-110 transition-transform duration-200">
+                <Users className="w-4 h-4 sm:w-5 sm:h-5 text-rose-600" />
               </div>
-              <div className="min-w-0 flex-1">
-                <span className="block text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Active Dealers</span>
-                <div className="flex items-baseline gap-1 mt-0.5 sm:mt-1 flex-wrap">
-                  <span className="text-base sm:text-xl font-black text-slate-800 leading-tight">{stats.dealersCount}</span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-500 leading-tight">Partners</span>
+              <div className="min-w-0 w-full">
+                <span className="block text-[8px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Dealers</span>
+                <div className="flex items-baseline justify-center sm:justify-start gap-0.5 sm:gap-1 mt-0.5 flex-wrap">
+                  <span className="text-sm sm:text-xl font-black text-slate-800 leading-tight">{stats.dealersCount}</span>
+                  <span className="text-[9px] sm:text-xs font-bold text-slate-500 leading-tight">Active</span>
                 </div>
-                <span className="text-[9px] text-rose-500 font-semibold mt-0.5 hidden sm:block opacity-0 group-hover:opacity-100 transition-opacity">View Dealers →</span>
               </div>
             </button>
             <button
               onClick={() => navigate('/admin/inventory')}
-              className="bg-white border border-slate-150 rounded-2xl p-3.5 sm:p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 animate-fade-in cursor-pointer text-left w-full group min-w-0 overflow-hidden"
+              className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-1.5 sm:gap-3.5 animate-fade-in cursor-pointer w-full group min-w-0 overflow-hidden"
             >
-              <div className="p-2.5 sm:p-3.5 bg-emerald-50 rounded-xl sm:rounded-2xl shrink-0 group-hover:scale-110 transition-transform duration-200">
-                <Boxes className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-600" />
+              <div className="p-2 sm:p-3 bg-emerald-50 rounded-xl shrink-0 group-hover:scale-110 transition-transform duration-200">
+                <Boxes className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
               </div>
-              <div className="min-w-0 flex-1">
-                <span className="block text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Total Stock Qty</span>
-                <div className="flex items-baseline gap-1 mt-0.5 sm:mt-1 flex-wrap">
-                  <span className="text-base sm:text-xl font-black text-slate-800 leading-tight">{stats.totalStock.toLocaleString()}</span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-500 leading-tight">Units</span>
+              <div className="min-w-0 w-full">
+                <span className="block text-[8px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Total Stock</span>
+                <div className="flex items-baseline justify-center sm:justify-start gap-0.5 sm:gap-1 mt-0.5 flex-wrap">
+                  <span className="text-sm sm:text-xl font-black text-slate-800 leading-tight">{stats.totalStock.toLocaleString()}</span>
+                  <span className="text-[9px] sm:text-xs font-bold text-slate-500 leading-tight">Units</span>
                 </div>
-                <span className="text-[9px] text-emerald-500 font-semibold mt-0.5 hidden sm:block opacity-0 group-hover:opacity-100 transition-opacity">View Inventory →</span>
               </div>
             </button>
             <button
               onClick={() => navigate('/admin/inventory', { state: { filter: 'low_stock' } })}
-              className="bg-white border border-slate-150 rounded-2xl p-3.5 sm:p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 animate-fade-in cursor-pointer text-left w-full group min-w-0 overflow-hidden"
+              className="bg-white border border-slate-150 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 flex flex-col items-center text-center sm:flex-row sm:text-left sm:items-center gap-1.5 sm:gap-3.5 animate-fade-in cursor-pointer w-full group min-w-0 overflow-hidden"
             >
-              <div className="p-2.5 sm:p-3.5 bg-amber-50 rounded-xl sm:rounded-2xl shrink-0 group-hover:scale-110 transition-transform duration-200">
-                <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6 text-amber-600" />
+              <div className="p-2 sm:p-3 bg-amber-50 rounded-xl shrink-0 group-hover:scale-110 transition-transform duration-200">
+                <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
               </div>
-              <div className="min-w-0 flex-1">
-                <span className="block text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Low Stock Alerts</span>
-                <div className="flex items-baseline gap-1 mt-0.5 sm:mt-1 flex-wrap">
-                  <span className={`text-base sm:text-xl font-black leading-tight ${stats.lowStockCount > 0 ? 'text-amber-600 animate-pulse' : 'text-slate-800'}`}>
+              <div className="min-w-0 w-full">
+                <span className="block text-[8px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 truncate">Low Stock</span>
+                <div className="flex items-baseline justify-center sm:justify-start gap-0.5 sm:gap-1 mt-0.5 flex-wrap">
+                  <span className={`text-sm sm:text-xl font-black leading-tight ${stats.lowStockCount > 0 ? 'text-amber-600 animate-pulse' : 'text-slate-800'}`}>
                     {stats.lowStockCount}
                   </span>
-                  <span className={`text-xs sm:text-sm font-bold leading-tight ${stats.lowStockCount > 0 ? 'text-amber-600' : 'text-slate-500'}`}>
+                  <span className={`text-[9px] sm:text-xs font-bold leading-tight ${stats.lowStockCount > 0 ? 'text-amber-600' : 'text-slate-500'}`}>
                     items
                   </span>
                 </div>
-                <span className="text-[9px] text-amber-500 font-semibold mt-0.5 hidden sm:block opacity-0 group-hover:opacity-100 transition-opacity">View Low Stock →</span>
               </div>
             </button>
           </>

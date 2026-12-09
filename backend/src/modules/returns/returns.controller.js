@@ -113,7 +113,8 @@ exports.getReturns = async (req, res, next) => {
 exports.updateReturnStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { status, notes } = req.body; // APPROVED or REJECTED
+    const { status, notes, receiveDestination } = req.body;
+    const dest = receiveDestination || 'WAREHOUSE_STOCK'; // APPROVED or REJECTED
 
     if (!['APPROVED', 'REJECTED'].includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status' });
@@ -174,13 +175,30 @@ exports.updateReturnStatus = async (req, res, next) => {
               });
             }
 
-            // B. Increment Company Warehouse Stock
-            const cStock = await tx.companyInventory.findUnique({ where: { productId: item.productId } });
-            if (cStock) {
-              await tx.companyInventory.update({
-                where: { productId: item.productId },
-                data: { quantity: cStock.quantity + item.quantity }
-              });
+            // B. Increment Company Warehouse Stock ONLY when received as good/sellable stock; otherwise log separated Inventory hold/audit!
+            if (dest === 'WAREHOUSE_STOCK') {
+              const cStock = await tx.companyInventory.findUnique({ where: { productId: item.productId } });
+              if (cStock) {
+                await tx.companyInventory.update({
+                  where: { productId: item.productId },
+                  data: { quantity: cStock.quantity + item.quantity }
+                });
+              } else {
+                await tx.companyInventory.create({
+                  data: {
+                    productId: item.productId,
+                    itemName: item.product?.name || 'Returned Product',
+                    quantity: item.quantity,
+                    category: 'Finished Goods',
+                    status: 'Available'
+                  }
+                });
+              }
+
+              await prisma.product.updateMany({
+                where: { id: item.productId },
+                data: { stock: { increment: item.quantity } }
+              }).catch(() => {});
 
               await tx.stockMovement.create({
                 data: {
@@ -188,7 +206,17 @@ exports.updateReturnStatus = async (req, res, next) => {
                   type: 'IN',
                   quantity: item.quantity,
                   referenceId: ret.id,
-                  notes: `Stock Return ${ret.returnNo} from dealer: ${item.quantity} items returned`
+                  notes: `[STOCK RECEIVE] Return ${ret.returnNo} received into sellable warehouse stock (+${item.quantity})`
+                }
+              });
+            } else {
+              await tx.stockMovement.create({
+                data: {
+                  productId: item.productId,
+                  type: 'IN',
+                  quantity: item.quantity,
+                  referenceId: ret.id,
+                  notes: `[INVENTORY RECEIVE - ${dest}] Return ${ret.returnNo} logged in separated inventory inspection/damaged audit (${item.quantity} units)`
                 }
               });
             }

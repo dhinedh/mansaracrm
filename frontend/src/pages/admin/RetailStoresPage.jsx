@@ -1,5 +1,6 @@
  // src/pages/admin/RetailStoresPage.jsx
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import {
   Store,
@@ -106,6 +107,8 @@ function LocationStatusBadge({ status, isVerified }) {
 
 export default function RetailStoresPage() {
   const { user } = useAuthStore();
+  const location = useLocation();
+  const handledStateStoreRef = useRef(null);
   const isAdmin = ['ADMIN', 'B2B_MANAGER'].includes(user?.role);
 
   const [dealers, setDealers] = useState([]);
@@ -177,6 +180,16 @@ export default function RetailStoresPage() {
   useEffect(() => {
     fetchStores();
   }, [filterDealer]);
+
+  useEffect(() => {
+    const targetId = location.state?.storeId;
+    if (!targetId || handledStateStoreRef.current === targetId || allStores.length === 0) return;
+    const match = allStores.find(s => String(s.id) === String(targetId) || String(s._id) === String(targetId));
+    if (match) {
+      handledStateStoreRef.current = targetId;
+      openHistoryModal(match);
+    }
+  }, [location.state?.storeId, allStores]);
 
   const fetchDealers = async () => {
     try {

@@ -80,6 +80,8 @@ export default function TransfersPage() {
   const [currentQty, setCurrentQty] = useState('10');
   const [transferItems, setTransferItems] = useState([]);
   const [transferNotes, setTransferNotes] = useState('');
+  const [dispatchMode, setDispatchMode] = useState('COMPANY_PERSON'); // 'COMPANY_PERSON' | 'COURIER_PARCEL' | 'THIRD_PARTY' | 'ECOMMERCE'
+  const [dispatchRef, setDispatchRef] = useState('');
   const [invoiceType, setInvoiceType] = useState('NORMAL');
 
   /* ── invoice preview modal ── */
@@ -414,6 +416,7 @@ export default function TransfersPage() {
     setMessage({ text: '', type: '' });
 
     try {
+      const carrierTag = `[Dispatch Via: ${dispatchMode}${dispatchRef.trim() ? ` | Ref/Agent: ${dispatchRef.trim()}` : ''}]`;
       const payload = {
         recipientType: selectedRecipient?.type || (selectedDealerId ? 'DEALER' : 'OTHER'),
         dealerId: selectedRecipient?.type === 'DEALER' ? selectedRecipient.id : selectedDealerId || undefined,
@@ -437,7 +440,7 @@ export default function TransfersPage() {
           profit: i.lineProfit,
           profitMarginPct: i.lineProfitMarginPct
         })),
-        notes: transferNotes,
+        notes: [carrierTag, transferNotes].filter(Boolean).join(' ').trim(),
         invoiceType
       };
 
@@ -451,6 +454,8 @@ export default function TransfersPage() {
       setSelectedDealerId('');
       setSelectedRecipient(null);
       setTransferNotes('');
+      setDispatchRef('');
+      setDispatchMode('COMPANY_PERSON');
       setInvoiceType('NORMAL');
       setShowInvoicePreview(false);
       fetchAll();
@@ -789,6 +794,39 @@ export default function TransfersPage() {
                     className="w-full mt-2 p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none text-xs font-bold text-slate-700"
                   />
                 )}
+              </div>
+
+              {/* Dispatch Carrier & Channel Mode */}
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <label className="block text-[10px] font-black uppercase text-slate-400 tracking-wider">Dispatch Carrier / Channel (Ready to Dispatch)</label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { id: 'COMPANY_PERSON', label: 'Company Delivery Person' },
+                    { id: 'COURIER_PARCEL', label: 'Courier / Parcel Service' },
+                    { id: 'THIRD_PARTY', label: 'Third-Party Logistics' },
+                    { id: 'ECOMMERCE', label: 'E-Commerce Channel' }
+                  ].map(mode => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setDispatchMode(mode.id)}
+                      className={`p-2 rounded-xl text-[11px] font-bold text-left border transition cursor-pointer ${
+                        dispatchMode === mode.id
+                          ? 'bg-indigo-50 border-indigo-400 text-indigo-900 shadow-2xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={dispatchRef}
+                  onChange={e => setDispatchRef(e.target.value)}
+                  placeholder="Optional: Delivery person name, AWB / courier docket #, or vehicle info..."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-indigo-500 rounded-xl focus:outline-none text-xs font-semibold text-slate-700"
+                />
               </div>
 
               {/* Invoice Type selection */}

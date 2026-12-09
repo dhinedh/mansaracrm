@@ -1,6 +1,6 @@
 // src/pages/admin/AdminApprovalsPage.jsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
 import { 
   CheckCircle2, XCircle, Clock, AlertCircle, 
@@ -591,11 +591,17 @@ export default function AdminApprovalsPage() {
             <span>Admin Approvals & Invoice Request Hub</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Review requested quotations, audit reasons, and approve to generate official Tax Invoices.
+            <strong>Approvals Hub</strong> handles Field Sales Quotations, margin overrides &amp; invoice conversions. For approved direct Retail Store &amp; Dealer Stock Purchase Orders, visit Order Requests.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link
+            to="/admin/requests"
+            className="text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition"
+          >
+            Go to Order Requests →
+          </Link>
+          <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
             {pendingQuotationsCount} Pending Invoicing Requests
           </span>
         </div>

@@ -35,7 +35,9 @@ import {
   FileSignature,
   Send,
   Copy,
-  Check
+  Check,
+  List,
+  LayoutGrid
 } from 'lucide-react';
 import ZoneSelectionMap from '../../components/ZoneSelectionMap';
 
@@ -250,6 +252,10 @@ export default function DealersPage() {
   const [newMarginSubmitting, setNewMarginSubmitting] = useState(false);
   const [newMarginError, setNewMarginError] = useState('');
   const [newMarginSuccess, setNewMarginSuccess] = useState('');
+  const [viewMode, setViewMode] = useState('list');
+  const [allStoresList, setAllStoresList] = useState([]);
+  const [selectedStoreToAssign, setSelectedStoreToAssign] = useState('');
+  const [storeAssignLoading, setStoreAssignLoading] = useState(false);
 
   // Check conflicts for registration modal
   useEffect(() => {
@@ -526,12 +532,53 @@ export default function DealersPage() {
     setShowDetailModal(true);
     setActiveTab('profile');
     try {
-      const res = await axios.get(`/dealers/${id}`);
+      const [res, storesRes] = await Promise.all([
+        axios.get(`/dealers/${id}`),
+        axios.get('/stores', { params: { limit: 500 } }).catch(() => ({ data: { data: [] } }))
+      ]);
       setDealerDetail(res.data.data);
+      setAllStoresList(storesRes.data?.data || []);
     } catch (err) {
       console.error(err);
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const handleAssignStoreToDealer = async () => {
+    if (!selectedStoreToAssign || !dealerDetail?.id) return;
+    setStoreAssignLoading(true);
+    try {
+      await axios.put(`/stores/${selectedStoreToAssign}`, { dealerId: dealerDetail.id });
+      setSelectedStoreToAssign('');
+      const [res, storesRes] = await Promise.all([
+        axios.get(`/dealers/${dealerDetail.id}`),
+        axios.get('/stores', { params: { limit: 500 } }).catch(() => ({ data: { data: [] } }))
+      ]);
+      setDealerDetail(res.data.data);
+      setAllStoresList(storesRes.data?.data || []);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to assign store to dealer');
+    } finally {
+      setStoreAssignLoading(false);
+    }
+  };
+
+  const handleUnassignStoreFromDealer = async (storeId) => {
+    if (!dealerDetail?.id) return;
+    setStoreAssignLoading(true);
+    try {
+      await axios.put(`/stores/${storeId}`, { dealerId: null });
+      const [res, storesRes] = await Promise.all([
+        axios.get(`/dealers/${dealerDetail.id}`),
+        axios.get('/stores', { params: { limit: 500 } }).catch(() => ({ data: { data: [] } }))
+      ]);
+      setDealerDetail(res.data.data);
+      setAllStoresList(storesRes.data?.data || []);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to unassign store');
+    } finally {
+      setStoreAssignLoading(false);
     }
   };
 
@@ -563,14 +610,14 @@ export default function DealersPage() {
 
   const fetchDealers = async () => {
     try {
-      const params = { search };
+      const params = { search, limit: 200 };
       if (statusFilter === 'CLOSED') {
         params.relationshipStatus = 'CLOSED';
       } else if (statusFilter) {
         params.status = statusFilter;
       }
       const res = await axios.get('/dealers', { params });
-      setDealers(res.data.data);
+      setDealers(res.data.data || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -595,7 +642,7 @@ export default function DealersPage() {
 
   const fetchProducts = async () => {
     try {
-      const res = await axios.get('/products');
+      const res = await axios.get('/products', { params: { limit: 500 } });
       setProductsList(res.data.data || []);
     } catch (err) {
       console.error('Failed to fetch products', err);
@@ -937,6 +984,28 @@ export default function DealersPage() {
           <option value="REJECTED">Rejected</option>
           <option value="CLOSED">Closed Relationships</option>
         </select>
+        <div className="flex items-center bg-slate-100 p-1 rounded-xl gap-1 shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+              viewMode === 'list' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>List</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('grid')}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+              viewMode === 'grid' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Cards</span>
+          </button>
+        </div>
       </div>
 
       {message.text && (
@@ -948,6 +1017,45 @@ export default function DealersPage() {
       {loading ? (
         <div className="flex items-center justify-center h-48">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-600"></div>
+        </div>
+      ) : viewMode === 'list' ? (
+        <div className="bg-white border border-slate-150 rounded-2xl shadow-xs overflow-hidden">
+          <div className="divide-y divide-slate-100">
+            {displayedDealers.map((dealer) => (
+              <div
+                key={dealer.id}
+                onClick={() => fetchDealerDetail(dealer.id)}
+                className="p-3.5 sm:px-5 sm:py-3.5 hover:bg-rose-50/40 transition-colors cursor-pointer flex items-center justify-between gap-3 group"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-bold text-slate-800 text-xs sm:text-sm truncate group-hover:text-rose-600 transition-colors">
+                        {dealer.companyName}
+                      </h3>
+                      <span className={`text-[9px] font-black px-2 py-0.5 rounded-full ${
+                        dealer.approvalStatus === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
+                        dealer.approvalStatus === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'
+                      }`}>
+                        {dealer.approvalStatus}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                      {dealer.phone} • {dealer.city || dealer.address || 'No location'}{dealer.gstNumber ? ` • GST: ${dealer.gstNumber}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[10px] font-bold text-rose-600 group-hover:underline">
+                    Profile →
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -2402,42 +2510,77 @@ export default function DealersPage() {
                   {/* Tab 2: Registered Stores */}
                   {activeTab === 'stores' && (
                     <div className="space-y-4 text-xs animate-fade-in">
+                      {/* Assign Existing Store to Dealer */}
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                        <div className="flex-1 min-w-0">
+                          <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
+                            Assign Retail Store to {dealerDetail.companyName}
+                          </label>
+                          <select
+                            value={selectedStoreToAssign}
+                            onChange={(e) => setSelectedStoreToAssign(e.target.value)}
+                            className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-rose-500 font-semibold text-slate-700"
+                          >
+                            <option value="">Select a store to assign...</option>
+                            {allStoresList
+                              .filter(s => String(s.dealerId || s.dealer?.id || '') !== String(dealerDetail.id))
+                              .map(s => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name} ({s.city || s.zone || 'Store'}) {s.dealer?.companyName ? `[Currently: ${s.dealer.companyName}]` : '[Unassigned]'}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!selectedStoreToAssign || storeAssignLoading}
+                          onClick={handleAssignStoreToDealer}
+                          className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold rounded-lg text-xs cursor-pointer sm:self-end shrink-0"
+                        >
+                          {storeAssignLoading ? 'Saving...' : 'Assign Store'}
+                        </button>
+                      </div>
+
                       {(!dealerDetail.stores || dealerDetail.stores.length === 0) ? (
-                        <div className="flex flex-col items-center justify-center py-12 text-slate-400 space-y-2 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                        <div className="flex flex-col items-center justify-center py-10 text-slate-400 space-y-2 bg-slate-50 rounded-xl border border-dashed border-slate-200">
                           <Store className="w-10 h-10 text-slate-300" />
-                          <p className="font-semibold text-xs">No registered outlets found for this dealer partner.</p>
+                          <p className="font-semibold text-xs">No registered outlets assigned to this dealer partner.</p>
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
                           {dealerDetail.stores.map((store) => (
-                            <div key={store.id} className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3 relative overflow-hidden shadow-xs">
-                              <div className="flex justify-between items-start">
-                                <h5 className="font-black text-slate-800 text-xs flex items-center space-x-1.5">
-                                  <Store className="w-4 h-4 text-rose-600 shrink-0" />
-                                  <span>{store.name}</span>
-                                </h5>
-                                <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                                  store.isActive ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-500'
-                                }`}>
-                                  {store.isActive ? 'Active' : 'Inactive'}
-                                </span>
+                            <div
+                              key={store.id}
+                              onClick={() => navigate('/admin/retail-stores', { state: { storeId: store.id } })}
+                              className="p-3.5 sm:px-4 hover:bg-rose-50/40 transition-colors cursor-pointer flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <Store className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                  <h5 className="font-black text-slate-800 text-xs truncate">{store.name}</h5>
+                                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                                    store.isActive ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-500'
+                                  }`}>
+                                    {store.isActive ? 'Active' : 'Inactive'}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                  {store.phone || 'No phone'} • {store.city || store.address || 'N/A'}{store.zone ? ` • Zone: ${store.zone}` : ''}{store.gstNumber ? ` • GST: ${store.gstNumber}` : ''}
+                                </p>
                               </div>
-                              <div className="space-y-1.5 text-slate-600 text-[11px] border-t border-slate-100 pt-2.5">
-                                <p className="flex items-center space-x-2">
-                                  <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span>GST: <strong className="text-slate-800">{store.gstNumber || 'N/A'}</strong></span>
-                                </p>
-                                <p className="flex items-center space-x-2">
-                                  <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span>{store.phone || 'N/A'}</span>
-                                </p>
-                                <p className="flex items-center space-x-2">
-                                  <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span>{store.address}, {store.city}, {store.state} - {store.pincode}</span>
-                                </p>
-                                {store.zone && (
-                                  <p className="text-[10px] text-slate-400 mt-1">Zone: {store.zone}</p>
-                                )}
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={storeAssignLoading}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleUnassignStoreFromDealer(store.id);
+                                  }}
+                                  className="px-2.5 py-1 text-[10px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 cursor-pointer"
+                                >
+                                  Unassign
+                                </button>
+                                <span className="text-[10px] font-bold text-slate-400">Open →</span>
                               </div>
                             </div>
                           ))}

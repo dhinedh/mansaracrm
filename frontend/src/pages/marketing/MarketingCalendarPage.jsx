@@ -167,14 +167,13 @@ export default function MarketingCalendarPage() {
         today.getMonth() === month &&
         today.getFullYear() === year;
 
-      // Find events on this day
+      // Find events spanning this day (supports multi-day events and exact start dates)
+      const dayStart = new Date(year, month, d, 0, 0, 0, 0);
+      const dayEnd = new Date(year, month, d, 23, 59, 59, 999);
       const dayEvents = filteredEvents.filter(ev => {
-        const evDate = new Date(ev.startDate);
-        return (
-          evDate.getDate() === d &&
-          evDate.getMonth() === month &&
-          evDate.getFullYear() === year
-        );
+        const evStart = new Date(ev.startDate);
+        const evEnd = ev.endDate ? new Date(ev.endDate) : evStart;
+        return evStart <= dayEnd && evEnd >= dayStart;
       });
 
       days.push({

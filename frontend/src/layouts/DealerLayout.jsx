@@ -19,7 +19,8 @@ import {
   FileText,
   RotateCcw,
   HelpCircle,
-  Wallet
+  Wallet,
+  Home
 } from 'lucide-react';
 import axios from 'axios';
 
@@ -151,8 +152,8 @@ export default function DealerLayout() {
         </aside>
       )}
 
-      {/* Mobile Drawer (Only shown when not on Dashboard and mobileMenuOpen is true) */}
-      {!isDashboard && mobileMenuOpen && (
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           {/* Backdrop */}
           <div 
@@ -304,7 +305,7 @@ export default function DealerLayout() {
         </header>
 
         {/* Pages Container */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8">
+        <main className="flex-1 overflow-y-auto p-6 md:p-8 pb-24 lg:pb-8">
           {user?.dealer?.approvalStatus !== 'APPROVED' ? (
             <div className="max-w-2xl mx-auto mt-12 bg-white border border-rose-100 rounded-2xl p-8 text-center shadow-md">
               <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-6 text-rose-600">
@@ -324,6 +325,97 @@ export default function DealerLayout() {
           )}
         </main>
       </div>
+
+      {/* ── Mobile Downbar (Bottom Navigation Bar) ── */}
+      <nav
+        aria-label="Mobile Navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-2 py-1.5 flex items-center justify-around"
+      >
+        <Link
+          to="/dealer/dashboard"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+            isDashboard
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors ${isDashboard ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Home className="w-5 h-5" />
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Home</span>
+        </Link>
+
+        <Link
+          to="/dealer/products"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+            location.pathname === '/dealer/products'
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors ${location.pathname === '/dealer/products' ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <ShoppingBag className="w-5 h-5" />
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Products</span>
+        </Link>
+
+        <Link
+          to="/dealer/cart"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 relative ${
+            location.pathname === '/dealer/cart'
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors relative ${location.pathname === '/dealer/cart' ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <ShoppingCart className="w-5 h-5" />
+            {items.length > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
+                {items.length}
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Cart</span>
+        </Link>
+
+        <Link
+          to="/dealer/ledgers"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+            location.pathname === '/dealer/ledgers'
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors ${location.pathname === '/dealer/ledgers' ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Wallet className="w-5 h-5" />
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Ledger</span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(prev => !prev)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer relative ${
+            mobileMenuOpen
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors relative ${mobileMenuOpen ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Menu className="w-5 h-5" />
+            {unreadNotifications > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
+                {unreadNotifications}
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Menu</span>
+        </button>
+      </nav>
     </div>
   );
 }

@@ -11,11 +11,21 @@ const readline = require('readline');
 exports.getCategories = async (req, res, next) => {
   try {
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 25;
+    const limit = req.query.limit === 'all' ? 1000 : (parseInt(req.query.limit) || 100);
     const skip = (page - 1) * limit;
+    const { status, includeInactive } = req.query;
+
+    const where = {};
+    if (status === 'inactive' || status === 'deactivated') {
+      where.isActive = false;
+    } else if (status === 'all' || includeInactive === 'true') {
+      // Return both active and inactive categories
+    } else {
+      where.isActive = { not: false };
+    }
 
     const result = await prisma.category.findMany({
-      where: { isActive: true },
+      where,
       orderBy: { name: 'asc' },
       skip,
       take: limit
@@ -127,7 +137,7 @@ exports.getProducts = async (req, res, next) => {
     const page = parseInt(req.query.page) || 1;
     const limit = req.query.limit === 'all' || req.query.all === 'true' 
       ? 5000 
-      : (parseInt(req.query.limit) || 25);
+      : (parseInt(req.query.limit) || 200);
     const skip = (page - 1) * limit;
 
     const where = {};
@@ -388,6 +398,8 @@ exports.createProduct = async (req, res, next) => {
           storage,
           weight,
           pacQuantity: pacQuantity ? parseInt(pacQuantity) : null,
+          isActive: true,
+          stock: initialStock ? parseInt(initialStock) : 0,
           images: Array.isArray(images) ? images : (images ? [images] : [])
         }
       });

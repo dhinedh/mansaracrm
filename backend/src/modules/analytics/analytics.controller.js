@@ -1045,3 +1045,125 @@ const buildGenericPdfHtml = (report) => {
     </html>
   `;
 };
+
+// GET /analytics/executive-summary (MD / Directors Fast Unified Hub across Sectors & 6 Core Logs)
+exports.getExecutiveSummary = async (req, res, next) => {
+  try {
+    const { startDate, endDate } = req.query;
+    const start = startDate ? new Date(startDate) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    start.setHours(0, 0, 0, 0);
+    const end = endDate ? new Date(endDate) : new Date();
+    end.setHours(23, 59, 59, 999);
+
+    const PurchaseOrder = mongoose.models.PurchaseOrder;
+    const GoodsReceiptNote = mongoose.models.GoodsReceiptNote;
+    const RawMaterialItem = mongoose.models.RawMaterialItem;
+    const StockMovement = mongoose.models.StockMovement;
+    const Transfer = mongoose.models.Transfer;
+    const Return = mongoose.models.Return;
+    const Expense = mongoose.models.Expense;
+    const OfferDistribution = mongoose.models.OfferDistribution;
+    const Invoice = mongoose.models.Invoice;
+    const Lead = mongoose.models.Lead;
+    const Visit = mongoose.models.Visit;
+    const ComplaintTicket = mongoose.models.ComplaintTicket;
+    const MarketingEvent = mongoose.models.MarketingEvent;
+    const CompanyInventory = mongoose.models.CompanyInventory;
+    const Order = mongoose.models.Order;
+
+    const dateFilter = { createdAt: { $gte: start, $lte: end } };
+
+    const [
+      pos,
+      grns,
+      rawMaterials,
+      companyStocks,
+      movements,
+      transfers,
+      returns,
+      invoices,
+      expenses,
+      promos,
+      leadsCount,
+      visitsCount,
+      ticketsOpen,
+      ticketsTotal,
+      marketingEventsCount,
+      ecomOrders
+    ] = await Promise.all([
+      PurchaseOrder ? PurchaseOrder.find(dateFilter).sort({ createdAt: -1 }).limit(50).lean() : Promise.resolve([]),
+      GoodsReceiptNote ? GoodsReceiptNote.find(dateFilter).sort({ createdAt: -1 }).limit(50).lean() : Promise.resolve([]),
+      RawMaterialItem ? RawMaterialItem.find({}).lean() : Promise.resolve([]),
+      CompanyInventory ? CompanyInventory.find({}).lean() : Promise.resolve([]),
+      StockMovement ? StockMovement.find(dateFilter).sort({ createdAt: -1 }).limit(200).lean() : Promise.resolve([]),
+      Transfer ? Transfer.find(dateFilter).sort({ createdAt: -1 }).limit(100).lean() : Promise.resolve([]),
+      Return ? Return.find(dateFilter).sort({ createdAt: -1 }).limit(50).lean() : Promise.resolve([]),
+      Invoice ? Invoice.find({ createdAt: { $gte: start, $lte: end }, status: { $in: ['GENERATED', 'PAID', 'CLOSED', 'OPEN'] } }).lean() : Promise.resolve([]),
+      Expense ? Expense.find({ date: { $gte: start, $lte: end } }).lean() : Promise.resolve([]),
+      OfferDistribution ? OfferDistribution.find(dateFilter).lean() : Promise.resolve([]),
+      Lead ? Lead.countDocuments(dateFilter) : Promise.resolve(0),
+      Visit ? Visit.countDocuments(dateFilter) : Promise.resolve(0),
+      ComplaintTicket ? ComplaintTicket.countDocuments({ status: { $in: ['OPEN', 'IN_PROGRESS'] } }) : Promise.resolve(0),
+      ComplaintTicket ? ComplaintTicket.countDocuments(dateFilter) : Promise.resolve(0),
+      MarketingEvent ? MarketingEvent.countDocuments(dateFilter) : Promise.resolve(0),
+      Order ? Order.find(dateFilter).lean().catch(() => []) : Promise.resolve([])
+    ]);
+
+    const purchaseSpend = pos.reduce((s, po) => s + Number(po.totalAmount || po.grandTotal || 0), 0);
+    const grnSpend = grns.reduce((s, g) => s + Number(g.totalAmount || 0), 0);
+    const fundsCommitted = purchaseSpend || grnSpend;
+
+    const rawIn = movements.filter(m => m.type === 'IN').reduce((s, m) => s + Number(m.quantity || 0), 0);
+    const rawOut = movements.filter(m => m.type === 'OUT').reduce((s, m) => s + Number(m.quantity || 0), 0);
+    const stockGeneratedUnits = transfers.length > 0 || movements.length > 0
+      ? movements.filter(m => m.type === 'IN' && !(m.notes || '').includes('[INVENTORY RECEIVE')).reduce((s, m) => s + Number(m.quantity || 0), 0)
+      : 0;
+    const stockTransferredUnits = transfers.reduce((s, t) => s + Number(t.totalQty || (t.items || []).reduce((a, b) => a + Number(b.quantity || 0), 0) || 0), 0);
+    const totalFinishedUnits = companyStocks.filter(c => c.category === 'Finished Goods' || c.productId).reduce((s, c) => s + Number(c.quantity || 0), 0);
+
+    const monthlyRevenue = invoices.reduce((s, inv) => s + Number(inv.totalAmount || 0), 0);
+    const ecomRevenue = (ecomOrders || []).reduce((s, o) => s + Number(o.totalAmount || o.total || 0), 0);
+    const transferCostOfGoods = transfers.reduce((s, t) => s + Number(t.totalCost || 0), 0);
+    const grossCost = transferCostOfGoods > 0 ? transferCostOfGoods : purchaseSpend;
+    const monthlyProfitLoss = monthlyRevenue - grossCost;
+
+    const generalOpEx = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const salaryExpenses = expenses.filter(e => String(e.category || '').toUpperCase().includes('SALARY')).reduce((s, e) => s + Number(e.amount || 0), 0);
+    const promoExpenses = promos.reduce((s, p) => s + (Number(p.quantity || 0) * Number(p.unitCost || 0)), 0);
+    const operationalExpenses = generalOpEx + promoExpenses;
+    const netProfitLoss = monthlyProfitLoss - operationalExpenses;
+
+    res.json({
+      success: true,
+      data: {
+        dateRange: { startDate: start, endDate: end },
+        sixCoreMetrics: {
+          purchaseLog: { count: pos.length, grnCount: grns.length, totalFunds: fundsCommitted, recent: pos.slice(0, 10) },
+          inventoriesProcessed: { rawMaterialSkus: rawMaterials.length, inUnits: rawIn, outUnits: rawOut, movementCount: movements.length },
+          stockGenerated: { unitsGenerated: stockGeneratedUnits, currentFinishedStock: totalFinishedUnits },
+          stockTransferredAndOrders: {
+            transfersCount: transfers.length,
+            transferredUnits: stockTransferredUnits,
+            invoicesCount: invoices.length,
+            returnsCount: returns.length
+          },
+          monthlyPL: { revenue: monthlyRevenue, cogsOrPurchases: grossCost, grossProfit: monthlyProfitLoss },
+          netPL: { grossProfit: monthlyProfitLoss, operationalExpenses, netProfit: netProfitLoss, outcome: netProfitLoss >= 0 ? 'PROFIT' : 'LOSS' }
+        },
+        sectors: [
+          { sector: 'R&D', metricLabel: 'Active Products & Formulations', value: `${companyStocks.filter(c => c.productId).length} SKUs` },
+          { sector: 'Vendor Procurement', metricLabel: 'Purchase Orders & Spend', value: `${pos.length} POs (₹${fundsCommitted.toLocaleString('en-IN')})` },
+          { sector: 'Operations Process', metricLabel: 'Raw Material Movements', value: `${movements.length} Logs (${rawIn} IN / ${rawOut} OUT)` },
+          { sector: 'Manufactured', metricLabel: 'Stock Added & Warehouse Balance', value: `+${stockGeneratedUnits} units (${totalFinishedUnits} on hand)` },
+          { sector: 'Marketing', metricLabel: 'Campaigns & Promo Value', value: `${marketingEventsCount} Events (₹${promoExpenses.toLocaleString('en-IN')})` },
+          { sector: 'Sales', metricLabel: 'B2B / Field Invoices & Visits', value: `${invoices.length} Invoices • ${visitsCount} Visits • ${leadsCount} Leads` },
+          { sector: 'HR', metricLabel: 'Payroll & Salary Outflow', value: `₹${salaryExpenses.toLocaleString('en-IN')}` },
+          { sector: 'Services', metricLabel: 'Support Tickets & Returns', value: `${ticketsOpen} Open / ${ticketsTotal} Total • ${returns.length} Returns` },
+          { sector: 'ECommerce', metricLabel: 'Online Store Orders', value: `${(ecomOrders || []).length} Orders (₹${ecomRevenue.toLocaleString('en-IN')})` }
+        ]
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};

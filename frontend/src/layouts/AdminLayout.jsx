@@ -706,13 +706,12 @@ export default function AdminLayout() {
         </header>
 
         {/* Page Content */}
-        <main className={`flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 ${isDashboard ? 'pb-6 lg:pb-8' : 'pb-24 lg:pb-8'}`}>
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 pb-24 lg:pb-8">
           <Outlet />
         </main>
       </div>
 
-      {/* ── Mobile Downbar (Bottom Navigation Bar) - hidden on Admin Dashboard ── */}
-      {!isDashboard && (
+      {/* ── Mobile Downbar (Bottom Navigation Bar) ── */}
       <nav 
         aria-label="Mobile Navigation"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-2 py-1.5 flex items-center justify-around"
@@ -802,7 +801,6 @@ export default function AdminLayout() {
           <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Menu</span>
         </button>
       </nav>
-      )}
     </div>
   );
 }

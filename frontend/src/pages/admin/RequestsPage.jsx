@@ -1,5 +1,6 @@
 // src/pages/admin/RequestsPage.jsx
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { 
   FileText, 
@@ -218,7 +219,7 @@ export default function RequestsPage() {
 
   const fetchProducts = async () => {
     try {
-      const res = await axios.get('/products');
+      const res = await axios.get('/products', { params: { limit: 500 } });
       setProducts(res.data.data || []);
     } catch (err) {
       console.error('Failed to fetch products', err);
@@ -1071,15 +1072,25 @@ export default function RequestsPage() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div>
-        <h2 className="text-xl font-black text-slate-900 tracking-tight">
-          {isAdmin ? 'Order Requests & Dispatch Center' : 'Warehouse Purchase Orders'}
-        </h2>
-        <p className="text-slate-500 text-xs">
-          {isAdmin
-            ? 'Unified order processing desk. Manage retail store orders booked by sales officers and bulk dealer stock purchase orders.'
-            : 'Request warehouse stock dispatches and monitor B2B shipment approvals.'}
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-black text-slate-900 tracking-tight">
+            {isAdmin ? 'Order Requests & Dispatch Center' : 'Warehouse Purchase Orders'}
+          </h2>
+          <p className="text-slate-500 text-xs mt-0.5">
+            {isAdmin
+              ? 'Order Requests manages direct Dealer Purchase Orders & booked Retail Store Orders. For pending price quotations, margin overrides & invoice approvals, open Approvals Hub.'
+              : 'Request warehouse stock dispatches and monitor B2B shipment approvals.'}
+          </p>
+        </div>
+        {isAdmin && (
+          <Link
+            to="/admin/sales-approvals"
+            className="text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition self-start sm:self-auto shrink-0"
+          >
+            Go to Approvals Hub (Quotations &amp; Margins) →
+          </Link>
+        )}
       </div>
 
       {/* Primary Top Channel Switcher (For Admin) */}

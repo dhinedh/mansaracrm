@@ -28,7 +28,9 @@ import {
   Calendar,
   RefreshCw,
   Eye,
-  EyeOff
+  EyeOff,
+  List,
+  LayoutGrid
 } from 'lucide-react';
 
 export default function ProductsPage() {
@@ -38,6 +40,7 @@ export default function ProductsPage() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [statusTab, setStatusTab] = useState('active'); // 'active' | 'deactivated' | 'all'
+  const [viewMode, setViewMode] = useState('list'); // 'list' | 'grid'
   const [deactivatedReport, setDeactivatedReport] = useState({ summary: {}, data: [] });
   const [loadingDeactivated, setLoadingDeactivated] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -169,7 +172,7 @@ export default function ProductsPage() {
     try {
       setLoading(true);
       const res = await axios.get('/products', {
-        params: { search, categoryId: categoryFilter, status: statusTab }
+        params: { search, categoryId: categoryFilter, status: statusTab, limit: 500 }
       });
       // Sort: in-stock items first, then out-of-stock
       const sorted = [...(res.data?.data || [])].sort((a, b) => {
@@ -280,7 +283,8 @@ export default function ProductsPage() {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
       setMessage({ text: 'Product added successfully!', type: 'success' });
-      fetchProducts();
+      if (statusTab === 'deactivated') setStatusTab('active');
+      await fetchProducts();
       notifyProductsUpdated();
       setShowAddModal(false);
       resetForm();
@@ -525,6 +529,31 @@ export default function ProductsPage() {
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
+
+        <div className="flex items-center bg-slate-100 p-1 rounded-xl gap-1 shrink-0 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            title="List View with Stock Value"
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+              viewMode === 'list' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span>List</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('grid')}
+            title="Card Grid View"
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+              viewMode === 'grid' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>Cards</span>
+          </button>
+        </div>
       </div>
 
       {message.text && (
@@ -693,6 +722,101 @@ export default function ProductsPage() {
               : 'Try clearing your search or category filters.'}
           </p>
         </div>
+      ) : viewMode === 'list' ? (
+        <div className="bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60 text-xs">
+            <span className="font-black text-slate-700 uppercase tracking-wider text-[11px]">
+              Product Inventory & Stock Value List ({products.length} SKUs)
+            </span>
+            <span className="font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl text-[11px]">
+              Total Stock Value: ₹{products.reduce((sum, p) => sum + ((Number(p.companyStock?.quantity || 0)) * (Number(p.price || 0))), 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[680px]">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                  <th className="p-3 pl-4">Product Details</th>
+                  <th className="p-3">Category</th>
+                  <th className="p-3 text-right">Dist. Price</th>
+                  <th className="p-3 text-right">Stock Qty</th>
+                  <th className="p-3 text-right">Stock Value</th>
+                  <th className="p-3 text-center">Status</th>
+                  <th className="p-3 pr-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {products.map((product) => {
+                  const qty = Number(product.companyStock?.quantity || 0);
+                  const unitPrice = Number(product.price || 0);
+                  const stockVal = qty * unitPrice;
+                  const img = product.imageUrl || product.image;
+                  const finalSrc = img
+                    ? (img.startsWith('http') || img.startsWith('data:') ? img : `${BACKEND_URL}${img.startsWith('/') ? '' : '/'}${img}`)
+                    : null;
+                  return (
+                    <tr key={product.id} className="hover:bg-rose-50/30 transition-colors">
+                      <td className="p-3 pl-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                            {finalSrc ? (
+                              <img src={finalSrc} alt={product.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Package className="w-4 h-4 text-slate-400" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-800 truncate max-w-[220px]">{product.name}</p>
+                            <p className="text-[10px] text-slate-400 font-semibold">
+                              SKU: <span className="text-rose-600 font-mono">{product.sku}</span> • {product.weight || product.unit} • {product.gstPercent}% GST
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-3">
+                        <span className="text-[10px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                          {product.category?.name || product.categoryName || 'General'}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right font-bold text-slate-800">
+                        ₹{unitPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="p-3 text-right">
+                        <span className={`font-black ${qty <= 20 ? 'text-rose-600' : 'text-slate-700'}`}>
+                          {qty.toLocaleString('en-IN')} {product.unit}
+                        </span>
+                      </td>
+                      <td className="p-3 text-right font-black text-emerald-700">
+                        ₹{stockVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="p-3 text-center">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase border ${
+                          product.isActive !== false ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'
+                        }`}>
+                          {product.isActive !== false ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="p-3 pr-4">
+                        <div className="flex items-center justify-end gap-1">
+                          <button onClick={() => openEditModal(product)} className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer" title="Edit">
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button onClick={() => handleToggleProductStatus(product)} className="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg cursor-pointer" title={product.isActive !== false ? 'Deactivate' : 'Activate'}>
+                            {product.isActive !== false ? <PowerOff className="w-3.5 h-3.5" /> : <Power className="w-3.5 h-3.5" />}
+                          </button>
+                          <button onClick={() => handleDeleteProduct(product.id)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer" title="Delete">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
           {products.map((product) => (
@@ -762,6 +886,12 @@ export default function ProductsPage() {
                     <span className="text-slate-400 font-medium">Warehouse Stock:</span>
                     <span className={`font-bold ${product.companyStock?.quantity <= 20 ? 'text-rose-600' : 'text-slate-600'}`}>
                       {product.companyStock?.quantity || 0} {product.unit}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-[10px]">
+                    <span className="text-slate-400 font-medium">Stock Value:</span>
+                    <span className="font-black text-emerald-700">
+                      ₹{((Number(product.companyStock?.quantity || 0)) * (Number(product.price || 0))).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                     </span>
                   </div>
                   {product.pacQuantity && (
