@@ -95,6 +95,7 @@ app.use(cors({
       allowedOrigins.indexOf(origin) !== -1 ||
       origin.endsWith('mansarafoods.com') ||
       origin.endsWith('onrender.com') ||
+      /^https:\/\/mansarafoodscrm(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin) ||
       origin.includes('localhost')
     ) {
       callback(null, true);
