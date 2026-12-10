@@ -81,7 +81,7 @@ const buildInvoiceHtml = (company, invoice) => {
   const shipToCity    = cleanStr(isRetail ? (invoice.store?.city || invoice.customerCity) : (invoice.dealer?.city || invoice.customerCity || invoice.store?.city));
   const shipToState   = cleanStr(isRetail ? (invoice.store?.state || invoice.customerState) : (invoice.dealer?.state || invoice.customerState || invoice.store?.state));
   const shipToPin     = cleanStr(isRetail ? (invoice.store?.pincode || invoice.customerPincode) : (invoice.dealer?.pincode || invoice.customerPincode || invoice.store?.pincode));
-  const shipToGst     = cleanStr(isRetail ? (invoice.store?.gstNumber || invoice.store?.gstNo || invoice.store?.gstin || invoice.customerGst) : (invoice.dealer?.gstNumber || invoice.dealer?.gstNo || invoice.dealer?.gstin || invoice.customerGst || invoice.store?.gstNumber));
+  const shipToGst     = cleanStr(invoice.customerGst || (isRetail ? (invoice.store?.gstNumber || invoice.store?.gstNo || invoice.store?.gstin) : (invoice.dealer?.gstNumber || invoice.dealer?.gstNo || invoice.dealer?.gstin || invoice.store?.gstNumber)));
   const shipToPhone   = cleanStr(isRetail ? (invoice.store?.phone || invoice.customerPhone) : (invoice.dealer?.phone || invoice.customerPhone || invoice.store?.phone));
 
   // Logo rendering logic (dealer logo > saved company logo > disk logo > text name)
@@ -471,7 +471,7 @@ const buildSimpleRetailInvoiceHtml = (company, invoice) => {
   const shipToName  = store.name    || invoice.customerName || 'Valued Customer';
   const shipToAddr  = store.address || invoice.customerAddress || '';
   const shipToPhone = store.phone   || invoice.customerPhone || '';
-  const shipToGst   = cleanStr(store.gstNumber || store.gstNo || store.gstin || invoice.customerGst);
+  const shipToGst   = cleanStr(invoice.customerGst || store.gstNumber || store.gstNo || store.gstin);
 
   const rawDate = invoice.invoiceDate || invoice.createdAt;
   const invDate = new Date(rawDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' });

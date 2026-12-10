@@ -604,11 +604,7 @@ function InvoiceConfigModal({ isOpen, onClose, onSettingsUpdated }) {
                 {/* Header */}
                 <div className="flex justify-between items-start border-b border-slate-200 pb-3">
                   <div className="max-w-[55%]">
-                    {logoBase64 ? (
-                      <img src={logoBase64} alt="Logo" className="h-9 w-auto object-contain mb-1.5" />
-                    ) : (
-                      <div className="text-sm font-black text-rose-600 uppercase tracking-tight mb-1">{companyName || 'Mansara Foods'}</div>
-                    )}
+                    <img src={logoBase64 || '/logo.png'} alt="Mansara Foods Logo" className="h-9 w-auto object-contain mb-1.5" />
                     <div className="text-[9px] text-slate-600 leading-tight">
                       <p className="font-bold text-slate-800">{companyName}</p>
                       <p>{address}{city ? `, ${city}` : ''}</p>
@@ -703,6 +699,8 @@ function EditInvoiceModal({ isOpen, invoice, onClose, onInvoiceUpdated }) {
   const [createdAt, setCreatedAt] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [status, setStatus] = useState('GENERATED');
+  const [customerName, setCustomerName] = useState('');
+  const [customerGst, setCustomerGst] = useState('');
   const [notes, setNotes] = useState('');
   const [isGstEnabled, setIsGstEnabled] = useState(true);
   const [shippingCharges, setShippingCharges] = useState(0);
@@ -714,6 +712,8 @@ function EditInvoiceModal({ isOpen, invoice, onClose, onInvoiceUpdated }) {
       setCreatedAt(invoice.createdAt ? new Date(invoice.createdAt).toISOString().split('T')[0] : '');
       setDueDate(invoice.dueDate ? new Date(invoice.dueDate).toISOString().split('T')[0] : '');
       setStatus(invoice.status || 'GENERATED');
+      setCustomerName(invoice.customerName || invoice.store?.name || invoice.dealer?.companyName || '');
+      setCustomerGst(invoice.customerGst || invoice.store?.gstNumber || invoice.dealer?.gstNumber || '');
       setNotes(invoice.notes || '');
       setIsGstEnabled(invoice.isGstEnabled !== false);
       setShippingCharges(invoice.shippingCharges || 0);
@@ -738,6 +738,8 @@ function EditInvoiceModal({ isOpen, invoice, onClose, onInvoiceUpdated }) {
         createdAt: createdAt ? new Date(createdAt).toISOString() : undefined,
         dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
         status,
+        customerName: customerName.trim(),
+        customerGst: customerGst.trim().toUpperCase(),
         notes,
         isGstEnabled,
         shippingCharges: parseFloat(shippingCharges) || 0,
@@ -810,6 +812,30 @@ function EditInvoiceModal({ isOpen, invoice, onClose, onInvoiceUpdated }) {
                 <option value="PAID">PAID</option>
                 <option value="CANCELLED">CANCELLED</option>
               </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Customer / Party Name</label>
+              <input
+                type="text"
+                value={customerName}
+                onChange={e => setCustomerName(e.target.value)}
+                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                placeholder="Customer or Store Name"
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-slate-700 mb-1">Customer GSTIN</label>
+              <input
+                type="text"
+                maxLength={15}
+                value={customerGst}
+                onChange={e => setCustomerGst(e.target.value.toUpperCase())}
+                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-slate-800 uppercase focus:outline-none focus:ring-2 focus:ring-rose-500"
+                placeholder="e.g. 33AAICR1148K1ZC"
+              />
             </div>
           </div>
 
@@ -1716,9 +1742,9 @@ export default function AdminInvoiceLedger() {
                   <span className="block text-[9px] font-black uppercase text-slate-400 tracking-wider">Dealer & Outlet Info</span>
                   <p className="font-bold text-slate-800">Distributor: {selectedInvoice.dealer?.companyName || selectedInvoice.customerName || '—'}</p>
                   <p className="text-slate-500 font-medium">Billed To: {selectedInvoice.store?.name && selectedInvoice.store.name !== (selectedInvoice.dealer?.companyName || selectedInvoice.customerName) ? selectedInvoice.store.name : 'B2B Trade Partner Direct'}</p>
-                  {selectedInvoice.store && <p className="text-slate-400">Store GST: {selectedInvoice.store.gstNumber || 'N/A'}</p>}
-                  {!selectedInvoice.store && (selectedInvoice.dealer?.gstNumber || selectedInvoice.customerGst) && (
-                    <p className="text-slate-400">GSTIN: {selectedInvoice.dealer?.gstNumber || selectedInvoice.customerGst}</p>
+                  {selectedInvoice.store && <p className="text-slate-400">Store GST: {selectedInvoice.customerGst || selectedInvoice.store.gstNumber || 'N/A'}</p>}
+                  {!selectedInvoice.store && (selectedInvoice.customerGst || selectedInvoice.dealer?.gstNumber) && (
+                    <p className="text-slate-400">GSTIN: {selectedInvoice.customerGst || selectedInvoice.dealer?.gstNumber}</p>
                   )}
                 </div>
                 <div className="space-y-1.5">

@@ -1304,6 +1304,8 @@ exports.updateInvoice = async (req, res, next) => {
       dueDate,
       notes,
       status,
+      customerName,
+      customerGst,
       shippingCharges,
       totalDiscount,
       isGstEnabled,
@@ -1342,6 +1344,8 @@ exports.updateInvoice = async (req, res, next) => {
     if (dueDate) updateData.dueDate = new Date(dueDate);
     if (notes !== undefined) updateData.notes = notes;
     if (status !== undefined) updateData.status = status;
+    if (customerName !== undefined && String(customerName).trim()) updateData.customerName = String(customerName).trim();
+    if (customerGst !== undefined) updateData.customerGst = String(customerGst).trim().toUpperCase();
     if (shippingCharges !== undefined) updateData.shippingCharges = parseFloat(shippingCharges) || 0;
     if (totalDiscount !== undefined) updateData.totalDiscount = parseFloat(totalDiscount) || 0;
     if (isGstEnabled !== undefined) updateData.isGstEnabled = !!isGstEnabled;
