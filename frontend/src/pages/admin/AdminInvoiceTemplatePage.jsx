@@ -664,11 +664,7 @@ export default function AdminInvoiceTemplatePage() {
             <div className="flex justify-between items-start border-b border-slate-200 pb-3">
               <div className="flex items-start space-x-3 max-w-[62%]">
                 <div className="w-16 h-12 flex items-center justify-center shrink-0 border border-slate-150 rounded-lg p-1 bg-slate-50">
-                  {logoBase64 ? (
-                    <img src={logoBase64} alt="Logo" className="max-h-full max-w-full object-contain" />
-                  ) : (
-                    <div className="text-[9px] font-black text-amber-500 uppercase leading-none text-center">MANSARA FOODS</div>
-                  )}
+                  <img src={logoBase64 || '/logo.png'} alt="Mansara Foods Logo" className="max-h-full max-w-full object-contain" />
                 </div>
                 <div className="leading-tight">
                   <h4 className="text-[13px] font-black text-[#D6295A] uppercase tracking-tight">{companyName || 'Mansara Foods Pvt. Ltd.'}</h4>

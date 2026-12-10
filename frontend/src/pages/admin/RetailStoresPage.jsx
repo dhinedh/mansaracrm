@@ -898,6 +898,17 @@ export default function RetailStoresPage() {
                       <span className="font-semibold text-slate-700">{store.phone}</span>
                     </p>
                   )}
+                  <p className="flex items-center space-x-2">
+                    <ShieldCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="text-[11px]">
+                      GSTIN:{' '}
+                      {store.gstNumber ? (
+                        <strong className="font-mono font-bold text-slate-800">{store.gstNumber}</strong>
+                      ) : (
+                        <span className="text-amber-600 font-semibold">Not Added</span>
+                      )}
+                    </span>
+                  </p>
                   <p className="flex items-start space-x-2">
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                     <span className="text-[11px] line-clamp-2">
@@ -958,6 +969,9 @@ export default function RetailStoresPage() {
                 <p className="text-xs text-slate-500 mt-1">
                   {historyStore.address}{historyStore.city ? `, ${historyStore.city}` : ''} · Distributor:{' '}
                   <strong className="text-slate-800">{historyStore.dealerName || 'Direct / Head Office'}</strong>
+                  {historyStore.gstNumber && (
+                    <> · GSTIN: <strong className="font-mono text-slate-800">{historyStore.gstNumber}</strong></>
+                  )}
                 </p>
               </div>
               <button
@@ -1490,7 +1504,7 @@ export default function RetailStoresPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Category</label>
                   <select
@@ -1503,6 +1517,17 @@ export default function RetailStoresPage() {
                     <option value="DEALER">Dealer / B2B</option>
                     <option value="D2C">Individual / D2C</option>
                   </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">GST Number (GSTIN)</label>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={editFormData.gstNumber || ''}
+                    onChange={(e) => setEditFormData({ ...editFormData, gstNumber: e.target.value.toUpperCase() })}
+                    placeholder="e.g. 33AAICR1148K1ZC"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-mono uppercase"
+                  />
                 </div>
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Margin Percentage (%)</label>
@@ -1670,6 +1695,43 @@ export default function RetailStoresPage() {
                     onChange={(e) => setAddFormData({ ...addFormData, zone: e.target.value })}
                     placeholder="Central Zone"
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Category</label>
+                  <select
+                    value={addFormData.category}
+                    onChange={(e) => setAddFormData({ ...addFormData, category: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800"
+                  >
+                    <option value="RETAIL">Retail / Supermarket</option>
+                    <option value="KIRANA">Kirana Store</option>
+                    <option value="DEALER">Dealer / B2B</option>
+                    <option value="D2C">Individual / D2C</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">GST Number (GSTIN)</label>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={addFormData.gstNumber}
+                    onChange={(e) => setAddFormData({ ...addFormData, gstNumber: e.target.value.toUpperCase() })}
+                    placeholder="e.g. 33AAICR1148K1ZC"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-mono uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Margin (%)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={addFormData.marginPercent}
+                    onChange={(e) => setAddFormData({ ...addFormData, marginPercent: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-bold"
                   />
                 </div>
               </div>

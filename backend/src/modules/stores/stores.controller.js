@@ -295,7 +295,7 @@ exports.updateStore = async (req, res, next) => {
     } = req.body;
 
     if (name) store.name = name.trim();
-    if (gstNumber !== undefined) store.gstNumber = gstNumber.trim();
+    if (gstNumber !== undefined) store.gstNumber = gstNumber.trim().toUpperCase();
     if (address) store.address = address.trim();
     if (manualAddress !== undefined) store.manualAddress = manualAddress.trim();
     if (city !== undefined) store.city = city.trim();
