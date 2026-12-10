@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { BACKEND_URL } from '../../store/authStore';
+import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
 import {
   Store, Plus, Search, Filter, RefreshCw, MapPin, Phone, User,
   Tag, Building2, Package, Calendar, Clock, CheckCircle, AlertTriangle,
@@ -98,6 +99,7 @@ export default function B2CStorePage() {
   const [regStockDraft, setRegStockDraft] = useState({});
   const [regForm, setRegForm] = useState({
     name: '', ownerName: '', ownerPhone: '', phone: '', gstNumber: '',
+    gstLegalName: '', gstAddress: '', gstCity: '', gstState: '', gstPincode: '',
     address: '', city: '', state: '', pincode: '', zone: '',
     classification: 'RETAIL', initialInvestment: '', notes: '',
     tabletopStands: '', hangerStands: '', kitNotes: ''
@@ -322,6 +324,7 @@ export default function B2CStorePage() {
       setRegStep(1);
       setRegForm({
         name: '', ownerName: '', ownerPhone: '', phone: '', gstNumber: '',
+        gstLegalName: '', gstAddress: '', gstCity: '', gstState: '', gstPincode: '',
         address: '', city: '', state: '', pincode: '', zone: '',
         classification: 'RETAIL', initialInvestment: '', notes: '',
         tabletopStands: '', hangerStands: '', kitNotes: ''
@@ -1053,6 +1056,7 @@ export default function B2CStorePage() {
                       { label: 'Owner Phone', value: storeDetail.ownerPhone || '—' },
                       { label: 'Store Phone', value: storeDetail.phone || '—' },
                       { label: 'GST Number', value: storeDetail.gstNumber || '—' },
+                      { label: 'GST Billing Address', value: storeDetail.gstAddress || 'Same as Shop Address' },
                       { label: 'Classification', value: storeDetail.classification },
                       { label: 'Address', value: storeDetail.address },
                       { label: 'City', value: storeDetail.city || '—' },
@@ -1601,6 +1605,46 @@ export default function B2CStorePage() {
                     ))}
                   </div>
                   <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-slate-500 font-bold">GST Billing Address (Billing / Invoice / Quotation ONLY)</label>
+                      {regForm.gstNumber && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={!isValidGstin(regForm.gstNumber)}
+                            onClick={async () => {
+                              const r = await lookupGstinDetails(regForm.gstNumber, { storeName: regForm.name, city: regForm.city });
+                              if (!r.ok) return alert(r.error);
+                              const d = r.data;
+                              setRegForm(p => ({
+                                ...p,
+                                gstLegalName: d.tradeName || d.legalName || p.gstLegalName,
+                                gstAddress: d.gstAddress || p.gstAddress,
+                                gstCity: d.gstCity || p.gstCity,
+                                gstState: d.gstState || d.state || p.gstState,
+                                gstPincode: d.gstPincode || p.gstPincode
+                              }));
+                              if (!d.gstAddress) window.open(d.googleSearchUrl, '_blank', 'noopener,noreferrer');
+                            }}
+                            className="text-[10px] font-bold text-rose-600 hover:underline disabled:opacity-40 cursor-pointer"
+                          >
+                            Find GST Address
+                          </button>
+                          <a href={getGoogleGstSearchUrl(regForm.gstNumber, regForm.name)} target="_blank" rel="noopener noreferrer" className="text-[10px] font-bold text-slate-600 hover:underline">
+                            Google
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={regForm.gstAddress || ''}
+                      onChange={e => setRegForm(p => ({ ...p, gstAddress: e.target.value }))}
+                      placeholder="Exact GST portal registered address for invoices & quotations"
+                      className="w-full p-2.5 bg-amber-50/40 border border-amber-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none"
+                    />
+                  </div>
+                  <div>
                     <label className="block text-slate-500 font-bold mb-1">Address *</label>
                     <input
                       type="text"
@@ -1807,6 +1851,46 @@ export default function B2CStorePage() {
                     />
                   </div>
                 ))}
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-slate-500 font-bold">GST Billing Address (Billing / Invoice / Quotation ONLY)</label>
+                  {editForm.gstNumber && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!isValidGstin(editForm.gstNumber)}
+                        onClick={async () => {
+                          const r = await lookupGstinDetails(editForm.gstNumber, { storeName: editForm.name, city: editForm.city });
+                          if (!r.ok) return alert(r.error);
+                          const d = r.data;
+                          setEditForm(p => ({
+                            ...p,
+                            gstLegalName: d.tradeName || d.legalName || p.gstLegalName,
+                            gstAddress: d.gstAddress || p.gstAddress,
+                            gstCity: d.gstCity || p.gstCity,
+                            gstState: d.gstState || d.state || p.gstState,
+                            gstPincode: d.gstPincode || p.gstPincode
+                          }));
+                          if (!d.gstAddress) window.open(d.googleSearchUrl, '_blank', 'noopener,noreferrer');
+                        }}
+                        className="text-[10px] font-bold text-rose-600 hover:underline disabled:opacity-40 cursor-pointer"
+                      >
+                        Find GST Address
+                      </button>
+                      <a href={getGoogleGstSearchUrl(editForm.gstNumber, editForm.name)} target="_blank" rel="noopener noreferrer" className="text-[10px] font-bold text-slate-600 hover:underline">
+                        Google
+                      </a>
+                    </div>
+                  )}
+                </div>
+                <textarea
+                  rows={2}
+                  value={editForm.gstAddress || ''}
+                  onChange={e => setEditForm(p => ({ ...p, gstAddress: e.target.value }))}
+                  placeholder="Exact GST portal registered address for invoices & quotations"
+                  className="w-full p-2.5 bg-amber-50/40 border border-amber-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none"
+                />
               </div>
               <div>
                 <label className="block text-slate-500 font-bold mb-1">Address</label>

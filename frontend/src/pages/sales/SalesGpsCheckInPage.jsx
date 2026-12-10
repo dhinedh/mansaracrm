@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   AlertCircle
 } from 'lucide-react';
+import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
 
 // Helper to verify coordinates are within India operating territory (~6.5-37.5 N, ~68.0-98.0 E)
 // Tamil Nadu core operating region: ~8.0-13.5 N, ~76.0-80.5 E
@@ -73,6 +74,7 @@ export default function SalesGpsCheckInPage() {
     }
   });
   const [loadingShops, setLoadingShops] = useState(false);
+  const [visitedTodayStoreIds, setVisitedTodayStoreIds] = useState(() => new Set());
 
   // Purpose Selection Modal State (Supports Single or Dual Purpose Visit)
   const [purposeModalOpen, setPurposeModalOpen] = useState(false);
@@ -89,6 +91,14 @@ export default function SalesGpsCheckInPage() {
   const [newShopCity, setNewShopCity] = useState('');
   const [newShopPincode, setNewShopPincode] = useState('');
   const [newShopCategory, setNewShopCategory] = useState('RETAIL');
+  const [newShopGst, setNewShopGst] = useState('');
+  const [newShopGstAddress, setNewShopGstAddress] = useState('');
+  const [newShopGstLegalName, setNewShopGstLegalName] = useState('');
+  const [newShopGstCity, setNewShopGstCity] = useState('');
+  const [newShopGstState, setNewShopGstState] = useState('');
+  const [newShopGstPincode, setNewShopGstPincode] = useState('');
+  const [gstLookupLoading, setGstLookupLoading] = useState(false);
+  const [gstLookupStatus, setGstLookupStatus] = useState('');
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
 
   const VISIT_PURPOSES = [
@@ -261,11 +271,32 @@ export default function SalesGpsCheckInPage() {
     }
   };
 
+  const fetchVisitedTodayStores = async () => {
+    try {
+      const res = await axios.get('/field-sales/visits');
+      if (res.data?.success && Array.isArray(res.data.data)) {
+        const toIstKey = (d) => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        const todayKey = toIstKey(new Date());
+        const ids = new Set();
+        for (const v of res.data.data) {
+          if ((v.status === 'COMPLETED' || v.checkOutTime != null) && toIstKey(v.checkInTime || v.date || v.createdAt) === todayKey) {
+            const sid = String(v.storeId?._id || v.storeId?.id || v.storeId || '');
+            if (sid) ids.add(sid);
+          }
+        }
+        setVisitedTodayStoreIds(ids);
+      }
+    } catch (e) {
+      // Non-blocking
+    }
+  };
+
   useEffect(() => {
     // Immediate fetch if we have cached coords from previous visit/app session
     if (currentCoords?.latitude && currentCoords?.longitude) {
       fetchShops(currentCoords.latitude, currentCoords.longitude);
     }
+    fetchVisitedTodayStores();
     acquireGPS();
   }, []);
 
@@ -357,6 +388,9 @@ export default function SalesGpsCheckInPage() {
           ? `\n\nNearest store in your radius: ${errData.nearestStore.name} (${errData.nearestStore.distanceMeters}m away)`
           : '';
         alert(`${errData.message}${nearestHint}`);
+      } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
+        fetchVisitedTodayStores();
+        alert(errData.message);
       } else {
         alert(errData?.message || 'Check-in failed');
       }
@@ -413,6 +447,9 @@ export default function SalesGpsCheckInPage() {
           ? `\n\nNearest store in your radius: ${errData.nearestStore.name} (${errData.nearestStore.distanceMeters}m away)`
           : '';
         alert(`${errData.message}${nearestHint}`);
+      } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
+        fetchVisitedTodayStores();
+        alert(errData.message);
       } else {
         alert(errData?.message || 'Check-in failed');
       }
@@ -469,6 +506,13 @@ export default function SalesGpsCheckInPage() {
     setNewShopOwner('');
     setNewShopPhone('');
     setNewShopCategory('RETAIL');
+    setNewShopGst('');
+    setNewShopGstAddress('');
+    setNewShopGstLegalName('');
+    setNewShopGstCity('');
+    setNewShopGstState('');
+    setNewShopGstPincode('');
+    setGstLookupStatus('');
     setRegisterModalOpen(true);
 
     const isForeign = /england|greenwich|united kingdom|london|california/i.test(
@@ -499,8 +543,38 @@ export default function SalesGpsCheckInPage() {
     }
   }, [registerModalOpen, geoAddress]);
 
+  const handleFindGstAddress = async () => {
+    setGstLookupLoading(true);
+    setGstLookupStatus('');
+    const result = await lookupGstinDetails(newShopGst, {
+      storeName: newShopName,
+      city: newShopCity
+    });
+    setGstLookupLoading(false);
+    if (!result.ok) {
+      alert(result.error);
+      return;
+    }
+    const d = result.data;
+    if (d.legalName || d.tradeName) setNewShopGstLegalName(d.tradeName || d.legalName);
+    if (d.gstCity) setNewShopGstCity(d.gstCity);
+    if (d.gstState || d.state) setNewShopGstState(d.gstState || d.state);
+    if (d.gstPincode) setNewShopGstPincode(d.gstPincode);
+    if (d.gstAddress) {
+      setNewShopGstAddress(d.gstAddress);
+      setGstLookupStatus(`Fetched GST billing address (${d.state}, PAN: ${d.pan}).`);
+    } else {
+      setGstLookupStatus(`Valid GSTIN (${d.state}, PAN: ${d.pan}). Use "Search Google" to copy exact GST portal address for billing.`);
+    }
+  };
+
   const handleRegisterShopSubmit = async (e) => {
     e.preventDefault();
+    const cleanGst = newShopGst.trim().toUpperCase();
+    if (cleanGst && !isValidGstin(cleanGst)) {
+      alert('Please enter a valid 15-character GSTIN or leave it blank for unregistered shops.');
+      return;
+    }
     setRegisterSubmitting(true);
     try {
       let lat = currentCoords?.latitude;
@@ -521,6 +595,12 @@ export default function SalesGpsCheckInPage() {
         address: newShopAddress,
         city: newShopCity,
         pincode: newShopPincode,
+        gstNumber: cleanGst || undefined,
+        gstLegalName: newShopGstLegalName.trim() || undefined,
+        gstAddress: newShopGstAddress.trim() || undefined,
+        gstCity: newShopGstCity.trim() || undefined,
+        gstState: newShopGstState.trim() || undefined,
+        gstPincode: newShopGstPincode.trim() || undefined,
         category: newShopCategory,
         latitude: lat,
         longitude: lng,
@@ -607,7 +687,9 @@ export default function SalesGpsCheckInPage() {
 
         {nearbyMatchedShops.length > 0 ? (
           <div className="space-y-3">
-            {nearbyMatchedShops.map((shop) => (
+            {nearbyMatchedShops.map((shop) => {
+              const isVisitedToday = visitedTodayStoreIds.has(String(shop._id || shop.id));
+              return (
               <div
                 key={shop._id}
                 className="bg-slate-50 border border-slate-200 hover:border-amber-400 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-all shadow-xs group"
@@ -626,6 +708,12 @@ export default function SalesGpsCheckInPage() {
                         {shop.computedDistance <= 50 ? '🎯 Exact Location' : `${shop.computedDistance}m away`}
                       </span>
                     )}
+                    {isVisitedToday && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" />
+                        <span>Visited Today</span>
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-500 flex items-center gap-1.5 truncate">
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -637,16 +725,28 @@ export default function SalesGpsCheckInPage() {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleStartCheckIn(shop)}
-                  className="bg-amber-500 hover:bg-amber-600 text-white font-black px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-md shadow-amber-500/20 shrink-0"
-                >
-                  <Check className="w-4 h-4" />
-                  <span>Check-In &amp; Open Shop</span>
-                </button>
+                {isVisitedToday ? (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/sales/store-visit/${shop._id || shop.id}`, { state: { store: shop, viewOnly: true } })}
+                    className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-black px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shrink-0"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Visited Today • Orders &amp; Stock</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleStartCheckIn(shop)}
+                    className="bg-amber-500 hover:bg-amber-600 text-white font-black px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-md shadow-amber-500/20 shrink-0"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Check-In &amp; Open Shop</span>
+                  </button>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           /* NO STORE FOUND WITHIN 200M RADIUS */
@@ -975,6 +1075,67 @@ export default function SalesGpsCheckInPage() {
                     value={newShopPincode}
                     onChange={(e) => setNewShopPincode(e.target.value)}
                     className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              {/* GSTIN & Official GST Billing Address (Used ONLY for Billing, Invoices & Quotations) */}
+              <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-2xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[10px] font-black text-amber-900 uppercase">
+                    GSTIN &amp; GST Billing Address
+                  </label>
+                  {isValidGstin(newShopGst) && (
+                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      Valid GSTIN
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    maxLength={15}
+                    placeholder="e.g. 33AABCU9603R1ZM (optional if unregistered)"
+                    value={newShopGst}
+                    onChange={(e) => setNewShopGst(e.target.value.toUpperCase())}
+                    className="flex-1 min-w-[160px] bg-white border border-slate-300 rounded-xl px-3 py-2 font-mono uppercase font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={!isValidGstin(newShopGst) || gstLookupLoading}
+                    onClick={handleFindGstAddress}
+                    className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white font-black text-[11px] cursor-pointer shrink-0"
+                  >
+                    {gstLookupLoading ? 'Finding...' : 'Find GST Address'}
+                  </button>
+                  {newShopGst.trim().length >= 5 && (
+                    <a
+                      href={getGoogleGstSearchUrl(newShopGst, newShopName)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-[11px] inline-flex items-center gap-1 shrink-0"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Search Google</span>
+                    </a>
+                  )}
+                </div>
+
+                {gstLookupStatus && (
+                  <p className="text-[10px] font-semibold text-amber-900">{gstLookupStatus}</p>
+                )}
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                    GST Registered Address <span className="text-amber-800 normal-case">(Used ONLY for Billing, Invoices &amp; Quotations)</span>
+                  </label>
+                  <textarea
+                    rows="2"
+                    value={newShopGstAddress}
+                    onChange={(e) => setNewShopGstAddress(e.target.value)}
+                    placeholder="Exact GST portal registered address for Bill To (does not change GPS location)"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-semibold text-slate-900 focus:outline-none focus:border-amber-500 text-xs"
                   />
                 </div>
               </div>

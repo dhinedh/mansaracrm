@@ -91,6 +91,7 @@ exports.createB2CStore = async (req, res, next) => {
   try {
     const {
       name, ownerName, ownerPhone, phone, gstNumber,
+      gstLegalName, gstAddress, gstCity, gstState, gstPincode,
       address, city, state, pincode, zone,
       classification, initialInvestment, notes,
       tabletopStands, hangerStands, kitNotes
@@ -107,7 +108,12 @@ exports.createB2CStore = async (req, res, next) => {
         ownerName: ownerName || '',
         ownerPhone: ownerPhone || '',
         phone: phone || ownerPhone || '',
-        gstNumber: gstNumber || '',
+        gstNumber: gstNumber ? String(gstNumber).trim().toUpperCase() : '',
+        gstLegalName: gstLegalName ? String(gstLegalName).trim() : '',
+        gstAddress: gstAddress ? String(gstAddress).trim() : '',
+        gstCity: gstCity ? String(gstCity).trim() : '',
+        gstState: gstState ? String(gstState).trim() : '',
+        gstPincode: gstPincode ? String(gstPincode).trim() : '',
         address,
         city: city || '',
         state: state || '',
@@ -178,6 +184,7 @@ exports.updateB2CStore = async (req, res, next) => {
     const { id } = req.params;
     const {
       name, ownerName, ownerPhone, phone, gstNumber,
+      gstLegalName, gstAddress, gstCity, gstState, gstPincode,
       address, city, state, pincode, zone,
       classification, initialInvestment, notes, revisitDate,
       tabletopStands, hangerStands, kitNotes, initialKitAllocated
@@ -193,7 +200,12 @@ exports.updateB2CStore = async (req, res, next) => {
         ownerName: ownerName !== undefined ? ownerName : store.ownerName,
         ownerPhone: ownerPhone !== undefined ? ownerPhone : store.ownerPhone,
         phone: phone !== undefined ? phone : store.phone,
-        gstNumber: gstNumber !== undefined ? gstNumber : store.gstNumber,
+        gstNumber: gstNumber !== undefined ? String(gstNumber || '').trim().toUpperCase() : store.gstNumber,
+        gstLegalName: gstLegalName !== undefined ? String(gstLegalName || '').trim() : store.gstLegalName,
+        gstAddress: gstAddress !== undefined ? String(gstAddress || '').trim() : store.gstAddress,
+        gstCity: gstCity !== undefined ? String(gstCity || '').trim() : store.gstCity,
+        gstState: gstState !== undefined ? String(gstState || '').trim() : store.gstState,
+        gstPincode: gstPincode !== undefined ? String(gstPincode || '').trim() : store.gstPincode,
         address: address || store.address,
         city: city !== undefined ? city : store.city,
         state: state !== undefined ? state : store.state,
@@ -410,6 +422,24 @@ exports.checkInStoreVisit = async (req, res, next) => {
     const store = await prisma.store.findUnique({ where: { id } });
     if (!store) return res.status(404).json({ success: false, message: 'Store not found.' });
 
+    const istDateStr = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const istStart = new Date(`${istDateStr}T00:00:00+05:30`);
+    const istEnd = new Date(`${istDateStr}T23:59:59.999+05:30`);
+    const existingVisitToday = await prisma.visit.findMany({
+      where: {
+        storeId: id,
+        salespersonId: req.user?.id,
+        date: { gte: istStart, lte: istEnd }
+      }
+    });
+    if (Array.isArray(existingVisitToday?.data) && existingVisitToday.data.length > 0) {
+      return res.status(409).json({
+        success: false,
+        code: 'ALREADY_VISITED_TODAY',
+        message: 'A visit has already been logged for this store today.'
+      });
+    }
+
     const visit = await prisma.visit.create({
       data: {
         storeId: id,
@@ -595,6 +625,11 @@ exports.createStoreInvoice = async (req, res, next) => {
         invoiceNo,
         storeId: id,
         dealerId: store.dealerId || null,
+        customerName: store.name,
+        customerPhone: store.phone || store.ownerPhone || '',
+        customerAddress: store.address || '',
+        customerGstAddress: store.gstAddress || store.address || '',
+        customerGst: store.gstNumber || '',
         channel: 'B2B',
         subtotal,
         totalDiscount,

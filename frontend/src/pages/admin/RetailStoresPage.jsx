@@ -27,6 +27,7 @@ import {
   TrendingDown
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
+import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
 
 function StatCard({ label, value, sub, icon: Icon, color = 'rose' }) {
   const colors = {
@@ -160,7 +161,7 @@ export default function RetailStoresPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [addFormData, setAddFormData] = useState({
     name: '', ownerName: '', phone: '', address: '', city: '', state: 'Tamil Nadu',
-    pincode: '', zone: '', category: 'RETAIL', gstNumber: '', dealerId: '',
+    pincode: '', zone: '', category: 'RETAIL', gstNumber: '', gstLegalName: '', gstAddress: '', gstCity: '', gstState: '', gstPincode: '', dealerId: '',
     latitude: '', longitude: '', marginPercent: '10'
   });
   const [addSaving, setAddSaving] = useState(false);
@@ -363,6 +364,11 @@ export default function RetailStoresPage() {
       zone: store.zone || '',
       category: store.category || store.classification || 'RETAIL',
       gstNumber: store.gstNumber || '',
+      gstLegalName: store.gstLegalName || '',
+      gstAddress: store.gstAddress || '',
+      gstCity: store.gstCity || '',
+      gstState: store.gstState || '',
+      gstPincode: store.gstPincode || '',
       dealerId: store.dealerId || store.dealer?.id || '',
       marginPercent: store.marginPercent !== null && store.marginPercent !== undefined ? String(store.marginPercent) : '10',
       latitude: store.latitude ? String(store.latitude) : '',
@@ -504,7 +510,7 @@ export default function RetailStoresPage() {
         fetchStores();
         setAddFormData({
           name: '', ownerName: '', phone: '', address: '', city: '', state: 'Tamil Nadu',
-          pincode: '', zone: '', category: 'RETAIL', gstNumber: '', dealerId: '',
+          pincode: '', zone: '', category: 'RETAIL', gstNumber: '', gstLegalName: '', gstAddress: '', gstCity: '', gstState: '', gstPincode: '', dealerId: '',
           latitude: '', longitude: '', marginPercent: '10'
         });
       }
@@ -1506,15 +1512,52 @@ export default function RetailStoresPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">GST Number (GSTIN)</label>
-                  <input
-                    type="text"
-                    maxLength={15}
-                    value={editFormData.gstNumber || ''}
-                    onChange={(e) => setEditFormData({ ...editFormData, gstNumber: e.target.value.toUpperCase() })}
-                    placeholder="e.g. 33AAICR1148K1ZC"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-mono uppercase"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-700">GST Number (GSTIN)</label>
+                    {editFormData.gstNumber && (
+                      <a
+                        href={getGoogleGstSearchUrl(editFormData.gstNumber, editFormData.name)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-bold text-amber-600 hover:underline flex items-center gap-0.5"
+                      >
+                        <ExternalLink className="w-2.5 h-2.5" /> Google
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={15}
+                      value={editFormData.gstNumber || ''}
+                      onChange={(e) => setEditFormData({ ...editFormData, gstNumber: e.target.value.toUpperCase() })}
+                      placeholder="e.g. 33AAICR1148K1ZC"
+                      className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-mono uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={!isValidGstin(editFormData.gstNumber)}
+                      onClick={async () => {
+                        const r = await lookupGstinDetails(editFormData.gstNumber, { storeName: editFormData.name, city: editFormData.city });
+                        if (!r.ok) return alert(r.error);
+                        const d = r.data;
+                        setEditFormData(prev => ({
+                          ...prev,
+                          gstLegalName: d.tradeName || d.legalName || prev.gstLegalName,
+                          gstAddress: d.gstAddress || prev.gstAddress,
+                          gstCity: d.gstCity || prev.gstCity,
+                          gstState: d.gstState || d.state || prev.gstState,
+                          gstPincode: d.gstPincode || prev.gstPincode
+                        }));
+                        if (!d.gstAddress) {
+                          window.open(d.googleSearchUrl, '_blank', 'noopener,noreferrer');
+                        }
+                      }}
+                      className="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                    >
+                      Find
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Margin Percentage (%)</label>
@@ -1526,6 +1569,19 @@ export default function RetailStoresPage() {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-bold"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">
+                  GST Registered Address <span className="text-[10px] font-normal text-amber-700">(Used ONLY for Billing, Invoices &amp; Quotations)</span>
+                </label>
+                <textarea
+                  rows="2"
+                  value={editFormData.gstAddress || ''}
+                  onChange={(e) => setEditFormData({ ...editFormData, gstAddress: e.target.value })}
+                  placeholder="Exact GST portal address for invoices & quotations (leaves shop delivery/GPS address unchanged)"
+                  className="w-full bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2 text-slate-800 text-xs"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
@@ -1701,15 +1757,52 @@ export default function RetailStoresPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">GST Number (GSTIN)</label>
-                  <input
-                    type="text"
-                    maxLength={15}
-                    value={addFormData.gstNumber}
-                    onChange={(e) => setAddFormData({ ...addFormData, gstNumber: e.target.value.toUpperCase() })}
-                    placeholder="e.g. 33AAICR1148K1ZC"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-mono uppercase"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-700">GST Number (GSTIN)</label>
+                    {addFormData.gstNumber && (
+                      <a
+                        href={getGoogleGstSearchUrl(addFormData.gstNumber, addFormData.name)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] font-bold text-amber-600 hover:underline flex items-center gap-0.5"
+                      >
+                        <ExternalLink className="w-2.5 h-2.5" /> Google
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={15}
+                      value={addFormData.gstNumber}
+                      onChange={(e) => setAddFormData({ ...addFormData, gstNumber: e.target.value.toUpperCase() })}
+                      placeholder="e.g. 33AAICR1148K1ZC"
+                      className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-mono uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={!isValidGstin(addFormData.gstNumber)}
+                      onClick={async () => {
+                        const r = await lookupGstinDetails(addFormData.gstNumber, { storeName: addFormData.name, city: addFormData.city });
+                        if (!r.ok) return alert(r.error);
+                        const d = r.data;
+                        setAddFormData(prev => ({
+                          ...prev,
+                          gstLegalName: d.tradeName || d.legalName || prev.gstLegalName,
+                          gstAddress: d.gstAddress || prev.gstAddress,
+                          gstCity: d.gstCity || prev.gstCity,
+                          gstState: d.gstState || d.state || prev.gstState,
+                          gstPincode: d.gstPincode || prev.gstPincode
+                        }));
+                        if (!d.gstAddress) {
+                          window.open(d.googleSearchUrl, '_blank', 'noopener,noreferrer');
+                        }
+                      }}
+                      className="px-2.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                    >
+                      Find
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Margin (%)</label>
@@ -1721,6 +1814,19 @@ export default function RetailStoresPage() {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-bold"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">
+                  GST Registered Address <span className="text-[10px] font-normal text-amber-700">(Used ONLY for Billing, Invoices &amp; Quotations)</span>
+                </label>
+                <textarea
+                  rows="2"
+                  value={addFormData.gstAddress || ''}
+                  onChange={(e) => setAddFormData({ ...addFormData, gstAddress: e.target.value })}
+                  placeholder="Exact GST portal address for invoices & quotations (leaves shop delivery/GPS address unchanged)"
+                  className="w-full bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2 text-slate-800 text-xs"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
