@@ -37,7 +37,8 @@ import {
   Copy,
   Check,
   List,
-  LayoutGrid
+  LayoutGrid,
+  Edit
 } from 'lucide-react';
 import ZoneSelectionMap from '../../components/ZoneSelectionMap';
 
@@ -1795,22 +1796,24 @@ export default function DealersPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-2.5 sm:p-4 overflow-y-auto">
           <div className="bg-white max-w-4xl w-full rounded-2xl shadow-xl overflow-hidden animate-zoom-in my-auto sm:my-8 max-h-[94vh] sm:max-h-[90vh] flex flex-col">
             {/* Modal Header */}
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex justify-between items-start bg-slate-50 gap-2">
-              <div className="space-y-1.5 flex-1 min-w-0">
+            <div className="p-3.5 sm:p-5 border-b border-slate-100 flex justify-between items-start bg-slate-50 gap-2 shrink-0">
+              <div className="space-y-1 flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Building2 className="w-5 h-5 text-rose-600 shrink-0" />
-                  <h3 className="font-black text-slate-800 text-base sm:text-lg tracking-tight truncate max-w-[200px] sm:max-w-none">
+                  <Building2 className="w-4 h-4 sm:w-5 sm:h-5 text-rose-600 shrink-0" />
+                  <h3 className="font-black text-slate-800 text-sm sm:text-lg tracking-tight truncate max-w-[210px] sm:max-w-none">
                     {dealerDetail ? dealerDetail.companyName : 'Loading Dealer details...'}
                   </h3>
                   {dealerDetail && (
                     <div className="flex items-center gap-1.5">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        dealerDetail.approvalStatus === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' :
-                        dealerDetail.approvalStatus === 'REJECTED' ? 'bg-rose-50 text-rose-700 border border-rose-100' : 
-                        'bg-amber-50 text-amber-700 border border-amber-100'
-                      }`}>
-                        {dealerDetail.approvalStatus}
-                      </span>
+                      {dealerDetail.approvalStatus && (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          dealerDetail.approvalStatus === 'APPROVED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' :
+                          dealerDetail.approvalStatus === 'REJECTED' ? 'bg-rose-50 text-rose-700 border border-rose-100' : 
+                          'bg-amber-50 text-amber-700 border border-amber-100'
+                        }`}>
+                          {dealerDetail.approvalStatus}
+                        </span>
+                      )}
                       {dealerDetail.relationshipStatus === 'CLOSED' && (
                         <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
                           CLOSED
@@ -1821,12 +1824,12 @@ export default function DealersPage() {
                 </div>
                 {dealerDetail && (
                   <div className="text-[11px] text-slate-500 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>Type: <strong className="text-slate-700">{dealerDetail.dealerType}</strong></span>
+                    <span>Type: <strong className="text-slate-700">{dealerDetail.dealerType || 'DISTRIBUTOR'}</strong></span>
                     <span className="text-slate-300">•</span>
-                    <span>Zone: <strong className="text-slate-700">{dealerDetail.zone || 'N/A'}</strong></span>
+                    <span>Zone: <strong className="text-slate-700">{dealerDetail.zone || 'Unassigned'}</strong></span>
                     <span className="text-slate-300">•</span>
-                    <span>Status: <strong className={dealerDetail.user?.isActive ? 'text-indigo-600' : 'text-slate-500'}>
-                      {dealerDetail.user?.isActive ? 'Active' : 'Inactive'}
+                    <span>Account: <strong className={dealerDetail.user ? (dealerDetail.user.isActive ? 'text-emerald-600' : 'text-rose-600') : 'text-slate-500'}>
+                      {dealerDetail.user ? (dealerDetail.user.isActive ? 'Active' : 'Inactive') : 'No Login'}
                     </strong></span>
                     {dealerDetail.relationshipStatus === 'CLOSED' && (
                       <>
@@ -1861,7 +1864,7 @@ export default function DealersPage() {
             ) : dealerDetail ? (
               <>
                 {/* Modal Tabs Bar */}
-                <div className="flex border-b border-slate-100 bg-slate-50/50 px-3 sm:px-6 overflow-x-auto no-scrollbar scroll-smooth gap-1">
+                <div className="flex border-b border-slate-100 bg-white px-2 sm:px-6 overflow-x-auto no-scrollbar scroll-smooth gap-1 shrink-0">
                   <button
                     onClick={() => setActiveTab('profile')}
                     className={`flex items-center space-x-1.5 px-3.5 py-2.5 sm:py-3 text-xs font-bold border-b-2 -mb-px transition-all shrink-0 cursor-pointer ${
@@ -1909,7 +1912,7 @@ export default function DealersPage() {
                 </div>
 
                 {/* Modal Body Content */}
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
+                <div className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-5">
                   
                   {/* Tab 1: Profile Info */}
                   {activeTab === 'profile' && (
@@ -2133,142 +2136,138 @@ export default function DealersPage() {
                             </div>
                           )}
 
-                          <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:justify-end gap-2 mb-4">
-                            {dealerDetail.approvalStatus === 'APPROVED' && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={!!downloadingAgreementType}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    downloadAgreement(dealerDetail.id, dealerDetail.companyName);
-                                  }}
-                                  className="w-full sm:w-auto justify-center bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold px-4 py-2.5 sm:py-2 rounded-xl shadow-xs text-xs uppercase tracking-wide flex items-center space-x-1.5 cursor-pointer transition-all"
-                                  title="Download Original Appointment Agreement PDF"
-                                >
-                                  {downloadingAgreementType === 'appointment' ? (
-                                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                  ) : (
-                                    <FileText className="w-3.5 h-3.5 shrink-0" />
-                                  )}
-                                  <span>{downloadingAgreementType === 'appointment' ? 'Downloading...' : 'Agreement PDF'}</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  disabled={!!downloadingAgreementType}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    downloadClosureAgreement(dealerDetail.id, dealerDetail.companyName);
-                                  }}
-                                  className="w-full sm:w-auto justify-center bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white font-bold px-4 py-2.5 sm:py-2 rounded-xl shadow-xs text-xs uppercase tracking-wide flex items-center space-x-1.5 cursor-pointer transition-all"
-                                  title="Download Dealership Relationship Closure Agreement PDF"
-                                >
-                                  {downloadingAgreementType === 'closure' ? (
-                                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                  ) : (
-                                    <FileX2 className="w-3.5 h-3.5 shrink-0" />
-                                  )}
-                                  <span>{downloadingAgreementType === 'closure' ? 'Downloading...' : 'Closure Agreement PDF'}</span>
-                                </button>
-                              </>
-                            )}
-
-                            {dealerDetail.relationshipStatus === 'CLOSED' ? (
+                          {/* Safe Primary Actions at Top (Compact) */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                               <button
                                 type="button"
-                                onClick={() => handleReopenRelationship(dealerDetail.id, dealerDetail.companyName)}
-                                className="w-full sm:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 sm:py-2 rounded-xl shadow-xs text-xs uppercase tracking-wide flex items-center space-x-1.5 cursor-pointer transition-all"
-                                title="Restore & Reopen Dealer Relationship"
+                                onClick={startEditing}
+                                className="justify-center bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl shadow-xs text-[11px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition-all"
                               >
-                                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                                <span>Reopen Relationship</span>
+                                <Edit className="w-3.5 h-3.5 shrink-0" />
+                                <span>Edit Details</span>
                               </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenCloseModal(dealerDetail)}
-                                className="w-full sm:w-auto justify-center bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2.5 sm:py-2 rounded-xl shadow-xs text-xs uppercase tracking-wide flex items-center space-x-1.5 cursor-pointer transition-all"
-                                title="Officially close dealership relationship & record closure terms"
-                              >
-                                <UserX className="w-3.5 h-3.5 shrink-0" />
-                                <span>Close Relationship</span>
-                              </button>
-                            )}
 
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteDealer(dealerDetail.id, dealerDetail.companyName)}
-                              className="w-full sm:w-auto justify-center bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-4 py-2.5 sm:py-2 rounded-xl border border-rose-200 text-xs uppercase tracking-wide flex items-center space-x-1.5 cursor-pointer transition-all shadow-xs"
-                              title="Permanently delete dealer profile and user account"
-                            >
-                              <Trash2 className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                              <span>Delete Profile</span>
-                            </button>
+                              {dealerDetail.phone && (
+                                <a
+                                  href={`tel:${dealerDetail.phone}`}
+                                  className="justify-center bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold px-3 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs flex items-center gap-1.5 transition-all"
+                                >
+                                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Call</span>
+                                </a>
+                              )}
 
-                            <button
-                              type="button"
-                              onClick={startEditing}
-                              className="w-full sm:w-auto justify-center bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2.5 sm:py-2 rounded-xl shadow-sm text-xs uppercase tracking-wide flex items-center space-x-1.5 cursor-pointer transition-all"
-                            >
-                              <span>Edit Details</span>
-                            </button>
+                              {dealerDetail.approvalStatus === 'APPROVED' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={!!downloadingAgreementType}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      downloadAgreement(dealerDetail.id, dealerDetail.companyName);
+                                    }}
+                                    className="justify-center bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 disabled:opacity-60 font-bold px-3 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                                    title="Download Original Appointment Agreement PDF"
+                                  >
+                                    {downloadingAgreementType === 'appointment' ? (
+                                      <div className="w-3.5 h-3.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+                                    ) : (
+                                      <FileText className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span>{downloadingAgreementType === 'appointment' ? 'PDF...' : 'Agreement PDF'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={!!downloadingAgreementType}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      downloadClosureAgreement(dealerDetail.id, dealerDetail.companyName);
+                                    }}
+                                    className="justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 disabled:opacity-60 font-bold px-3 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                                    title="Download Dealership Relationship Closure Agreement PDF"
+                                  >
+                                    {downloadingAgreementType === 'closure' ? (
+                                      <div className="w-3.5 h-3.5 border-2 border-slate-600 border-t-transparent rounded-full animate-spin" />
+                                    ) : (
+                                      <FileX2 className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span>{downloadingAgreementType === 'closure' ? 'PDF...' : 'Closure PDF'}</span>
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5">
                             {/* Box 1: Owner & Contact details */}
-                            <div className="bg-slate-50 border border-slate-200/60 rounded-xl p-4 sm:p-5 space-y-3.5 sm:space-y-4">
+                            <div className="bg-slate-50 border border-slate-200/60 rounded-xl p-3.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
                               <h4 className="font-black text-slate-800 text-xs flex items-center space-x-2 border-b border-slate-200/60 pb-2">
                                 <User className="w-4 h-4 text-rose-600 shrink-0" />
                                 <span>PRIMARY CONTACT DETAILS</span>
                               </h4>
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-2 sm:gap-y-3 gap-x-2 text-xs">
-                                <span className="text-slate-400 font-medium text-[11px] sm:text-xs">Dealer Contact Name</span>
-                                <span className="sm:col-span-2 text-slate-800 font-semibold break-words">{dealerDetail.user?.name || 'N/A'}</span>
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-2.5 sm:gap-y-3 gap-x-3 text-xs">
+                                <div className="sm:contents">
+                                  <span className="text-slate-400 font-medium text-[10px] sm:text-xs block">Contact Name</span>
+                                  <span className="sm:col-span-2 text-slate-800 font-semibold break-words block">{dealerDetail.user?.name || 'N/A'}</span>
+                                </div>
 
-                                {DEALER_FIELDS.filter(f => f.section === 'contact').map(field => (
-                                  <React.Fragment key={field.key}>
-                                    <span className="text-slate-400 font-medium text-[11px] sm:text-xs">{field.label}</span>
-                                    <span className="sm:col-span-2 text-slate-800 font-semibold break-words">{dealerDetail[field.key] || 'N/A'}</span>
-                                  </React.Fragment>
+                                {DEALER_FIELDS.filter(f => f.section === 'contact' && f.key !== 'companyName').map(field => (
+                                  <div key={field.key} className="sm:contents">
+                                    <span className="text-slate-400 font-medium text-[10px] sm:text-xs block">{field.label}</span>
+                                    {field.key === 'phone' && dealerDetail[field.key] ? (
+                                      <a href={`tel:${dealerDetail[field.key]}`} className="sm:col-span-2 text-rose-600 font-bold underline break-words block">
+                                        {dealerDetail[field.key]}
+                                      </a>
+                                    ) : (
+                                      <span className="sm:col-span-2 text-slate-800 font-semibold break-words block">{dealerDetail[field.key] || 'N/A'}</span>
+                                    )}
+                                  </div>
                                 ))}
 
-                                <span className="text-slate-400 font-medium text-[11px] sm:text-xs">Email Address</span>
-                                <span className="sm:col-span-2 text-slate-800 font-semibold break-all">{dealerDetail.user?.email || 'N/A'}</span>
+                                <div className="col-span-2 sm:contents">
+                                  <span className="text-slate-400 font-medium text-[10px] sm:text-xs block">Email Address</span>
+                                  <span className="sm:col-span-2 text-slate-800 font-semibold break-all block">{dealerDetail.user?.email || 'N/A'}</span>
+                                </div>
                                 
-                                <span className="text-slate-400 font-medium text-[11px] sm:text-xs">Last Login</span>
-                                <span className="sm:col-span-2 text-slate-800 font-semibold break-words">
-                                  {dealerDetail.user?.lastLogin ? new Date(dealerDetail.user.lastLogin).toLocaleString() : 'Never logged in'}
-                                </span>
+                                <div className="col-span-2 sm:contents">
+                                  <span className="text-slate-400 font-medium text-[10px] sm:text-xs block">Last Login</span>
+                                  <span className="sm:col-span-2 text-slate-800 font-semibold break-words block">
+                                    {dealerDetail.user?.lastLogin ? new Date(dealerDetail.user.lastLogin).toLocaleString() : 'Never logged in'}
+                                  </span>
+                                </div>
                               </div>
                             </div>
 
                             {/* Box 2: Billing & Location details */}
-                            <div className="bg-slate-50 border border-slate-200/60 rounded-xl p-4 sm:p-5 space-y-3.5 sm:space-y-4">
+                            <div className="bg-slate-50 border border-slate-200/60 rounded-xl p-3.5 sm:p-5 space-y-2.5 sm:space-y-3.5">
                               <h4 className="font-black text-slate-800 text-xs flex items-center space-x-2 border-b border-slate-200/60 pb-2">
                                 <MapPin className="w-4 h-4 text-rose-600 shrink-0" />
                                 <span>OFFICE / BILLING ADDRESS</span>
                               </h4>
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-y-2 sm:gap-y-3 gap-x-2 text-xs">
+                              <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-2.5 sm:gap-y-3 gap-x-3 text-xs">
                                 {DEALER_FIELDS.filter(f => f.section === 'address').map(field => (
-                                  <React.Fragment key={field.key}>
-                                    <span className="text-slate-400 font-medium text-[11px] sm:text-xs">{field.label}</span>
-                                    <span className="sm:col-span-2 text-slate-800 font-semibold break-words">{dealerDetail[field.key] || 'N/A'}</span>
-                                  </React.Fragment>
+                                  <div key={field.key} className={`${field.key === 'address' ? 'col-span-2' : ''} sm:contents`}>
+                                    <span className="text-slate-400 font-medium text-[10px] sm:text-xs block">{field.label}</span>
+                                    <span className="sm:col-span-2 text-slate-800 font-semibold break-words block">{dealerDetail[field.key] || 'N/A'}</span>
+                                  </div>
                                 ))}
 
-                                <span className="text-slate-400 font-medium text-[11px] sm:text-xs">Zones</span>
-                                <span className="sm:col-span-2">
-                                  {dealerDetail.zones && dealerDetail.zones.length > 0 ? (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {dealerDetail.zones.map(z => (
-                                        <span key={z} className="text-[10px] font-bold px-2.5 py-1 bg-rose-50 text-rose-700 rounded-lg border border-rose-100">{z}</span>
-                                      ))}
-                                    </div>
-                                  ) : (
-                                    <span className="text-slate-500 font-semibold">No zones assigned</span>
-                                  )}
-                                </span>
+                                <div className="col-span-2 sm:contents">
+                                  <span className="text-slate-400 font-medium text-[10px] sm:text-xs block mb-1 sm:mb-0">Zones</span>
+                                  <span className="sm:col-span-2 block">
+                                    {dealerDetail.zones && dealerDetail.zones.length > 0 ? (
+                                      <div className="flex flex-wrap gap-1.5">
+                                        {dealerDetail.zones.map(z => (
+                                          <span key={z} className="text-[10px] font-bold px-2.5 py-1 bg-rose-50 text-rose-700 rounded-lg border border-rose-100">{z}</span>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <span className="text-slate-500 font-semibold">No zones assigned</span>
+                                    )}
+                                  </span>
+                                </div>
                               </div>
                             </div>
 
@@ -2550,6 +2549,42 @@ export default function DealersPage() {
                               <Send className="w-3.5 h-3.5" />
                               <span>{sendingCredsId === dealerDetail.id ? 'Dispatching...' : 'Dispatch Login Credentials via WhatsApp & Mail'}</span>
                             </button>
+                          </div>
+
+                          {/* Account & Relationship Actions (Safely placed at bottom away from accidental taps) */}
+                          <div className="bg-rose-50/40 border border-rose-200/70 rounded-xl p-3.5 sm:p-4 space-y-2.5">
+                            <h4 className="font-black text-rose-800 text-[11px] uppercase tracking-wider">
+                              Relationship &amp; Account Actions
+                            </h4>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {dealerDetail.relationshipStatus === 'CLOSED' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleReopenRelationship(dealerDetail.id, dealerDetail.companyName)}
+                                  className="justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Reopen Relationship</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenCloseModal(dealerDetail)}
+                                  className="justify-center bg-amber-600 hover:bg-amber-700 text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                                >
+                                  <UserX className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Close Relationship</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteDealer(dealerDetail.id, dealerDetail.companyName)}
+                                className="justify-center bg-white hover:bg-rose-50 text-rose-700 font-bold px-3 py-2 rounded-xl border border-rose-200 text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                <span>Delete Profile</span>
+                              </button>
+                            </div>
                           </div>
                         </>
                       )}
