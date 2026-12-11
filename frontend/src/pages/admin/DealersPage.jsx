@@ -932,6 +932,44 @@ export default function DealersPage() {
         </div>
       </div>
 
+      {/* Porridge Mixes Partner Banner */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-sm">
+        {/* Desktop Banner */}
+        <div className="hidden sm:block relative h-44 md:h-48">
+          <img
+            src="/banners/porridge-mixes-desktop.png"
+            alt="Mansara Porridge Mixes Range"
+            className="w-full h-full object-cover object-right"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/60 to-transparent flex flex-col justify-center px-6 md:px-8 max-w-xl">
+            <span className="inline-flex items-center gap-1.5 w-fit px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-[10px] font-black uppercase tracking-wider mb-2">
+              Dealer Distribution Showcase
+            </span>
+            <h3 className="text-lg md:text-2xl font-black text-white leading-tight">
+              Porridge Mixes Collection
+            </h3>
+            <p className="text-xs text-slate-200 mt-1 line-clamp-2">
+              Salt &amp; Pepper • Delicious • Black Rice Delight • Millet Magic • Classic
+            </p>
+          </div>
+        </div>
+        {/* Mobile Banner */}
+        <div className="sm:hidden flex flex-col bg-slate-950">
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-gradient-to-r from-rose-950 to-slate-900">
+            <div>
+              <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 block">Dealer Range</span>
+              <h3 className="text-sm font-black text-white leading-tight">Porridge Mixes Collection</h3>
+            </div>
+            <span className="text-[10px] font-bold text-amber-200 bg-white/10 px-2 py-0.5 rounded-full">5 SKUs</span>
+          </div>
+          <img
+            src="/banners/porridge-mixes-mobile.png"
+            alt="Mansara Porridge Mixes Range"
+            className="w-full h-52 object-cover object-center"
+          />
+        </div>
+      </div>
+
       {showDirectoryMap && (
         <div className="bg-white border border-slate-150 p-6 rounded-2xl shadow-sm animate-fade-in space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2">
@@ -1020,12 +1058,17 @@ export default function DealersPage() {
         </div>
       ) : viewMode === 'list' ? (
         <div className="bg-white border border-slate-150 rounded-2xl shadow-xs overflow-hidden">
+          {displayedDealers.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-400 font-semibold">
+              No dealers match your current search or filter.
+            </div>
+          ) : (
           <div className="divide-y divide-slate-100">
             {displayedDealers.map((dealer) => (
               <div
                 key={dealer.id}
                 onClick={() => fetchDealerDetail(dealer.id)}
-                className="p-3.5 sm:px-5 sm:py-3.5 hover:bg-rose-50/40 transition-colors cursor-pointer flex items-center justify-between gap-3 group"
+                className="p-3.5 sm:px-5 sm:py-3.5 hover:bg-rose-50/40 active:bg-rose-50/70 transition-colors cursor-pointer flex items-center justify-between gap-3 group"
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
@@ -1044,18 +1087,19 @@ export default function DealersPage() {
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {dealer.phone} • {dealer.city || dealer.address || 'No location'}{dealer.gstNumber ? ` • GST: ${dealer.gstNumber}` : ''}
+                      {dealer.user?.name || dealer.name ? `${dealer.user?.name || dealer.name} • ` : ''}{dealer.phone} • {dealer.city || dealer.address || 'No location'}{dealer.gstNumber ? ` • GST: ${dealer.gstNumber}` : ''}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[10px] font-bold text-rose-600 group-hover:underline">
+                  <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg group-hover:bg-rose-600 group-hover:text-white transition-colors">
                     Profile →
                   </span>
                 </div>
               </div>
             ))}
           </div>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
