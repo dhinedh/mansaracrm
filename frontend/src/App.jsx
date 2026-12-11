@@ -17,7 +17,6 @@ const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const DealersPage = lazy(() => import('./pages/admin/DealersPage'));
 const ProductsPage = lazy(() => import('./pages/admin/ProductsPage'));
 const InventoryPage = lazy(() => import('./pages/admin/InventoryPage'));
-const TransfersPage = lazy(() => import('./pages/admin/TransfersPage'));
 const AdminAnalyticsPage = lazy(() => import('./pages/admin/AdminAnalyticsPage'));
 const NotificationsPage = lazy(() => import('./pages/admin/NotificationsPage'));
 const RequestsPage = lazy(() => import('./pages/admin/RequestsPage'));
@@ -276,11 +275,7 @@ export default function App() {
               <RawMaterialCategoryPage />
             </ProtectedRoute>
           } />
-          <Route path="transfers" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
-              <TransfersPage />
-            </ProtectedRoute>
-          } />
+          <Route path="transfers" element={<Navigate to="/admin/invoice-ledger" replace />} />
           <Route path="requests" element={
             <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
               <RequestsPage />

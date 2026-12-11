@@ -21,7 +21,6 @@ const crmModules = [
   { name: 'Categories',    path: '/admin/categories',          icon: Tag,           color: '#7c3aed', bg: '#ede9fe', desc: 'Product groupings' },
   { name: 'Inventory',     path: '/admin/inventories',         icon: Boxes,         color: '#92400e', bg: '#fef3c7', desc: 'Raw materials & multi-location inventory' },
   { name: 'Stock',         path: '/admin/inventory',           icon: Warehouse,     color: '#0f766e', bg: '#f0fdfa', desc: 'Master warehouse finished stock', hideOnMobile: true },
-  { name: 'Transfers',     path: '/admin/transfers',           icon: Truck,         color: '#1d4ed8', bg: '#eff6ff', desc: 'Dealer stock dispatches' },
   { name: 'Order Requests',path: '/admin/requests',            icon: FileText,      color: '#be185d', bg: '#fdf2f8', desc: 'Pending order queue' },
   { name: 'Returns',       path: '/admin/returns',             icon: RotateCcw,     color: '#b45309', bg: '#fffbeb', desc: 'Return & refund logs' },
   { name: 'Support Desk',  path: '/admin/services',            icon: HelpCircle,    color: '#065f46', bg: '#ecfdf5', desc: 'Customer service tickets' },

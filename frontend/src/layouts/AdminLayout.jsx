@@ -96,7 +96,6 @@ const getInventoryMenuItems = () => [
 
 const getStockMenuItems = () => [
   { name: 'Warehouse Stock', path: '/admin/inventory', icon: Warehouse, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
-  { name: 'Stock Transfers', path: '/admin/transfers', icon: Truck, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
 ];
 
 const getVendorMenuItems = () => [

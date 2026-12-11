@@ -136,9 +136,7 @@ export default function NotificationsPage() {
         navigate('/admin/retail-stores', { state: { storeId: m.storeId } });
       } else if (m.actionType === 'PAYMENT_COLLECTION') {
         navigate('/admin/collections');
-      } else if (n.type === 'STOCK_TRANSFER' || n.type === 'DELIVERY_UPDATE') {
-        navigate('/admin/transfers', { state: { activeTab: 'history', transferId } });
-      } else if (n.type === 'INVOICE_GENERATED' || m.actionType === 'FIELD_INVOICE') {
+      } else if (n.type === 'STOCK_TRANSFER' || n.type === 'DELIVERY_UPDATE' || n.type === 'INVOICE_GENERATED' || m.actionType === 'FIELD_INVOICE') {
         navigate('/admin/invoice-ledger', { state: { invoiceId } });
       } else if (n.type === 'ACCOUNT_UPDATE') {
         navigate('/admin/dealers', { state: { dealerId } });

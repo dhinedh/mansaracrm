@@ -1233,24 +1233,6 @@ export default function DealersPage() {
                     )}
 
                     <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (dealer.user?.isActive) {
-                          navigate('/admin/transfers', { state: { dealerId: dealer.id } });
-                        }
-                      }}
-                      disabled={!dealer.user?.isActive}
-                      className={`inline-flex items-center space-x-1 text-[10px] font-bold px-2 py-1.5 rounded-lg border transition ${
-                        dealer.user?.isActive
-                          ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100 cursor-pointer'
-                          : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-50'
-                      }`}
-                    >
-                      <Truck className="w-3 h-3" />
-                      <span>Transfer</span>
-                    </button>
-
-                    <button
                       type="button"
                       disabled={sendingCredsId === dealer.id}
                       onClick={(e) => {
