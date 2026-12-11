@@ -712,59 +712,59 @@ export default function AdminLayout() {
       {/* ── Mobile Downbar (Bottom Navigation Bar) ── */}
       <nav 
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-1.5 pt-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around"
       >
         {/* 1. Home */}
         <Link
           to="/admin/dashboard"
           onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 active:scale-95 ${
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 ${
             isDashboard
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
-          <div className={`p-1 rounded-lg transition-colors ${isDashboard ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Home className="w-4 h-4 sm:w-5 sm:h-5" />
+          <div className={`p-1.5 rounded-xl transition-colors ${isDashboard ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Home className="w-5 h-5" />
           </div>
-          <span className="text-[9px] sm:text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">Home</span>
+          <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Home</span>
         </Link>
 
         {/* 2. Alerts / Notifications */}
         <Link
           to="/admin/notifications"
           onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 active:scale-95 ${
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 ${
             isNotificationsActive
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
-          <div className={`p-1 rounded-lg transition-colors relative ${isNotificationsActive ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
+          <div className={`p-1.5 rounded-xl transition-colors relative ${isNotificationsActive ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Bell className="w-5 h-5" />
             {unreadNotifications > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
+              <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[9px] font-black min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
                 {unreadNotifications}
               </span>
             )}
           </div>
-          <span className="text-[9px] sm:text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">Alerts</span>
+          <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Alerts</span>
         </Link>
 
         {/* 3. Menu Icon */}
         <button
           type="button"
           onClick={() => setMobileMenuOpen(prev => !prev)}
-          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer relative ${
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer relative ${
             mobileMenuOpen
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
-          <div className={`p-1 rounded-lg transition-colors relative ${mobileMenuOpen ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
+          <div className={`p-1.5 rounded-xl transition-colors relative ${mobileMenuOpen ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Menu className="w-5 h-5" />
           </div>
-          <span className="text-[9px] sm:text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">Menu</span>
+          <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Menu</span>
         </button>
       </nav>
     </div>
