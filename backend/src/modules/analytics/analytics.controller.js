@@ -1058,9 +1058,10 @@ exports.getExecutiveSummary = async (req, res, next) => {
     const end = isNaN(rawEnd.getTime()) ? new Date() : rawEnd;
     end.setHours(23, 59, 59, 999);
 
-    const safeFind = (model, filter = {}, sort = null, lim = 0) => {
+    const safeFind = (model, filter = {}, projection = null, sort = null, lim = 0) => {
       if (!model) return Promise.resolve([]);
       let q = model.find(filter);
+      if (projection) q = q.select(projection);
       if (sort) q = q.sort(sort);
       if (lim > 0) q = q.limit(lim);
       return q.lean().catch(() => []);
@@ -1072,29 +1073,36 @@ exports.getExecutiveSummary = async (req, res, next) => {
     const GoodsReceiptNote = mongoose.models.GoodsReceiptNote;
     const RawMaterialItem = mongoose.models.RawMaterialItem;
     const StockMovement = mongoose.models.StockMovement;
-    const Transfer = mongoose.models.Transfer;
+    const StockTransfer = mongoose.models.StockTransfer;
     const Return = mongoose.models.Return;
     const Expense = mongoose.models.Expense;
     const OfferDistribution = mongoose.models.OfferDistribution;
     const Invoice = mongoose.models.Invoice;
+    const FieldSalesOrder = mongoose.models.FieldSalesOrder;
     const Lead = mongoose.models.Lead;
     const Visit = mongoose.models.Visit;
     const ComplaintTicket = mongoose.models.ComplaintTicket;
     const MarketingEvent = mongoose.models.MarketingEvent;
     const CompanyInventory = mongoose.models.CompanyInventory;
     const Order = mongoose.models.Order;
+    const Product = mongoose.models.Product;
+    const PriceSimulation = mongoose.models.PriceSimulation;
+    const Vendor = mongoose.models.Vendor;
+    const SalespersonProfile = mongoose.models.SalespersonProfile;
 
     const dateFilter = { createdAt: { $gte: start, $lte: end } };
 
     const [
       pos,
       grns,
+      vendorsCount,
       rawMaterials,
       companyStocks,
       movements,
       transfers,
       returns,
       invoices,
+      fieldOrdersCount,
       expenses,
       promos,
       leadsCount,
@@ -1102,43 +1110,115 @@ exports.getExecutiveSummary = async (req, res, next) => {
       ticketsOpen,
       ticketsTotal,
       marketingEventsCount,
-      ecomOrders
+      ecomOrders,
+      activeProductsCount,
+      rndSimulationsCount,
+      staffCount,
+      productsLookup
     ] = await Promise.all([
-      safeFind(PurchaseOrder, dateFilter, { createdAt: -1 }, 50),
-      safeFind(GoodsReceiptNote, dateFilter, { createdAt: -1 }, 50),
-      safeFind(RawMaterialItem, {}),
-      safeFind(CompanyInventory, {}),
-      safeFind(StockMovement, dateFilter, { createdAt: -1 }, 200),
-      safeFind(Transfer, dateFilter, { createdAt: -1 }, 100),
-      safeFind(Return, dateFilter, { createdAt: -1 }, 50),
-      safeFind(Invoice, { createdAt: { $gte: start, $lte: end }, status: { $in: ['GENERATED', 'PAID', 'CLOSED', 'OPEN'] } }),
-      safeFind(Expense, { date: { $gte: start, $lte: end } }),
-      safeFind(OfferDistribution, dateFilter),
+      safeFind(PurchaseOrder, dateFilter, 'poNumber vendorName totalAmount grandTotal status items createdAt', { createdAt: -1 }, 50),
+      safeFind(GoodsReceiptNote, dateFilter, 'grnNumber vendorName totalAmount poId createdAt', { createdAt: -1 }, 50),
+      safeCount(Vendor, {}),
+      safeFind(RawMaterialItem, {}, 'name category unit currentStock minStock createdAt'),
+      safeFind(CompanyInventory, {}, 'stockId inventoryId itemName category quantity unit productId storageLocation status createdAt updatedAt', { updatedAt: -1 }, 300),
+      safeFind(StockMovement, dateFilter, 'productId type quantity referenceId notes createdAt', { createdAt: -1 }, 200),
+      safeFind(StockTransfer, dateFilter, 'transferNo recipientName recipientType totalQty totalCost status items createdAt', { createdAt: -1 }, 50),
+      safeFind(Return, dateFilter, 'returnNo dealerId type items status receiveDestination receivedAt receivedBy notes createdAt', { createdAt: -1 }, 50),
+      safeFind(Invoice, { createdAt: { $gte: start, $lte: end }, status: { $in: ['GENERATED', 'PAID', 'CLOSED', 'OPEN'] } }, 'invoiceNo totalAmount subtotal gstAmount status createdAt'),
+      safeCount(FieldSalesOrder, dateFilter),
+      safeFind(Expense, { date: { $gte: start, $lte: end } }, 'title category amount date notes'),
+      safeFind(OfferDistribution, dateFilter, 'title quantity unitCost createdAt'),
       safeCount(Lead, dateFilter),
       safeCount(Visit, dateFilter),
       safeCount(ComplaintTicket, { status: { $in: ['OPEN', 'IN_PROGRESS'] } }),
       safeCount(ComplaintTicket, dateFilter),
       safeCount(MarketingEvent, dateFilter),
-      safeFind(Order, dateFilter)
+      safeFind(Order, dateFilter, 'totalAmount total status createdAt'),
+      safeCount(Product, { isActive: { $ne: false } }),
+      safeCount(PriceSimulation, {}),
+      safeCount(SalespersonProfile, {}),
+      safeFind(Product, {}, '_id name sku price unit')
     ]);
+
+    const prodMap = new Map(productsLookup.map(p => [String(p._id), p]));
 
     const purchaseSpend = pos.reduce((s, po) => s + Number(po.totalAmount || po.grandTotal || 0), 0);
     const grnSpend = grns.reduce((s, g) => s + Number(g.totalAmount || 0), 0);
     const fundsCommitted = purchaseSpend || grnSpend;
 
-    const rawIn = movements.filter(m => m.type === 'IN').reduce((s, m) => s + Number(m.quantity || 0), 0);
-    const rawOut = movements.filter(m => m.type === 'OUT').reduce((s, m) => s + Number(m.quantity || 0), 0);
-    const stockGeneratedUnits = transfers.length > 0 || movements.length > 0
-      ? movements.filter(m => m.type === 'IN' && !(m.notes || '').includes('[INVENTORY RECEIVE')).reduce((s, m) => s + Number(m.quantity || 0), 0)
-      : 0;
-    const stockTransferredUnits = transfers.reduce((s, t) => s + Number(t.totalQty || (t.items || []).reduce((a, b) => a + Number(b.quantity || 0), 0) || 0), 0);
-    const totalFinishedUnits = companyStocks.filter(c => c.category === 'Finished Goods' || c.productId).reduce((s, c) => s + Number(c.quantity || 0), 0);
+    const isFinishedInv = (c) => {
+      const cat = String(c.category || '').toLowerCase().trim();
+      return cat === 'finished goods' || cat === 'end product' || cat === 'finished goods (prepared)';
+    };
+    const rawCompanyEntries = companyStocks.filter(c => !isFinishedInv(c));
+    const finishedCompanyEntries = companyStocks.filter(c => isFinishedInv(c) || (c.productId && !String(c.category || '').toLowerCase().includes('hold') && !String(c.category || '').toLowerCase().includes('scrap')));
 
-    const monthlyRevenue = invoices.reduce((s, inv) => s + Number(inv.totalAmount || 0), 0);
+    const rawInWindowEntries = rawCompanyEntries.filter(c => {
+      const dt = new Date(c.createdAt || c.updatedAt || 0);
+      return dt >= start && dt <= end;
+    });
+
+    const isStockReturnNote = (notes = '') => String(notes).includes('[STOCK RECEIVE]');
+    const isInvReturnNote = (notes = '') => String(notes).includes('[INVENTORY RECEIVE');
+
+    const rawMovements = movements.filter(m => !isStockReturnNote(m.notes));
+    const rawIn = rawMovements.filter(m => m.type === 'IN').reduce((s, m) => s + Number(m.quantity || 0), 0)
+      + rawInWindowEntries.reduce((s, r) => s + Number(r.quantity || 0), 0);
+    const rawOut = rawMovements.filter(m => m.type === 'OUT' || m.type === 'ADJUSTMENT').reduce((s, m) => s + Number(m.quantity || 0), 0);
+
+    const stockGeneratedMovements = movements.filter(m => (m.type === 'IN' || m.type === 'TRANSFER_IN') && !isInvReturnNote(m.notes));
+    const stockGeneratedUnits = stockGeneratedMovements.reduce((s, m) => s + Number(m.quantity || 0), 0);
+    const totalFinishedUnits = finishedCompanyEntries.reduce((s, c) => s + Number(c.quantity || 0), 0);
+
+    const stockTransferredUnits = transfers.reduce(
+      (s, t) => s + Number(t.totalQty || (t.items || []).reduce((a, b) => a + Number(b.quantity || 0), 0) || 0),
+      0
+    );
+
+    // Returns separation metrics
+    let pendingReturns = 0;
+    let warehouseStockReturns = 0;
+    let rawInventoryReturns = 0;
+    let scrapReturns = 0;
+    let totalReturnValue = 0;
+
+    const recentReturns = returns.slice(0, 20).map((ret) => {
+      if (ret.status === 'PENDING') pendingReturns += 1;
+      let units = 0;
+      let value = 0;
+      (ret.items || []).forEach((it) => {
+        const q = Number(it.quantity || 0);
+        const prod = prodMap.get(String(it.productId));
+        units += q;
+        value += q * Number(prod?.price || 0);
+      });
+      totalReturnValue += value;
+
+      if (ret.status === 'APPROVED') {
+        if (ret.receiveDestination === 'RAW_INVENTORY') rawInventoryReturns += units;
+        else if (ret.receiveDestination === 'DAMAGED_SCRAP') scrapReturns += units;
+        else warehouseStockReturns += units;
+      }
+
+      return {
+        id: ret._id,
+        returnNo: ret.returnNo,
+        type: ret.type,
+        status: ret.status,
+        receiveDestination: ret.receiveDestination || (ret.status === 'APPROVED' ? 'WAREHOUSE_STOCK' : 'PENDING_QC'),
+        units,
+        value,
+        createdAt: ret.createdAt
+      };
+    });
+
+    const b2bRevenue = invoices.reduce((s, inv) => s + Number(inv.totalAmount || 0), 0);
     const ecomRevenue = (ecomOrders || []).reduce((s, o) => s + Number(o.totalAmount || o.total || 0), 0);
+    const monthlyRevenue = b2bRevenue + ecomRevenue;
     const transferCostOfGoods = transfers.reduce((s, t) => s + Number(t.totalCost || 0), 0);
     const grossCost = transferCostOfGoods > 0 ? transferCostOfGoods : purchaseSpend;
     const monthlyProfitLoss = monthlyRevenue - grossCost;
+    const marginPercent = monthlyRevenue > 0 ? Number(((monthlyProfitLoss / monthlyRevenue) * 100).toFixed(1)) : 0;
 
     const generalOpEx = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
     const salaryExpenses = expenses.filter(e => String(e.category || '').toUpperCase().includes('SALARY')).reduce((s, e) => s + Number(e.amount || 0), 0);
@@ -1146,32 +1226,123 @@ exports.getExecutiveSummary = async (req, res, next) => {
     const operationalExpenses = generalOpEx + promoExpenses;
     const netProfitLoss = monthlyProfitLoss - operationalExpenses;
 
+    const expenseCategoryMap = {};
+    expenses.forEach((e) => {
+      const cat = e.category || 'General OpEx';
+      expenseCategoryMap[cat] = (expenseCategoryMap[cat] || 0) + Number(e.amount || 0);
+    });
+    if (promoExpenses > 0) {
+      expenseCategoryMap['Promotional Offers'] = (expenseCategoryMap['Promotional Offers'] || 0) + promoExpenses;
+    }
+
+    const returnHoldCount = rawCompanyEntries.filter(c => String(c.category || '').toLowerCase().includes('hold')).reduce((s, c) => s + Number(c.quantity || 0), 0);
+    const scrapHoldCount = rawCompanyEntries.filter(c => String(c.category || '').toLowerCase().includes('scrap')).reduce((s, c) => s + Number(c.quantity || 0), 0);
+
     res.json({
       success: true,
       data: {
         dateRange: { startDate: start, endDate: end },
         sixCoreMetrics: {
-          purchaseLog: { count: pos.length, grnCount: grns.length, totalFunds: fundsCommitted, recent: pos.slice(0, 10) },
-          inventoriesProcessed: { rawMaterialSkus: rawMaterials.length, inUnits: rawIn, outUnits: rawOut, movementCount: movements.length },
-          stockGenerated: { unitsGenerated: stockGeneratedUnits, currentFinishedStock: totalFinishedUnits },
+          purchaseLog: {
+            count: pos.length,
+            grnCount: grns.length,
+            totalFunds: fundsCommitted,
+            recent: pos.slice(0, 15).map(po => ({
+              id: po._id,
+              poNumber: po.poNumber || 'PO',
+              vendorName: po.vendorName || 'Vendor',
+              totalAmount: Number(po.totalAmount || po.grandTotal || 0),
+              status: po.status || 'OPEN',
+              itemsCount: Array.isArray(po.items) ? po.items.length : 0,
+              createdAt: po.createdAt
+            }))
+          },
+          inventoriesProcessed: {
+            rawMaterialSkus: rawMaterials.length + rawCompanyEntries.length,
+            rawInventoryItemsCount: rawInWindowEntries.length,
+            inUnits: rawIn,
+            outUnits: rawOut,
+            returnHoldUnits: returnHoldCount,
+            scrapUnits: scrapHoldCount,
+            movementCount: rawMovements.length,
+            recentRawActivity: rawInWindowEntries.slice(0, 15).map(r => ({
+              id: r._id,
+              stockId: r.inventoryId || r.stockId || 'INV',
+              itemName: r.itemName,
+              category: r.category,
+              quantity: Number(r.quantity || 0),
+              unit: r.unit || 'kg',
+              location: r.storageLocation || 'Warehouse',
+              createdAt: r.createdAt
+            }))
+          },
+          stockGenerated: {
+            unitsGenerated: stockGeneratedUnits,
+            currentFinishedStock: totalFinishedUnits,
+            recentGenerated: stockGeneratedMovements.slice(0, 15).map(m => {
+              const p = prodMap.get(String(m.productId));
+              return {
+                id: m._id,
+                productName: p?.name || 'Product Stock',
+                sku: p?.sku || '-',
+                quantity: Number(m.quantity || 0),
+                type: m.type,
+                notes: m.notes || 'Stock Receipt / Production',
+                createdAt: m.createdAt
+              };
+            })
+          },
           stockTransferredAndOrders: {
             transfersCount: transfers.length,
             transferredUnits: stockTransferredUnits,
             invoicesCount: invoices.length,
-            returnsCount: returns.length
+            fieldOrdersCount,
+            returnsCount: returns.length,
+            pendingReturns,
+            warehouseStockReturns,
+            rawInventoryReturns,
+            scrapReturns,
+            totalReturnValue,
+            recentTransfers: transfers.slice(0, 15).map(t => ({
+              id: t._id,
+              transferNo: t.transferNo || 'TRF',
+              recipientName: t.recipientName || t.recipientType || 'Dealer',
+              totalQty: Number(t.totalQty || (t.items || []).reduce((a, b) => a + Number(b.quantity || 0), 0) || 0),
+              totalCost: Number(t.totalCost || 0),
+              status: t.status || 'DISPATCHED',
+              createdAt: t.createdAt
+            })),
+            recentReturns
           },
-          monthlyPL: { revenue: monthlyRevenue, cogsOrPurchases: grossCost, grossProfit: monthlyProfitLoss },
-          netPL: { grossProfit: monthlyProfitLoss, operationalExpenses, netProfit: netProfitLoss, outcome: netProfitLoss >= 0 ? 'PROFIT' : 'LOSS' }
+          monthlyPL: {
+            revenue: monthlyRevenue,
+            b2bRevenue,
+            ecomRevenue,
+            cogsOrPurchases: grossCost,
+            grossProfit: monthlyProfitLoss,
+            marginPercent
+          },
+          netPL: {
+            grossProfit: monthlyProfitLoss,
+            operationalExpenses,
+            salaryExpenses,
+            promoExpenses,
+            otherOpEx: Math.max(0, operationalExpenses - salaryExpenses - promoExpenses),
+            expenseByCategory: Object.entries(expenseCategoryMap).map(([category, amount]) => ({ category, amount })),
+            recentExpenses: expenses.slice(0, 12),
+            netProfit: netProfitLoss,
+            outcome: netProfitLoss >= 0 ? 'PROFIT' : 'LOSS'
+          }
         },
         sectors: [
-          { sector: 'R&D', metricLabel: 'Active Products & Formulations', value: `${companyStocks.filter(c => c.productId).length} SKUs` },
-          { sector: 'Vendor Procurement', metricLabel: 'Purchase Orders & Spend', value: `${pos.length} POs (₹${fundsCommitted.toLocaleString('en-IN')})` },
-          { sector: 'Operations Process', metricLabel: 'Raw Material Movements', value: `${movements.length} Logs (${rawIn} IN / ${rawOut} OUT)` },
-          { sector: 'Manufactured', metricLabel: 'Stock Added & Warehouse Balance', value: `+${stockGeneratedUnits} units (${totalFinishedUnits} on hand)` },
+          { sector: 'R&D', metricLabel: 'Active Products & Formulations', value: `${activeProductsCount} SKUs • ${rndSimulationsCount} Sims` },
+          { sector: 'Vendor Procurement', metricLabel: 'Purchase Orders, GRNs & Vendors', value: `${pos.length} POs • ${vendorsCount} Vendors (₹${fundsCommitted.toLocaleString('en-IN')})` },
+          { sector: 'Operations Process', metricLabel: 'Raw Inventories & QC Hold', value: `${rawMovements.length + rawInWindowEntries.length} Logs (${rawIn} IN / ${rawOut} OUT)` },
+          { sector: 'Manufactured', metricLabel: 'Stock Added & Warehouse Balance', value: `+${stockGeneratedUnits} units (${totalFinishedUnits.toLocaleString('en-IN')} on hand)` },
           { sector: 'Marketing', metricLabel: 'Campaigns & Promo Value', value: `${marketingEventsCount} Events (₹${promoExpenses.toLocaleString('en-IN')})` },
-          { sector: 'Sales', metricLabel: 'B2B / Field Invoices & Visits', value: `${invoices.length} Invoices • ${visitsCount} Visits • ${leadsCount} Leads` },
-          { sector: 'HR', metricLabel: 'Payroll & Salary Outflow', value: `₹${salaryExpenses.toLocaleString('en-IN')}` },
-          { sector: 'Services', metricLabel: 'Support Tickets & Returns', value: `${ticketsOpen} Open / ${ticketsTotal} Total • ${returns.length} Returns` },
+          { sector: 'Sales', metricLabel: 'Invoices, Field Orders, Visits & Leads', value: `${invoices.length} Inv • ${fieldOrdersCount} Orders • ${visitsCount} Visits` },
+          { sector: 'HR', metricLabel: 'Payroll & Field Force', value: `₹${salaryExpenses.toLocaleString('en-IN')} (${staffCount} Staff)` },
+          { sector: 'Services', metricLabel: 'Tickets & Returns Separation', value: `${ticketsOpen} Open / ${ticketsTotal} Tickets • ${returns.length} Returns` },
           { sector: 'ECommerce', metricLabel: 'Online Store Orders', value: `${(ecomOrders || []).length} Orders (₹${ecomRevenue.toLocaleString('en-IN')})` }
         ]
       }

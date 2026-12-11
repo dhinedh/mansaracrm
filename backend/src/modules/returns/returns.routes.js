@@ -8,6 +8,7 @@ const router = express.Router();
 router.use(verifyToken);
 
 router.post('/', returnsController.createReturn);
+router.get('/summary', returnsController.getReturnsSummary);
 router.get('/', returnsController.getReturns);
 router.patch('/:id/status', returnsController.updateReturnStatus);
 

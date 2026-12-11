@@ -1,6 +1,7 @@
 // src/pages/admin/ReportsPage.jsx
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import { Link, useSearchParams } from 'react-router-dom';
 import { 
   BarChart3, 
   Download, 
@@ -22,13 +23,25 @@ import {
   Tag,
   Check,
   FileText,
-  X
+  X,
+  RotateCcw,
+  Warehouse,
+  Boxes,
+  Truck,
+  Receipt
 } from 'lucide-react';
 
 export default function ReportsPage() {
-  const [activeTab, setActiveTab] = useState('executive'); // 'executive', 'sales', 'financial', 'inventory', 'crm', 'consolidated', 'saved'
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') || 'executive';
+  const [activeTab, setActiveTab] = useState(initialTab); // 'executive', 'returns', 'sales', 'financial', 'inventory', 'crm', 'consolidated', 'saved'
   const [executiveSummary, setExecutiveSummary] = useState(null);
   const [executiveLoading, setExecutiveLoading] = useState(false);
+  const [execDrillKey, setExecDrillKey] = useState('purchase'); // 'purchase' | 'raw' | 'stock' | 'transfers' | 'pl' | 'netpl'
+  const [detailsLoaded, setDetailsLoaded] = useState(false);
+  const [returnsList, setReturnsList] = useState([]);
+  const [returnsSummary, setReturnsSummary] = useState(null);
+  const [returnsLoading, setReturnsLoading] = useState(false);
   const [salesSubTab, setSalesSubTab] = useState('product'); // 'product', 'dealer', 'distributor', 'territory'
   const [inventorySubTab, setInventorySubTab] = useState('aging'); // 'aging', 'expiry'
   const [financialSubTab, setFinancialSubTab] = useState('outstanding'); // 'outstanding', 'collection'
@@ -60,20 +73,52 @@ export default function ReportsPage() {
   const [viewingSavedReport, setViewingSavedReport] = useState(null);
 
   useEffect(() => {
-    fetchReportData();
-  }, []);
+    const t = searchParams.get('tab');
+    if (t && t !== activeTab) setActiveTab(t);
+  }, [searchParams]);
 
-  const fetchReportData = async () => {
+  // Fast initial mount: load ONLY Executive Summary (< 1 request vs 7 heavy fetches!)
+  useEffect(() => {
+    fetchExecutiveSummary();
+  }, [startDate, endDate]);
+
+  // Lazy-load heavy detailed tab datasets only when that tab is actually opened
+  useEffect(() => {
+    if (activeTab === 'consolidated') {
+      fetchConsolidatedReport();
+    } else if (activeTab === 'returns') {
+      fetchReturnsTab();
+    } else if (activeTab === 'saved') {
+      fetchSavedReports();
+    } else if (['sales', 'financial', 'inventory', 'crm'].includes(activeTab) && !detailsLoaded) {
+      fetchDetailedDatasets();
+    }
+  }, [activeTab]);
+
+  const fetchReturnsTab = async () => {
+    setReturnsLoading(true);
+    try {
+      const [rRes, sRes] = await Promise.all([
+        axios.get('/returns').catch(() => ({ data: { data: [] } })),
+        axios.get('/returns/summary').catch(() => ({ data: { success: false } }))
+      ]);
+      setReturnsList(rRes.data?.data || []);
+      if (sRes.data?.success) setReturnsSummary(sRes.data.data);
+    } finally {
+      setReturnsLoading(false);
+    }
+  };
+
+  const fetchDetailedDatasets = async () => {
     setLoading(true);
     try {
-      const [invRes, stockRes, leadRes, visitRes, sampleRes, savedRes, execRes] = await Promise.all([
+      const [invRes, stockRes, leadRes, visitRes, sampleRes, savedRes] = await Promise.all([
         axios.get('/billing', { params: { limit: 1000 } }).catch(() => ({ data: { data: [] } })),
         axios.get('/inventory/company').catch(() => ({ data: { data: [] } })),
         axios.get('/crm/leads').catch(() => ({ data: { data: [] } })),
         axios.get('/crm/visits').catch(() => ({ data: { data: [] } })),
         axios.get('/crm/samples').catch(() => ({ data: { data: [] } })),
-        axios.get('/analytics/saved-reports').catch(() => ({ data: { data: [] } })),
-        axios.get('/analytics/executive-summary', { params: { startDate: startDate || undefined, endDate: endDate || undefined } }).catch(() => ({ data: { success: false } }))
+        axios.get('/analytics/saved-reports').catch(() => ({ data: { data: [] } }))
       ]);
 
       const allInvoices = invRes.data?.data || [];
@@ -94,13 +139,49 @@ export default function ReportsPage() {
       setVisits(visitRes.data?.data || []);
       setSamples(sampleRes.data?.data || []);
       setSavedReports(savedRes.data?.data || []);
-      if (execRes.data?.success) {
-        setExecutiveSummary(execRes.data.data);
-      }
+      setDetailsLoaded(true);
     } catch (err) {
       console.error('Failed to load report datasets', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchReportData = async () => {
+    if (activeTab === 'executive') {
+      await fetchExecutiveSummary();
+    } else if (activeTab === 'returns') {
+      await Promise.all([fetchExecutiveSummary(), fetchReturnsTab()]);
+    } else if (activeTab === 'consolidated') {
+      await fetchConsolidatedReport();
+    } else if (activeTab === 'saved') {
+      await fetchSavedReports();
+    } else {
+      await fetchDetailedDatasets();
+    }
+  };
+
+  const applyDatePreset = (preset) => {
+    const now = new Date();
+    const fmt = (d) => d.toISOString().split('T')[0];
+    if (preset === 'today') {
+      setStartDate(fmt(now));
+      setEndDate(fmt(now));
+    } else if (preset === '7d') {
+      const s = new Date(now.getTime() - 6 * 86400000);
+      setStartDate(fmt(s));
+      setEndDate(fmt(now));
+    } else if (preset === '30d') {
+      const s = new Date(now.getTime() - 29 * 86400000);
+      setStartDate(fmt(s));
+      setEndDate(fmt(now));
+    } else if (preset === 'month') {
+      const s = new Date(now.getFullYear(), now.getMonth(), 1);
+      setStartDate(fmt(s));
+      setEndDate(fmt(now));
+    } else {
+      setStartDate('');
+      setEndDate('');
     }
   };
 
@@ -136,12 +217,6 @@ export default function ReportsPage() {
       setConsolidatedLoading(false);
     }
   };
-
-  useEffect(() => {
-    if (activeTab === 'consolidated') {
-      fetchConsolidatedReport();
-    }
-  }, [activeTab, startDate, endDate]);
 
   const resetFilters = () => {
     setStartDate('');
@@ -817,12 +892,31 @@ export default function ReportsPage() {
       </div>
 
       {/* Global Filter Toolbar */}
-      <div className="bg-white border border-slate-150 p-5 rounded-2xl shadow-sm text-xs space-y-4">
-        <div className="flex items-center space-x-2 text-slate-800 font-bold border-b border-slate-100 pb-2">
-          <Filter className="w-4 h-4 text-rose-600" />
-          <span>REPORT FILTERS</span>
+      <div className="bg-white border border-slate-150 p-4 sm:p-5 rounded-2xl shadow-sm text-xs space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-2.5">
+          <div className="flex items-center space-x-2 text-slate-800 font-bold">
+            <Filter className="w-4 h-4 text-rose-600" />
+            <span>REPORT FILTERS</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { key: 'month', label: 'This Month' },
+              { key: '7d', label: 'Last 7 Days' },
+              { key: '30d', label: 'Last 30 Days' },
+              { key: 'clear', label: 'Default' }
+            ].map(p => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => applyDatePreset(p.key)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 font-bold text-[10px] cursor-pointer transition-colors"
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
           <div>
             <label className="block text-[10px] font-bold text-slate-500 mb-1">Start Date</label>
             <div className="relative">
@@ -872,9 +966,10 @@ export default function ReportsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex overflow-x-auto border-b border-slate-200 gap-1 pb-0.5">
+      <div className="flex overflow-x-auto snap-x border-b border-slate-200 gap-1 pb-0.5">
         {[
           { id: 'executive', label: 'Executive Hub (MD)', icon: Layers },
+          { id: 'returns', label: 'Returns & Stock Log', icon: RotateCcw },
           { id: 'sales', label: 'Sales Report', icon: BarChart3 },
           { id: 'financial', label: 'Financial / Invoices', icon: DollarSign },
           { id: 'inventory', label: 'Inventory Aging', icon: Package },
@@ -886,8 +981,11 @@ export default function ReportsPage() {
           return (
             <button
               key={t.id}
-              onClick={() => setActiveTab(t.id)}
-              className={`px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs font-bold transition-all border-b-2 flex items-center space-x-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+              onClick={() => {
+                setActiveTab(t.id);
+                setSearchParams(t.id === 'executive' ? {} : { tab: t.id });
+              }}
+              className={`snap-start px-3.5 sm:px-5 py-2.5 sm:py-3 text-xs font-bold transition-all border-b-2 flex items-center space-x-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === t.id
                   ? 'border-rose-600 text-rose-700 font-extrabold'
                   : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -902,76 +1000,282 @@ export default function ReportsPage() {
 
       {/* TAB CONTENTS */}
 
-      {/* 0. Executive MD Hub (Sector-Wise + 6 Core Logs + Net P/L) */}
+      {/* 0. Executive MD Hub (Sector-Wise + 6 Core Logs + Drill-downs + Net P/L) */}
       {activeTab === 'executive' && (
-        <div className="space-y-6 text-xs animate-fade-in">
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-150 p-4 rounded-2xl shadow-sm">
+        <div className="space-y-5 text-xs animate-fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-150 p-4 rounded-2xl shadow-sm">
             <div>
               <h3 className="font-black text-slate-800 text-sm">Executive Hub — Purchase, Inventory, Stock, Orders &amp; P/L</h3>
-              <p className="text-[11px] text-slate-500">Unified director report across all 9 operational sectors and Net P/L</p>
+              <p className="text-[11px] text-slate-500">MD &amp; Directors unified cockpit. Tap any of the 6 core metrics below to view its live records.</p>
             </div>
             <button
               type="button"
               onClick={fetchExecutiveSummary}
               disabled={executiveLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer disabled:opacity-50 self-start sm:self-auto"
             >
               <RefreshCcw className={`w-3.5 h-3.5 ${executiveLoading ? 'animate-spin' : ''}`} />
-              <span>Sync Window</span>
+              <span>{executiveLoading ? 'Loading...' : 'Sync Window'}</span>
             </button>
           </div>
 
-          {executiveSummary?.sixCoreMetrics && (
+          {executiveLoading && !executiveSummary ? (
+            <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="bg-white border border-slate-150 p-4 rounded-2xl h-24 animate-pulse" />
+              ))}
+            </div>
+          ) : executiveSummary?.sixCoreMetrics && (
             <>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">1. Purchase Log</span>
-                  <strong className="text-base sm:text-lg font-black text-slate-900 mt-1 block">
-                    ₹{Number(executiveSummary.sixCoreMetrics.purchaseLog.totalFunds || 0).toLocaleString('en-IN')}
-                  </strong>
-                  <span className="text-[10px] text-slate-500">{executiveSummary.sixCoreMetrics.purchaseLog.count} POs • {executiveSummary.sixCoreMetrics.purchaseLog.grnCount} GRNs</span>
-                </div>
-                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">2. Inventories (Raw)</span>
-                  <strong className="text-base sm:text-lg font-black text-indigo-700 mt-1 block">
-                    {executiveSummary.sixCoreMetrics.inventoriesProcessed.inUnits} IN / {executiveSummary.sixCoreMetrics.inventoriesProcessed.outUnits} OUT
-                  </strong>
-                  <span className="text-[10px] text-slate-500">{executiveSummary.sixCoreMetrics.inventoriesProcessed.rawMaterialSkus} Raw Materials</span>
-                </div>
-                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">3. Stock Generated</span>
-                  <strong className="text-base sm:text-lg font-black text-emerald-700 mt-1 block">
-                    {executiveSummary.sixCoreMetrics.stockGenerated.currentFinishedStock.toLocaleString('en-IN')} Units
-                  </strong>
-                  <span className="text-[10px] text-slate-500">+{executiveSummary.sixCoreMetrics.stockGenerated.unitsGenerated} Added</span>
-                </div>
-                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">4. Transfers &amp; Returns</span>
-                  <strong className="text-base sm:text-lg font-black text-sky-700 mt-1 block">
-                    {executiveSummary.sixCoreMetrics.stockTransferredAndOrders.transfersCount} Dispatches
-                  </strong>
-                  <span className="text-[10px] text-slate-500">
-                    {executiveSummary.sixCoreMetrics.stockTransferredAndOrders.invoicesCount} Inv • {executiveSummary.sixCoreMetrics.stockTransferredAndOrders.returnsCount} Returns
-                  </span>
-                </div>
-                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">5. Monthly P/L (Gross)</span>
-                  <strong className={`text-base sm:text-lg font-black mt-1 block ${executiveSummary.sixCoreMetrics.monthlyPL.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                    ₹{Number(executiveSummary.sixCoreMetrics.monthlyPL.grossProfit || 0).toLocaleString('en-IN')}
-                  </strong>
-                  <span className="text-[10px] text-slate-500">Rev ₹{Number(executiveSummary.sixCoreMetrics.monthlyPL.revenue || 0).toLocaleString('en-IN')}</span>
-                </div>
-                <div className="bg-white border border-slate-150 p-4 rounded-2xl shadow-xs">
-                  <span className="text-[9px] font-black uppercase text-slate-400 block">6. Net P/L (After OpEx)</span>
-                  <strong className={`text-base sm:text-lg font-black mt-1 block ${executiveSummary.sixCoreMetrics.netPL.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                    ₹{Number(executiveSummary.sixCoreMetrics.netPL.netProfit || 0).toLocaleString('en-IN')}
-                  </strong>
-                  <span className="text-[10px] text-slate-500">OpEx ₹{Number(executiveSummary.sixCoreMetrics.netPL.operationalExpenses || 0).toLocaleString('en-IN')}</span>
-                </div>
+                {[
+                  {
+                    key: 'purchase',
+                    title: '1. Purchase Log',
+                    value: `₹${Number(executiveSummary.sixCoreMetrics.purchaseLog.totalFunds || 0).toLocaleString('en-IN')}`,
+                    sub: `${executiveSummary.sixCoreMetrics.purchaseLog.count} POs • ${executiveSummary.sixCoreMetrics.purchaseLog.grnCount} GRNs`,
+                    color: 'text-slate-900'
+                  },
+                  {
+                    key: 'raw',
+                    title: '2. Inventories (Raw)',
+                    value: `${executiveSummary.sixCoreMetrics.inventoriesProcessed.inUnits} IN / ${executiveSummary.sixCoreMetrics.inventoriesProcessed.outUnits} OUT`,
+                    sub: `${executiveSummary.sixCoreMetrics.inventoriesProcessed.rawMaterialSkus} SKUs • ${executiveSummary.sixCoreMetrics.inventoriesProcessed.returnHoldUnits || 0} Hold`,
+                    color: 'text-indigo-700'
+                  },
+                  {
+                    key: 'stock',
+                    title: '3. Stock Generated',
+                    value: `${executiveSummary.sixCoreMetrics.stockGenerated.currentFinishedStock.toLocaleString('en-IN')} Units`,
+                    sub: `+${executiveSummary.sixCoreMetrics.stockGenerated.unitsGenerated} Added in period`,
+                    color: 'text-emerald-700'
+                  },
+                  {
+                    key: 'transfers',
+                    title: '4. Transfers & Returns',
+                    value: `${executiveSummary.sixCoreMetrics.stockTransferredAndOrders.transfersCount} Dispatches`,
+                    sub: `${executiveSummary.sixCoreMetrics.stockTransferredAndOrders.invoicesCount} Inv • ${executiveSummary.sixCoreMetrics.stockTransferredAndOrders.returnsCount} Returns`,
+                    color: 'text-sky-700'
+                  },
+                  {
+                    key: 'pl',
+                    title: '5. Monthly P/L (Gross)',
+                    value: `₹${Number(executiveSummary.sixCoreMetrics.monthlyPL.grossProfit || 0).toLocaleString('en-IN')}`,
+                    sub: `Rev ₹${Number(executiveSummary.sixCoreMetrics.monthlyPL.revenue || 0).toLocaleString('en-IN')} (${executiveSummary.sixCoreMetrics.monthlyPL.marginPercent ?? 0}%)`,
+                    color: executiveSummary.sixCoreMetrics.monthlyPL.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                  },
+                  {
+                    key: 'netpl',
+                    title: '6. Net P/L (After OpEx)',
+                    value: `₹${Number(executiveSummary.sixCoreMetrics.netPL.netProfit || 0).toLocaleString('en-IN')}`,
+                    sub: `OpEx ₹${Number(executiveSummary.sixCoreMetrics.netPL.operationalExpenses || 0).toLocaleString('en-IN')}`,
+                    color: executiveSummary.sixCoreMetrics.netPL.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                  }
+                ].map((card) => (
+                  <button
+                    key={card.key}
+                    type="button"
+                    onClick={() => setExecDrillKey(card.key)}
+                    className={`text-left bg-white p-3.5 sm:p-4 rounded-2xl transition-all cursor-pointer border ${
+                      execDrillKey === card.key
+                        ? 'border-rose-500 ring-2 ring-rose-100 shadow-sm'
+                        : 'border-slate-150 hover:border-slate-300 shadow-xs'
+                    }`}
+                  >
+                    <span className="text-[9px] font-black uppercase text-slate-400 block">{card.title}</span>
+                    <strong className={`text-sm sm:text-base font-black mt-1 block truncate ${card.color}`}>
+                      {card.value}
+                    </strong>
+                    <span className="text-[10px] text-slate-500 block mt-0.5 truncate">{card.sub}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Interactive Drill-Down Panel for Selected Core Metric */}
+              <div className="bg-white border border-slate-150 p-4 sm:p-5 rounded-2xl shadow-sm space-y-3">
+                {execDrillKey === 'purchase' && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">1. Purchase Log &amp; Funds Associated</h4>
+                      <Link to="/admin/procurement" className="text-[11px] font-bold text-rose-600 hover:underline">Open Procurement →</Link>
+                    </div>
+                    {(executiveSummary.sixCoreMetrics.purchaseLog.recent || []).length === 0 ? (
+                      <p className="text-slate-400 italic py-4 text-center">No Purchase Orders recorded in selected timeframe.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {executiveSummary.sixCoreMetrics.purchaseLog.recent.map((po, i) => (
+                          <div key={po.id || i} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-black text-slate-800 truncate">{po.poNumber}</p>
+                              <p className="text-[10px] text-slate-500 truncate">{po.vendorName} • {po.itemsCount} items</p>
+                              <p className="text-[9px] text-slate-400">{new Date(po.createdAt).toLocaleDateString('en-IN')}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <strong className="text-slate-900 block">₹{Number(po.totalAmount || 0).toLocaleString('en-IN')}</strong>
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white border border-slate-200">{po.status}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {execDrillKey === 'raw' && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">2. Raw Material Inventories Processed (Selected Timeframe)</h4>
+                      <Link to="/admin/inventories" className="text-[11px] font-bold text-indigo-600 hover:underline">Open Inventory →</Link>
+                    </div>
+                    {(executiveSummary.sixCoreMetrics.inventoriesProcessed.recentRawActivity || []).length === 0 ? (
+                      <p className="text-slate-400 italic py-4 text-center">No raw material inventory additions logged in selected timeframe.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {executiveSummary.sixCoreMetrics.inventoriesProcessed.recentRawActivity.map((r, i) => (
+                          <div key={r.id || i} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 truncate">{r.itemName}</p>
+                              <p className="text-[10px] text-slate-500 truncate">{r.category} • {r.location}</p>
+                              <p className="text-[9px] font-mono text-slate-400">{r.stockId}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <strong className="text-indigo-700">{r.quantity} {r.unit}</strong>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {execDrillKey === 'stock' && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">3. Finished Stock Generated</h4>
+                      <Link to="/admin/inventory" className="text-[11px] font-bold text-emerald-600 hover:underline">Open Stock Mgmt →</Link>
+                    </div>
+                    {(executiveSummary.sixCoreMetrics.stockGenerated.recentGenerated || []).length === 0 ? (
+                      <p className="text-slate-400 italic py-4 text-center">No finished stock additions in selected timeframe.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {executiveSummary.sixCoreMetrics.stockGenerated.recentGenerated.map((m, i) => (
+                          <div key={m.id || i} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 truncate">{m.productName}</p>
+                              <p className="text-[10px] text-slate-500 truncate">{m.notes}</p>
+                              <p className="text-[9px] text-slate-400">{new Date(m.createdAt).toLocaleDateString('en-IN')}</p>
+                            </div>
+                            <strong className="text-emerald-700 shrink-0">+{m.quantity}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {execDrillKey === 'transfers' && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">4. Stock Transferred / Orders &amp; Separated Returns</h4>
+                      <button type="button" onClick={() => setActiveTab('returns')} className="text-[11px] font-bold text-sky-600 hover:underline cursor-pointer">Full Returns Tab →</button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                      <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-100">
+                        <span className="text-sky-600 font-bold block">Transferred Units</span>
+                        <strong className="text-sm text-sky-900">{executiveSummary.sixCoreMetrics.stockTransferredAndOrders.transferredUnits || 0}</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100">
+                        <span className="text-emerald-600 font-bold block">Return → Stock</span>
+                        <strong className="text-sm text-emerald-900">{executiveSummary.sixCoreMetrics.stockTransferredAndOrders.warehouseStockReturns || 0}</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-100">
+                        <span className="text-indigo-600 font-bold block">Return → Inventory Hold</span>
+                        <strong className="text-sm text-indigo-900">{executiveSummary.sixCoreMetrics.stockTransferredAndOrders.rawInventoryReturns || 0}</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-100">
+                        <span className="text-rose-600 font-bold block">Return → Damaged Scrap</span>
+                        <strong className="text-sm text-rose-900">{executiveSummary.sixCoreMetrics.stockTransferredAndOrders.scrapReturns || 0}</strong>
+                      </div>
+                    </div>
+                    {(executiveSummary.sixCoreMetrics.stockTransferredAndOrders.recentTransfers || []).length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {executiveSummary.sixCoreMetrics.stockTransferredAndOrders.recentTransfers.map((t, i) => (
+                          <div key={t.id || i} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 truncate">{t.transferNo}</p>
+                              <p className="text-[10px] text-slate-500 truncate">{t.recipientName}</p>
+                            </div>
+                            <strong className="text-sky-700 shrink-0">{t.totalQty} units</strong>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {execDrillKey === 'pl' && (
+                  <>
+                    <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">5. Monthly P/L Breakdown</h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 block">B2B Invoices Revenue</span>
+                        <strong className="text-sm text-slate-900">₹{Number(executiveSummary.sixCoreMetrics.monthlyPL.b2bRevenue || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 block">ECommerce Revenue</span>
+                        <strong className="text-sm text-slate-900">₹{Number(executiveSummary.sixCoreMetrics.monthlyPL.ecomRevenue || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 block">COGS / Procurement Cost</span>
+                        <strong className="text-sm text-rose-700">₹{Number(executiveSummary.sixCoreMetrics.monthlyPL.cogsOrPurchases || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <span className="text-[10px] text-emerald-700 block">Gross Profit ({executiveSummary.sixCoreMetrics.monthlyPL.marginPercent ?? 0}%)</span>
+                        <strong className="text-sm text-emerald-900">₹{Number(executiveSummary.sixCoreMetrics.monthlyPL.grossProfit || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {execDrillKey === 'netpl' && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">6. Net P/L &amp; Monthly Operational Expenses</h4>
+                      <Link to="/admin/expenses" className="text-[11px] font-bold text-rose-600 hover:underline">Open Expenses →</Link>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 block">HR / Salaries</span>
+                        <strong className="text-sm text-slate-900">₹{Number(executiveSummary.sixCoreMetrics.netPL.salaryExpenses || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 block">Promo / Marketing OpEx</span>
+                        <strong className="text-sm text-slate-900">₹{Number(executiveSummary.sixCoreMetrics.netPL.promoExpenses || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[10px] text-slate-500 block">Other Operational Expenses</span>
+                        <strong className="text-sm text-slate-900">₹{Number(executiveSummary.sixCoreMetrics.netPL.otherOpEx || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div className={`p-3 rounded-xl border ${executiveSummary.sixCoreMetrics.netPL.netProfit >= 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}`}>
+                        <span className="text-[10px] font-bold block">Net {executiveSummary.sixCoreMetrics.netPL.outcome}</span>
+                        <strong className="text-sm">₹{Number(executiveSummary.sixCoreMetrics.netPL.netProfit || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+                    {(executiveSummary.sixCoreMetrics.netPL.expenseByCategory || []).length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {executiveSummary.sixCoreMetrics.netPL.expenseByCategory.map((ex, i) => (
+                          <span key={i} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold text-[10px]">
+                            {ex.category}: ₹{Number(ex.amount || 0).toLocaleString('en-IN')}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="bg-white border border-slate-150 p-4 sm:p-5 rounded-2xl shadow-sm space-y-3">
-                <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">Sector-Wise Executive Breakdown</h4>
+                <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">Sector-Wise Executive Breakdown (9 Sectors)</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {(executiveSummary.sectors || []).map((s, idx) => (
                     <div key={idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between gap-1">
@@ -984,6 +1288,102 @@ export default function ReportsPage() {
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {/* 0b. Returns & Stock/Inventory Separation Log (Combined inside Reports) */}
+      {activeTab === 'returns' && (
+        <div className="space-y-5 text-xs animate-fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-150 p-4 rounded-2xl shadow-sm">
+            <div>
+              <h3 className="font-black text-slate-800 text-sm">Returns Receive &amp; Separated Inventory/Stock Report</h3>
+              <p className="text-[11px] text-slate-500">Tracks returned goods routed to Finished Stock vs Raw Inventory Hold vs Damaged Scrap.</p>
+            </div>
+            <Link to="/admin/returns" className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs self-start sm:self-auto">
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Process Returns Intake</span>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="bg-white border border-slate-150 p-3.5 rounded-2xl">
+              <span className="text-[9px] font-black uppercase text-slate-400 block">Pending Receive</span>
+              <strong className="text-lg font-black text-amber-700">{returnsSummary?.pending ?? 0}</strong>
+            </div>
+            <div className="bg-white border border-slate-150 p-3.5 rounded-2xl">
+              <span className="text-[9px] font-black uppercase text-slate-400 block">Finished Stock In</span>
+              <strong className="text-lg font-black text-emerald-700">{returnsSummary?.warehouseStockQty ?? 0} Units</strong>
+            </div>
+            <div className="bg-white border border-slate-150 p-3.5 rounded-2xl">
+              <span className="text-[9px] font-black uppercase text-slate-400 block">Inventory Hold</span>
+              <strong className="text-lg font-black text-indigo-700">{returnsSummary?.rawInventoryQty ?? 0} Units</strong>
+            </div>
+            <div className="bg-white border border-slate-150 p-3.5 rounded-2xl">
+              <span className="text-[9px] font-black uppercase text-slate-400 block">Damaged / Scrap</span>
+              <strong className="text-lg font-black text-rose-700">{returnsSummary?.damagedScrapQty ?? 0} Units</strong>
+            </div>
+            <div className="bg-white border border-slate-150 p-3.5 rounded-2xl col-span-2 sm:col-span-1">
+              <span className="text-[9px] font-black uppercase text-slate-400 block">Total Return Value</span>
+              <strong className="text-lg font-black text-slate-900">₹{Number(returnsSummary?.totalValue || 0).toLocaleString('en-IN')}</strong>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden">
+            {returnsLoading ? (
+              <div className="py-12 text-center text-slate-400 font-bold">Loading returns log...</div>
+            ) : returnsList.length === 0 ? (
+              <div className="py-12 text-center text-slate-400 italic">No returns recorded yet.</div>
+            ) : (
+              <>
+                {/* Mobile Card Layout */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {returnsList.map((ret) => {
+                    const units = (ret.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0);
+                    return (
+                      <div key={ret.id} className="p-4 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-slate-800">{ret.returnNo}</strong>
+                          <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{ret.status}</span>
+                        </div>
+                        <p className="text-[11px] font-semibold text-slate-600">{ret.dealer?.companyName || 'Direct / Store Return'}</p>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <span>{units} units • {new Date(ret.createdAt).toLocaleDateString('en-IN')}</span>
+                          <span className="font-bold text-indigo-700">{ret.receiveDestination || 'PENDING_QC'}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase">
+                        <th className="p-3 px-4">Return No</th>
+                        <th className="p-3">Date</th>
+                        <th className="p-3">Dealer</th>
+                        <th className="p-3">Receive Target (Separated)</th>
+                        <th className="p-3 text-center">Units</th>
+                        <th className="p-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {returnsList.map((ret) => (
+                        <tr key={ret.id} className="hover:bg-slate-50/40">
+                          <td className="p-3 px-4 font-bold text-slate-800">{ret.returnNo}</td>
+                          <td className="p-3 text-slate-500">{new Date(ret.createdAt).toLocaleDateString('en-IN')}</td>
+                          <td className="p-3 font-semibold text-slate-700">{ret.dealer?.companyName || '-'}</td>
+                          <td className="p-3 font-bold text-indigo-700">{ret.receiveDestination || (ret.status === 'PENDING' ? 'Awaiting Receive' : 'WAREHOUSE_STOCK')}</td>
+                          <td className="p-3 text-center font-black">{(ret.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0)}</td>
+                          <td className="p-3 font-bold">{ret.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       )}
       
@@ -1832,7 +2232,7 @@ export default function ReportsPage() {
           {activeTab === 'consolidated' && (
             <div className="space-y-6 text-xs animate-fade-in">
               {/* PDF Download Trigger */}
-              <div className="bg-white border border-slate-150 p-5 rounded-2xl shadow-sm flex items-center justify-between">
+              <div className="bg-white border border-slate-150 p-4 sm:p-5 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <h3 className="font-black text-slate-800 text-sm uppercase tracking-wide">Consolidated Financial Statements</h3>
                   <p className="text-slate-500 text-xs">Gross/Net Sales, GST collections, promotional distributions, categories breakdown, and net profit margins.</p>
@@ -1842,7 +2242,7 @@ export default function ReportsPage() {
                     const url = `/analytics/consolidated-report/pdf?startDate=${startDate || ''}&endDate=${endDate || ''}`;
                     window.open(`/api${url}`, '_blank');
                   }}
-                  className="inline-flex items-center space-x-2 bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-lg shadow-rose-250 transition-all cursor-pointer"
+                  className="inline-flex items-center justify-center space-x-2 bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs shadow-lg shadow-rose-250 transition-all cursor-pointer self-start sm:self-auto"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download Report (PDF)</span>

@@ -495,6 +495,8 @@ export default function InventoryPage() {
     const map = {};
 
     stocks.forEach((item, idx) => {
+      const catLower = String(item.category || '').toLowerCase().trim();
+      if (catLower === 'return inspection hold' || catLower === 'damaged / scrap') return;
       const isLow = item.quantity <= (item.minQuantity || 10);
 
       // Filtering check

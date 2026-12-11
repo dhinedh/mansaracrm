@@ -1321,6 +1321,7 @@ const SampleSchema = new Schema({
 const ReturnSchema = new Schema({
   returnNo: { type: String, unique: true, required: true },
   dealerId: { type: Schema.Types.ObjectId, ref: 'Dealer', required: true },
+  storeId: { type: Schema.Types.ObjectId, ref: 'Store' },
   invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice' },
   transferId: { type: Schema.Types.ObjectId, ref: 'StockTransfer' },
   type: { type: String, enum: ['DEALER_TO_WAREHOUSE', 'STORE_TO_DEALER'], required: true },
@@ -1330,6 +1331,13 @@ const ReturnSchema = new Schema({
     reason: { type: String, default: 'Defective/Return' }
   }],
   status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
+  receiveDestination: {
+    type: String,
+    enum: ['WAREHOUSE_STOCK', 'RAW_INVENTORY', 'DAMAGED_SCRAP', 'DEALER_STOCK'],
+    default: null
+  },
+  receivedAt: { type: Date },
+  receivedBy: { type: String },
   notes: { type: String }
 }, {
   timestamps: true,

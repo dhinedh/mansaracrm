@@ -6,7 +6,7 @@ import {
   RotateCcw, Plus, Trash2, CheckCircle2, XCircle, Clock,
   Building2, Package, Eye, AlertTriangle, User, Phone,
   ChevronDown, ChevronUp, Tag, Hash, Calendar, FileText,
-  ArrowUpLeft, ArrowDownRight, IndianRupee, Warehouse, BarChart3
+  ArrowUpLeft, ArrowDownRight, IndianRupee, Warehouse, BarChart3, Download, Boxes
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 
@@ -30,7 +30,11 @@ export default function ReturnsPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [products, setProducts]       = useState([]);
   const [stores, setStores]           = useState([]);
+  const [dealers, setDealers]         = useState([]);
+  const [selectedDealerId, setSelectedDealerId] = useState('');
+  const [adminReceiveDest, setAdminReceiveDest] = useState('WAREHOUSE_STOCK');
   const [dealerInventory, setDealerInventory] = useState([]);
+  const [returnsSummary, setReturnsSummary] = useState(null);
   const [message, setMessage]         = useState({ text: '', type: '' });
   const [expandedId, setExpandedId]   = useState(null);
 
@@ -54,9 +58,12 @@ export default function ReturnsPage() {
 
   useEffect(() => {
     fetchReturns();
-    if (!isAdmin) { 
-      fetchProducts(); 
-      fetchStores(); 
+    fetchProducts();
+    if (isAdmin) {
+      fetchDealers();
+      fetchReturnsSummary();
+    } else {
+      fetchStores();
       fetchDealerInventory();
     }
   }, [statusFilter, returnType]);
@@ -70,6 +77,20 @@ export default function ReturnsPage() {
       const res = await axios.get('/returns', { params });
       setReturns(res.data.data || []);
     } catch (err) { console.error(err); } finally { setLoading(false); }
+  };
+
+  const fetchReturnsSummary = async () => {
+    try {
+      const res = await axios.get('/returns/summary');
+      if (res.data?.success) setReturnsSummary(res.data.data);
+    } catch {}
+  };
+
+  const fetchDealers = async () => {
+    try {
+      const res = await axios.get('/dealers', { params: { limit: 500 } });
+      setDealers(res.data.data || []);
+    } catch {}
   };
 
   const fetchDealerInventory = async () => {
@@ -110,21 +131,32 @@ export default function ReturnsPage() {
   const handleInitiateReturn = async (e) => {
     e.preventDefault();
     if (returnItems.length === 0) return;
+    if (isAdmin && !selectedDealerId) {
+      setMessage({ text: 'Please select a dealer partner to receive/log return against.', type: 'error' });
+      return;
+    }
     setSubmitting(true); setMessage({ text: '', type: '' });
     try {
       await axios.post('/returns', {
-        type: returnType,
-        storeId: returnType === 'STORE_TO_DEALER' ? selectedStoreId : undefined,
+        type: isAdmin ? 'DEALER_TO_WAREHOUSE' : returnType,
+        dealerId: isAdmin ? selectedDealerId : undefined,
+        storeId: !isAdmin && returnType === 'STORE_TO_DEALER' ? selectedStoreId : undefined,
         items: returnItems.map(i => ({ productId: i.productId, quantity: i.quantity, reason: i.reason })),
+        receiveDestination: isAdmin ? adminReceiveDest : undefined,
+        autoReceive: isAdmin ? true : false,
         notes
       });
       setMessage({
-        text: returnType === 'DEALER_TO_WAREHOUSE'
-          ? 'Return request submitted. Awaiting admin approval.'
-          : 'Store return logged. Approve below to update your stock.',
+        text: isAdmin
+          ? `Return received & routed to ${adminReceiveDest.replace(/_/g, ' ')}. Inventory/Stock & Reports updated.`
+          : (returnType === 'DEALER_TO_WAREHOUSE'
+            ? 'Return request submitted. Awaiting admin approval.'
+            : 'Store return logged. Approve below to update your stock.'),
         type: 'success'
       });
-      setReturnItems([]); setSelectedStoreId(''); setNotes(''); fetchReturns();
+      setReturnItems([]); setSelectedStoreId(''); setSelectedDealerId(''); setNotes('');
+      fetchReturns();
+      if (isAdmin) fetchReturnsSummary();
     } catch (err) {
       setMessage({ text: err.response?.data?.message || 'Failed to submit return', type: 'error' });
     } finally { setSubmitting(false); }
@@ -139,10 +171,34 @@ export default function ReturnsPage() {
         notes: decisionNotes,
         receiveDestination: status === 'APPROVED' ? receiveDestination : undefined
       });
-      setMessage({ text: `Return ${status.toLowerCase()} successfully. Stock/Inventory audit updated.`, type: 'success' });
-      setShowDetailModal(false); setSelectedReturn(null); setDecisionNotes(''); setReceiveDestination('WAREHOUSE_STOCK'); fetchReturns();
+      setMessage({ text: `Return ${status.toLowerCase()} successfully. Stock/Inventory & Reports updated.`, type: 'success' });
+      setShowDetailModal(false); setSelectedReturn(null); setDecisionNotes(''); setReceiveDestination('WAREHOUSE_STOCK');
+      fetchReturns();
+      if (isAdmin) fetchReturnsSummary();
     } catch (err) { alert(err.response?.data?.message || 'Failed to process return'); }
     finally { setProcessingDecision(false); }
+  };
+
+  const exportReturnsCsv = () => {
+    const headers = ['Return No', 'Date', 'Dealer', 'Type', 'Status', 'Receive Destination', 'Total Units', 'Est Value (INR)', 'Notes'];
+    const rows = filteredReturns.map(r => [
+      r.returnNo,
+      new Date(r.createdAt).toLocaleDateString('en-IN'),
+      r.dealer?.companyName || '-',
+      r.type,
+      r.status,
+      r.receiveDestination || (r.status === 'PENDING' ? 'AWAITING_RECEIVE' : '-'),
+      (r.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0),
+      calcReturnValue(r.items).toFixed(2),
+      `"${String(r.notes || '').replace(/"/g, '""')}"`
+    ]);
+    const csv = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(row => row.join(','))].join('\n');
+    const link = document.createElement('a');
+    link.setAttribute('href', encodeURI(csv));
+    link.setAttribute('download', `Returns_Receive_Report_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   // Calculate total returned value for a return record
@@ -157,29 +213,68 @@ export default function ReturnsPage() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-slate-800 tracking-tight">Returns &amp; Defective Stock</h2>
+          <h2 className="text-xl font-black text-slate-800 tracking-tight">Returns Receive &amp; Separated Audit</h2>
           <p className="text-slate-500 text-xs mt-0.5">
             {isAdmin
-              ? 'Review and approve dealer return requests. Approved returns auto-adjust warehouse inventory.'
+              ? 'Receive returns directly into Warehouse Stock (sellable) OR separated Inventory Hold / Damaged Scrap, combined with Reports.'
               : 'Log returns to central warehouse or receive store returns. Track status and stock impact.'}
           </p>
         </div>
-        {/* Summary chips */}
-        <div className="hidden sm:flex items-center space-x-2 text-xs">
-          {['PENDING', 'APPROVED', 'REJECTED'].map(s => {
-            const count = returns.filter(r => r.status === s).length;
-            if (!count) return null;
-            return (
-              <span key={s} className={`flex items-center space-x-1 px-2.5 py-1 rounded-full border font-bold text-[10px] ${STATUS_STYLE[s]}`}>
-                {STATUS_ICON[s]}
-                <span>{count} {s.toLowerCase()}</span>
-              </span>
-            );
-          })}
-        </div>
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <Link to="/admin/inventory" className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold hover:bg-emerald-100">
+              <Warehouse className="w-3.5 h-3.5" /><span>Stock Mgmt</span>
+            </Link>
+            <Link to="/admin/inventories" className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-bold hover:bg-amber-100">
+              <Boxes className="w-3.5 h-3.5" /><span>Separated Inventory</span>
+            </Link>
+            <Link to="/admin/reports?tab=returns" className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold hover:bg-indigo-100">
+              <BarChart3 className="w-3.5 h-3.5" /><span>Returns Report</span>
+            </Link>
+            <button onClick={exportReturnsCsv} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 text-white font-bold hover:bg-slate-900 cursor-pointer">
+              <Download className="w-3.5 h-3.5" /><span>CSV</span>
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* Combined Returns + Stock/Inventory Separation Reports Strip */}
+      {isAdmin && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+          <div className="bg-white border border-slate-150 p-3.5 rounded-2xl shadow-xs">
+            <span className="text-[9px] font-black uppercase text-slate-400 block">Pending Receive</span>
+            <strong className="text-lg font-black text-amber-700">{returnsSummary?.pending ?? returns.filter(r => r.status === 'PENDING').length}</strong>
+            <span className="text-[10px] text-slate-400 block">Awaiting QC/Intake</span>
+          </div>
+          <div className="bg-white border border-slate-150 p-3.5 rounded-2xl shadow-xs">
+            <span className="text-[9px] font-black uppercase text-slate-400 block">Finished Stock In</span>
+            <strong className="text-lg font-black text-emerald-700">{returnsSummary?.warehouseStockQty ?? 0} Units</strong>
+            <span className="text-[10px] text-slate-400 block">Routed to Stock Mgmt</span>
+          </div>
+          <div className="bg-white border border-slate-150 p-3.5 rounded-2xl shadow-xs">
+            <span className="text-[9px] font-black uppercase text-slate-400 block">Inventory Hold</span>
+            <strong className="text-lg font-black text-indigo-700">{returnsSummary?.rawInventoryQty ?? 0} Units</strong>
+            <span className="text-[10px] text-slate-400 block">Routed to Inventory</span>
+          </div>
+          <div className="bg-white border border-slate-150 p-3.5 rounded-2xl shadow-xs">
+            <span className="text-[9px] font-black uppercase text-slate-400 block">Damaged / Scrap</span>
+            <strong className="text-lg font-black text-rose-700">{returnsSummary?.damagedScrapQty ?? 0} Units</strong>
+            <span className="text-[10px] text-slate-400 block">Excluded from Stock</span>
+          </div>
+          <div className="bg-white border border-slate-150 p-3.5 rounded-2xl shadow-xs">
+            <span className="text-[9px] font-black uppercase text-slate-400 block">Total Units</span>
+            <strong className="text-lg font-black text-slate-800">{returnsSummary?.totalUnits ?? 0}</strong>
+            <span className="text-[10px] text-slate-400 block">{returnsSummary?.total ?? returns.length} Return Logs</span>
+          </div>
+          <div className="bg-white border border-slate-150 p-3.5 rounded-2xl shadow-xs">
+            <span className="text-[9px] font-black uppercase text-slate-400 block">Return Value</span>
+            <strong className="text-lg font-black text-slate-900">₹{Number(returnsSummary?.totalValue || 0).toLocaleString('en-IN')}</strong>
+            <span className="text-[10px] text-slate-400 block">Est. Credit Value</span>
+          </div>
+        </div>
+      )}
 
       {message.text && (
         <div className={`px-4 py-3 rounded-xl text-xs font-semibold ${message.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-100' : 'bg-rose-50 text-rose-800 border border-rose-100'}`}>
@@ -191,6 +286,80 @@ export default function ReturnsPage() {
 
         {/* LEFT PANEL */}
         <div className="lg:col-span-1 space-y-4">
+
+          {/* Admin Direct Receive Return Panel */}
+          {isAdmin && (
+            <div className="bg-white border border-slate-150 p-5 rounded-2xl shadow-sm space-y-4 text-xs">
+              <div>
+                <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">Receive Direct Return</h3>
+                <p className="text-[10px] text-slate-400 mt-0.5">Process return directly into separated Inventory or Warehouse Stock</p>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Dealer Partner *</label>
+                  <select value={selectedDealerId} onChange={e => setSelectedDealerId(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none cursor-pointer font-bold text-slate-700">
+                    <option value="">Choose dealer...</option>
+                    {dealers.map(d => <option key={d.id} value={d.id}>{d.companyName}</option>)}
+                  </select>
+                </div>
+                <div className="grid grid-cols-3 gap-2 items-end">
+                  <div className="col-span-2">
+                    <label className="block text-slate-500 font-bold mb-1">Product</label>
+                    <select value={selectedProductId} onChange={e => setSelectedProductId(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none cursor-pointer font-bold text-slate-700">
+                      <option value="">Choose product...</option>
+                      {products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-slate-500 font-bold mb-1">Qty</label>
+                    <input type="number" min="1" value={selectedQty} onChange={e => setSelectedQty(e.target.value)}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none font-bold" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Receive Target (Separation)</label>
+                  <select value={adminReceiveDest} onChange={e => setAdminReceiveDest(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none font-bold text-slate-700">
+                    <option value="WAREHOUSE_STOCK">Finished Warehouse Stock (Sellable)</option>
+                    <option value="RAW_INVENTORY">Raw / Inspection Inventory Hold</option>
+                    <option value="DAMAGED_SCRAP">Damaged / Scrap Ledger</option>
+                  </select>
+                </div>
+                <button type="button" onClick={handleAddToReturnCart} disabled={!selectedProductId}
+                  className="w-full bg-slate-800 hover:bg-slate-900 disabled:bg-slate-200 text-white font-bold text-xs py-2.5 rounded-xl transition-all flex items-center justify-center space-x-1.5 cursor-pointer">
+                  <Plus className="w-4 h-4" />
+                  <span>Add Item to Receive</span>
+                </button>
+              </div>
+              {returnItems.length > 0 && (
+                <div className="space-y-3 pt-3 border-t border-slate-100">
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    {returnItems.map(item => (
+                      <div key={item.productId} className="flex items-center justify-between p-2.5 border-b border-slate-100 last:border-0">
+                        <div>
+                          <p className="font-bold text-slate-800">{item.product.name}</p>
+                          <p className="text-[10px] text-rose-600 font-black">{item.quantity} {item.product.unit || 'PCS'}</p>
+                        </div>
+                        <button type="button" onClick={() => handleRemoveFromReturnCart(item.productId)} className="text-rose-600 p-1 cursor-pointer">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <form onSubmit={handleInitiateReturn} className="space-y-2.5">
+                    <textarea value={notes} onChange={e => setNotes(e.target.value)} rows="2" placeholder="Receive inspection notes..."
+                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none text-xs" />
+                    <button type="submit" disabled={submitting || !selectedDealerId}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white font-bold py-2.5 rounded-xl shadow-md cursor-pointer">
+                      {submitting ? 'Receiving...' : 'Confirm Receive & Route'}
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Dealer: Return Wizard */}
           {!isAdmin && (
@@ -381,6 +550,21 @@ export default function ReturnsPage() {
                               {ret.type === 'DEALER_TO_WAREHOUSE' ? <ArrowUpLeft className="w-2.5 h-2.5" /> : <ArrowDownRight className="w-2.5 h-2.5" />}
                               <span>{ret.type === 'DEALER_TO_WAREHOUSE' ? 'To Warehouse' : 'Store → Dealer'}</span>
                             </span>
+                            {ret.status === 'APPROVED' && ret.receiveDestination && (
+                              <span className={`inline-flex items-center text-[9px] font-black px-2 py-0.5 rounded-full border ${
+                                ret.receiveDestination === 'RAW_INVENTORY'
+                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                  : ret.receiveDestination === 'DAMAGED_SCRAP'
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}>
+                                {ret.receiveDestination === 'RAW_INVENTORY'
+                                  ? 'Routed: Inventory Hold'
+                                  : ret.receiveDestination === 'DAMAGED_SCRAP'
+                                    ? 'Routed: Damaged/Scrap'
+                                    : 'Routed: Warehouse Stock'}
+                              </span>
+                            )}
                           </div>
 
                           {/* Dealer name (admin view) */}

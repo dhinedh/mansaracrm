@@ -5,7 +5,7 @@ const centralNotificationService = require('../../utils/centralNotificationServi
 
 exports.createReturn = async (req, res, next) => {
   try {
-    const { invoiceId, transferId, type, items, notes } = req.body;
+    const { invoiceId, transferId, storeId, type, items, notes, receiveDestination, autoReceive } = req.body;
     let dealerId;
 
     if (req.user.role === 'DEALER') {
@@ -23,22 +23,33 @@ exports.createReturn = async (req, res, next) => {
     }
 
     const returnNo = `RET-${Date.now()}`;
+    const resolvedType = type || 'DEALER_TO_WAREHOUSE';
 
     const returnRecord = await prisma.return.create({
       data: {
         returnNo,
         dealerId,
+        storeId: storeId || undefined,
         invoiceId,
         transferId,
-        type,
+        type: resolvedType,
         items,
         status: 'PENDING',
+        receiveDestination: receiveDestination || null,
         notes
       }
     });
 
+    // If Admin logged & chose immediate receive destination, process receive right away
+    if (req.user.role === 'ADMIN' && autoReceive && receiveDestination) {
+      req.params.id = returnRecord.id;
+      req.body.status = 'APPROVED';
+      req.body.receiveDestination = receiveDestination;
+      return exports.updateReturnStatus(req, res, next);
+    }
+
     // Notify Admin or Dealer
-    if (req.user.role === 'DEALER' && type === 'DEALER_TO_WAREHOUSE') {
+    if (req.user.role === 'DEALER' && resolvedType === 'DEALER_TO_WAREHOUSE') {
       const admins = await prisma.user.findMany({ where: { role: 'ADMIN' } });
       for (const admin of admins) {
         await prisma.notification.create({
@@ -114,7 +125,6 @@ exports.updateReturnStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { status, notes, receiveDestination } = req.body;
-    const dest = receiveDestination || 'WAREHOUSE_STOCK'; // APPROVED or REJECTED
 
     if (!['APPROVED', 'REJECTED'].includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status' });
@@ -143,15 +153,28 @@ exports.updateReturnStatus = async (req, res, next) => {
       }
     }
 
+    const dest = status === 'APPROVED'
+      ? (ret.type === 'STORE_TO_DEALER' ? 'DEALER_STOCK' : (receiveDestination || 'WAREHOUSE_STOCK'))
+      : null;
+
     const updated = await prisma.$transaction(async (tx) => {
       const up = await tx.return.update({
         where: { id },
-        data: { status, notes }
+        data: {
+          status,
+          notes,
+          receiveDestination: dest,
+          receivedAt: status === 'APPROVED' ? new Date() : undefined,
+          receivedBy: req.user?.name || req.user?.email || req.user?.role || 'Admin'
+        }
       });
 
       if (status === 'APPROVED') {
-        // Adjust stock inventory
+        // Adjust stock vs separated inventory
         for (const item of ret.items || []) {
+          const prodRecord = await prisma.product.findUnique({ where: { id: item.productId } }).catch(() => null);
+          const itemLabel = prodRecord?.name || item.product?.name || 'Returned Item';
+
           if (ret.type === 'DEALER_TO_WAREHOUSE') {
             // A. Decrement Dealer Stock
             const dStock = await tx.dealerInventory.findUnique({
@@ -175,19 +198,19 @@ exports.updateReturnStatus = async (req, res, next) => {
               });
             }
 
-            // B. Increment Company Warehouse Stock ONLY when received as good/sellable stock; otherwise log separated Inventory hold/audit!
+            // B. Strict separation between Stock Management (WAREHOUSE_STOCK) & Inventory Hold / Scrap (RAW_INVENTORY / DAMAGED_SCRAP)
             if (dest === 'WAREHOUSE_STOCK') {
               const cStock = await tx.companyInventory.findUnique({ where: { productId: item.productId } });
               if (cStock) {
                 await tx.companyInventory.update({
-                  where: { productId: item.productId },
-                  data: { quantity: cStock.quantity + item.quantity }
+                  where: { id: cStock.id },
+                  data: { quantity: Number(cStock.quantity || 0) + Number(item.quantity || 0) }
                 });
               } else {
                 await tx.companyInventory.create({
                   data: {
                     productId: item.productId,
-                    itemName: item.product?.name || 'Returned Product',
+                    itemName: itemLabel,
                     quantity: item.quantity,
                     category: 'Finished Goods',
                     status: 'Available'
@@ -198,7 +221,7 @@ exports.updateReturnStatus = async (req, res, next) => {
               await prisma.product.updateMany({
                 where: { id: item.productId },
                 data: { stock: { increment: item.quantity } }
-              }).catch(() => {});
+              }).catch(() => { });
 
               await tx.stockMovement.create({
                 data: {
@@ -210,13 +233,40 @@ exports.updateReturnStatus = async (req, res, next) => {
                 }
               });
             } else {
+              // Separated Inventory Hold or Damaged/Scrap — do NOT add to Product.stock or Finished Goods!
+              const isScrap = dest === 'DAMAGED_SCRAP';
+              const targetCategory = isScrap ? 'Damaged / Scrap' : 'Return Inspection Hold';
+              const separatedStockId = `${isScrap ? 'SCRAP' : 'RET-INV'}-${String(item.productId).slice(-6).toUpperCase()}`;
+
+              const existingHold = await tx.companyInventory.findFirst({
+                where: { stockId: separatedStockId }
+              }).catch(() => null);
+
+              if (existingHold) {
+                await tx.companyInventory.update({
+                  where: { id: existingHold.id },
+                  data: { quantity: Number(existingHold.quantity || 0) + Number(item.quantity || 0) }
+                });
+              } else {
+                await tx.companyInventory.create({
+                  data: {
+                    stockId: separatedStockId,
+                    itemName: `${itemLabel} (${isScrap ? 'Damaged/Scrap' : 'Return Hold'})`,
+                    quantity: item.quantity,
+                    category: targetCategory,
+                    storageLocation: isScrap ? 'Quarantine Scrap Bay' : 'QC Inspection Hold Bay',
+                    status: isScrap ? 'Damaged' : 'Inspection Hold'
+                  }
+                });
+              }
+
               await tx.stockMovement.create({
                 data: {
                   productId: item.productId,
-                  type: 'IN',
+                  type: 'ADJUSTMENT',
                   quantity: item.quantity,
                   referenceId: ret.id,
-                  notes: `[INVENTORY RECEIVE - ${dest}] Return ${ret.returnNo} logged in separated inventory inspection/damaged audit (${item.quantity} units)`
+                  notes: `[INVENTORY RECEIVE - ${dest}] Return ${ret.returnNo} routed to ${targetCategory} (${item.quantity} units, excluded from sellable stock)`
                 }
               });
             }
@@ -277,6 +327,64 @@ exports.updateReturnStatus = async (req, res, next) => {
     }
 
     res.json({ success: true, message: `Return request ${status.toLowerCase()} successfully`, data: updated });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getReturnsSummary = async (req, res, next) => {
+  try {
+    const where = {};
+    if (req.user.role === 'DEALER') {
+      where.dealerId = req.user.dealer.id;
+    }
+    const returns = await prisma.return.findMany({
+      where,
+      include: { dealer: true },
+      orderBy: { createdAt: 'desc' }
+    });
+    const products = await prisma.product.findMany({});
+    const prodMap = new Map(products.map(p => [String(p.id || p._id), p]));
+
+    const summary = {
+      total: returns.length,
+      pending: 0,
+      approved: 0,
+      rejected: 0,
+      warehouseStockQty: 0,
+      rawInventoryQty: 0,
+      damagedScrapQty: 0,
+      dealerStockQty: 0,
+      totalUnits: 0,
+      totalValue: 0,
+      reasonBreakdown: {}
+    };
+
+    returns.forEach((ret) => {
+      if (ret.status === 'PENDING') summary.pending += 1;
+      else if (ret.status === 'APPROVED') summary.approved += 1;
+      else if (ret.status === 'REJECTED') summary.rejected += 1;
+
+      (ret.items || []).forEach((item) => {
+        const qty = Number(item.quantity || 0);
+        const prod = prodMap.get(String(item.productId));
+        const val = qty * Number(prod?.price || 0);
+        summary.totalUnits += qty;
+        summary.totalValue += val;
+
+        const rsn = item.reason || 'Defective/Return';
+        summary.reasonBreakdown[rsn] = (summary.reasonBreakdown[rsn] || 0) + qty;
+
+        if (ret.status === 'APPROVED') {
+          if (ret.receiveDestination === 'RAW_INVENTORY') summary.rawInventoryQty += qty;
+          else if (ret.receiveDestination === 'DAMAGED_SCRAP') summary.damagedScrapQty += qty;
+          else if (ret.receiveDestination === 'DEALER_STOCK' || ret.type === 'STORE_TO_DEALER') summary.dealerStockQty += qty;
+          else summary.warehouseStockQty += qty;
+        }
+      });
+    });
+
+    res.json({ success: true, data: summary });
   } catch (error) {
     next(error);
   }
