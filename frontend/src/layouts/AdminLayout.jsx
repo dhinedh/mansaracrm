@@ -53,7 +53,7 @@ import axios from 'axios';
 
 // ─── Menu Items Configuration ────────────────────────────────────────────────
 const getOverviewMenuItems = (unreadNotifications) => [
-  { name: 'Dashboard',             path: '/admin/dashboard',           icon: LayoutDashboard, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'VIEWER'] },
+  { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'VIEWER'] },
   {
     name: 'Notifications',
     path: '/admin/notifications',
@@ -64,45 +64,45 @@ const getOverviewMenuItems = (unreadNotifications) => [
 ];
 
 const getEcomMenuItems = () => [
-  { name: 'Website Orders',     path: '/admin/ecom/orders',     icon: ShoppingCart,  isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Online Customers',  path: '/admin/ecom/customers',  icon: Users,         isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Combos & Offers',   path: '/admin/ecom/combos',     icon: Boxes,         isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Hero Banners',      path: '/admin/ecom/banners',    icon: Image,         isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Customer Reviews',  path: '/admin/ecom/reviews',    icon: MessageSquare, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Web Content',       path: '/admin/ecom/content',    icon: FileText,      isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Ecom Reports',      path: '/admin/ecom/reports',    icon: BarChart3,     isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Ecom Analytics',    path: '/admin/ecom/analytics',  icon: TrendingUp,    isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Store Settings',    path: '/admin/ecom/settings',   icon: Settings,      isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Website Orders', path: '/admin/ecom/orders', icon: ShoppingCart, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Online Customers', path: '/admin/ecom/customers', icon: Users, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Combos & Offers', path: '/admin/ecom/combos', icon: Boxes, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Hero Banners', path: '/admin/ecom/banners', icon: Image, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Customer Reviews', path: '/admin/ecom/reviews', icon: MessageSquare, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Web Content', path: '/admin/ecom/content', icon: FileText, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Ecom Reports', path: '/admin/ecom/reports', icon: BarChart3, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Ecom Analytics', path: '/admin/ecom/analytics', icon: TrendingUp, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Store Settings', path: '/admin/ecom/settings', icon: Settings, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
 ];
 
 const getRndMenuItems = () => [
-  { name: 'R&D',                   path: '/admin/rnd',                 icon: Microscope, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'R&D', path: '/admin/rnd', icon: Microscope, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
   { name: 'Raw Material Category', path: '/admin/raw-material-categories', icon: Layers, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
   {
     name: 'Products',
     icon: ShoppingBag,
     allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'],
     subItems: [
-      { name: 'All Products', path: '/admin/products',   icon: ShoppingBag },
-      { name: 'Categories',   path: '/admin/categories', icon: Tag }
+      { name: 'All Products', path: '/admin/products', icon: ShoppingBag },
+      { name: 'Categories', path: '/admin/categories', icon: Tag }
     ]
   },
 ];
 
 const getInventoryMenuItems = () => [
-  { name: 'Multi Inventory',              path: '/admin/inventories',    icon: Boxes, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
-  { name: 'Material Issue for Products',  path: '/admin/material-issue', icon: ArrowRightLeft, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'Multi Inventory', path: '/admin/inventories', icon: Boxes, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'Material Issue for Products', path: '/admin/material-issue', icon: ArrowRightLeft, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
 ];
 
 const getStockMenuItems = () => [
-  { name: 'Warehouse Stock',       path: '/admin/inventory',           icon: Warehouse, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
-  { name: 'Stock Transfers',       path: '/admin/transfers',           icon: Truck, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'Warehouse Stock', path: '/admin/inventory', icon: Warehouse, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'Stock Transfers', path: '/admin/transfers', icon: Truck, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
 ];
 
 const getVendorMenuItems = () => [
-  { name: 'Vendors',               path: '/admin/vendors',             icon: Building2, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
-  { name: 'Procurement & POs',     path: '/admin/procurement',         icon: Package, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
-  { name: 'Supply Categories',     path: '/admin/vendor-categories',   icon: Tag, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
+  { name: 'Vendors', path: '/admin/vendors', icon: Building2, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
+  { name: 'Procurement & POs', path: '/admin/procurement', icon: Package, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
+  { name: 'Supply Categories', path: '/admin/vendor-categories', icon: Tag, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
   { name: 'Price Movement / Analysis', path: '/admin/vendor-price-analysis', icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
 ];
 
@@ -134,9 +134,9 @@ const getSalesMarketingMenuItems = (licensing) => {
       icon: Users,
       allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'],
       subItems: [
-        { name: 'Dealers',             path: '/admin/dealers',             icon: Users },
+        { name: 'Dealers', path: '/admin/dealers', icon: Users },
         { name: 'Agreement Templates', path: '/admin/agreement-templates', icon: FileSignature },
-        { name: 'Order Requests',      path: '/admin/requests',            icon: FileText }
+        { name: 'Order Requests', path: '/admin/requests', icon: FileText }
       ]
     },
     {
@@ -155,24 +155,24 @@ const getSalesMarketingMenuItems = (licensing) => {
 };
 
 const getFinanceMenuItems = () => [
-  { name: 'Invoice Ledger',        path: '/admin/invoice-ledger',      icon: FileText, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
-  { name: 'Invoice Template',      path: '/admin/invoice-template',    icon: SlidersHorizontal, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
-  { name: 'Agreement Templates',   path: '/admin/agreement-templates', icon: FileSignature, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
-  { name: 'Expenses Log',          path: '/admin/expenses',            icon: Receipt, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
-  { name: 'Offer Expenses',        path: '/admin/offers',              icon: Gift, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
+  { name: 'Invoice Ledger', path: '/admin/invoice-ledger', icon: FileText, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
+  { name: 'Invoice Template', path: '/admin/invoice-template', icon: SlidersHorizontal, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
+  { name: 'Agreement Templates', path: '/admin/agreement-templates', icon: FileSignature, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
+  { name: 'Expenses Log', path: '/admin/expenses', icon: Receipt, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
+  { name: 'Offer Expenses', path: '/admin/offers', icon: Gift, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
 ];
 
 const getSupportMenuItems = () => [
-  { name: 'Tickets / Support',     path: '/admin/services',            icon: HelpCircle, allowedStaffRoles: ['ADMIN', 'SUPPORT_AGENT'] },
-  { name: 'Returns Log',           path: '/admin/returns',             icon: RotateCcw, allowedStaffRoles: ['ADMIN', 'SUPPORT_AGENT', 'B2B_MANAGER'] },
+  { name: 'Tickets / Support', path: '/admin/services', icon: HelpCircle, allowedStaffRoles: ['ADMIN', 'SUPPORT_AGENT'] },
+  { name: 'Returns Log', path: '/admin/returns', icon: RotateCcw, allowedStaffRoles: ['ADMIN', 'SUPPORT_AGENT', 'B2B_MANAGER'] },
 ];
 
 const getAnalyticsMenuItems = () => [
-  { name: 'Reports',               path: '/admin/reports',             icon: BarChart3, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
-  { name: 'Forecasting',           path: '/admin/forecasting',         icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
-  { name: 'Analytics',             path: '/admin/analytics',           icon: BarChart3, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
-  { name: 'Ecom Reports',          path: '/admin/ecom/reports',        icon: BarChart3, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Ecom Analytics',        path: '/admin/ecom/analytics',      icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Reports', path: '/admin/reports', icon: BarChart3, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
+  { name: 'Forecasting', path: '/admin/forecasting', icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
+  { name: 'Analytics', path: '/admin/analytics', icon: BarChart3, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
+  { name: 'Ecom Reports', path: '/admin/ecom/reports', icon: BarChart3, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Ecom Analytics', path: '/admin/ecom/analytics', icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
 ];
 
 const getIntegrationMenuItems = () => [
@@ -180,10 +180,10 @@ const getIntegrationMenuItems = () => [
 ];
 
 const getSystemMenuItems = () => [
-  { name: 'Bulk Data Upload',       path: '/admin/bulk-upload',         icon: UploadCloud, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
-  { name: 'Audit Trail & History', path: '/admin/audit-history',       icon: History, allowedStaffRoles: ['ADMIN'] },
-  { name: 'Privilege Management',  path: '/admin/users',               icon: Settings, allowedStaffRoles: ['ADMIN'] },
-  { name: 'Store Settings',        path: '/admin/ecom/settings',       icon: Settings, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Bulk Data Upload', path: '/admin/bulk-upload', icon: UploadCloud, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'Audit Trail & History', path: '/admin/audit-history', icon: History, allowedStaffRoles: ['ADMIN'] },
+  { name: 'Privilege Management', path: '/admin/users', icon: Settings, allowedStaffRoles: ['ADMIN'] },
+  { name: 'Store Settings', path: '/admin/ecom/settings', icon: Settings, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
 ];
 
 const getAllMenuItems = (unreadNotifications, licensing = { enableB2cStall: true, enableFieldSales: true }) => [
@@ -214,11 +214,10 @@ function NavLink({ item, onLinkClick }) {
     <Link
       to={item.path}
       onClick={onLinkClick}
-      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
-        isActive
+      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${isActive
           ? 'bg-rose-50 text-rose-700 shadow-sm border border-rose-100/50 font-bold'
           : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-      }`}
+        }`}
     >
       <div className="flex items-center space-x-3">
         <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-rose-600' : 'text-slate-400'}`} />
@@ -241,11 +240,10 @@ function NavLinkEcom({ item, onLinkClick }) {
     <Link
       to={item.path}
       onClick={onLinkClick}
-      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
-        isActive
+      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${isActive
           ? 'bg-blue-50 text-blue-700 shadow-sm border border-blue-100/50 font-bold'
           : 'text-slate-600 hover:bg-blue-50/40 hover:text-blue-800'
-      }`}
+        }`}
     >
       <div className="flex items-center space-x-3">
         <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-blue-600' : 'text-slate-400'}`} />
@@ -269,11 +267,10 @@ function NavGroup({ item, submenusOpen, toggleSubmenu, onLinkClick, forceOpen })
     <div className="space-y-1">
       <button
         onClick={() => toggleSubmenu(item.name)}
-        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 cursor-pointer ${
-          isAnySubActive
+        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 cursor-pointer ${isAnySubActive
             ? 'bg-rose-50/70 text-rose-800 font-bold border border-rose-100/30 shadow-sm'
             : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-        }`}
+          }`}
       >
         <div className="flex items-center space-x-3">
           <ParentIcon className={`w-4 h-4 flex-shrink-0 ${isAnySubActive ? 'text-rose-600' : 'text-slate-400'}`} />
@@ -291,11 +288,10 @@ function NavGroup({ item, submenusOpen, toggleSubmenu, onLinkClick, forceOpen })
                 key={sub.name}
                 to={sub.path}
                 onClick={onLinkClick}
-                className={`flex items-center space-x-3 px-3.5 py-2 rounded-lg font-medium text-xs transition-all duration-200 ${
-                  isSubActive
+                className={`flex items-center space-x-3 px-3.5 py-2 rounded-lg font-medium text-xs transition-all duration-200 ${isSubActive
                     ? 'bg-rose-50/50 text-rose-700 font-bold'
                     : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                }`}
+                  }`}
               >
                 <SubIcon className={`w-3.5 h-3.5 flex-shrink-0 ${isSubActive ? 'text-rose-600' : 'text-slate-400'}`} />
                 <span>{sub.name}</span>
@@ -312,8 +308,8 @@ function NavGroup({ item, submenusOpen, toggleSubmenu, onLinkClick, forceOpen })
 function SectionLabel({ label, color = 'slate' }) {
   const colorMap = {
     slate: 'text-slate-400 border-slate-200',
-    blue:  'text-blue-400  border-blue-100',
-    rose:  'text-rose-500  border-rose-100',
+    blue: 'text-blue-400  border-blue-100',
+    rose: 'text-rose-500  border-rose-100',
   };
   return (
     <div className={`flex items-center gap-2 px-3 pt-3 pb-1`}>
@@ -472,7 +468,9 @@ export default function AdminLayout() {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [licensing, setLicensing] = useState({ enableB2cStall: true, enableFieldSales: true });
   const isDashboard = location.pathname === '/admin/dashboard' || location.pathname === '/admin';
-  const isNotificationsActive = location.pathname === '/admin/notifications';
+  const isBilling = location.pathname === '/admin/price-simulator';
+  const isProducts = location.pathname === '/admin/products';
+  const isReports = location.pathname === '/admin/reports';
 
   const [submenusOpen, setSubmenusOpen] = useState(() => {
     const allItems = getAllMenuItems(0, { enableB2cStall: true, enableFieldSales: true });
@@ -574,7 +572,7 @@ export default function AdminLayout() {
       {mobileMenuOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           {/* Backdrop */}
-          <div 
+          <div
             className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
           />
@@ -586,7 +584,7 @@ export default function AdminLayout() {
                 <img src="/logo.png" alt="Mansara Foods" className="h-8 w-auto object-contain" />
                 <span className="font-black text-slate-800 text-xs tracking-wide uppercase">Admin Menu</span>
               </div>
-              <button 
+              <button
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close Navigation Menu"
                 className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
@@ -710,19 +708,18 @@ export default function AdminLayout() {
       </div>
 
       {/* ── Mobile Downbar (Bottom Navigation Bar) ── */}
-      <nav 
+      <nav
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around"
       >
         {/* 1. Home */}
         <Link
           to="/admin/dashboard"
           onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 ${
-            isDashboard
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${isDashboard
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
-          }`}
+            }`}
         >
           <div className={`p-1.5 rounded-xl transition-colors ${isDashboard ? 'bg-rose-50 text-rose-600' : ''}`}>
             <Home className="w-5 h-5" />
@@ -730,39 +727,67 @@ export default function AdminLayout() {
           <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Home</span>
         </Link>
 
-        {/* 2. Alerts / Notifications */}
+        {/* 2. Invoice Billing */}
         <Link
-          to="/admin/notifications"
+          to="/admin/price-simulator"
           onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 ${
-            isNotificationsActive
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${isBilling
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
-          }`}
+            }`}
         >
-          <div className={`p-1.5 rounded-xl transition-colors relative ${isNotificationsActive ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Bell className="w-5 h-5" />
+          <div className={`p-1.5 rounded-xl transition-colors ${isBilling ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Receipt className="w-5 h-5" />
+          </div>
+          <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Billing</span>
+        </Link>
+
+        {/* 3. Product & Stock */}
+        <Link
+          to="/admin/products"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${isProducts
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+            }`}
+        >
+          <div className={`p-1.5 rounded-xl transition-colors ${isProducts ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <ShoppingBag className="w-5 h-5" />
+          </div>
+          <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Products</span>
+        </Link>
+
+        {/* 4. Summary */}
+        <Link
+          to="/admin/reports"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${isReports
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+            }`}
+        >
+          <div className={`p-1.5 rounded-xl transition-colors ${isReports ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <BarChart3 className="w-5 h-5" />
+          </div>
+          <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Summary</span>
+        </Link>
+
+        {/* 5. Menu Icon */}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(prev => !prev)}
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer relative ${mobileMenuOpen
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+            }`}
+        >
+          <div className={`p-1.5 rounded-xl transition-colors relative ${mobileMenuOpen ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Menu className="w-5 h-5" />
             {unreadNotifications > 0 && (
               <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[9px] font-black min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center">
                 {unreadNotifications}
               </span>
             )}
-          </div>
-          <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Alerts</span>
-        </Link>
-
-        {/* 3. Menu Icon */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(prev => !prev)}
-          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer relative ${
-            mobileMenuOpen
-              ? 'text-rose-600 font-bold'
-              : 'text-slate-500 hover:text-slate-800 font-medium'
-          }`}
-        >
-          <div className={`p-1.5 rounded-xl transition-colors relative ${mobileMenuOpen ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Menu className="w-5 h-5" />
           </div>
           <span className="text-[11px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Menu</span>
         </button>
