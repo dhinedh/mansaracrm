@@ -3,12 +3,24 @@ const prisma = require('../../config/database');
 const mongoose = require('mongoose');
 const { logAudit } = require('../../utils/auditLogger');
 
+const getIstTodayBounds = () => {
+  const istOffsetMs = 5.5 * 60 * 60 * 1000;
+  const nowIst = new Date(Date.now() + istOffsetMs);
+  const y = nowIst.getUTCFullYear();
+  const m = nowIst.getUTCMonth();
+  const d = nowIst.getUTCDate();
+  const startOfToday = new Date(Date.UTC(y, m, d, 0, 0, 0, 0) - istOffsetMs);
+  const endOfToday = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - istOffsetMs);
+  return { startOfToday, endOfToday };
+};
+
 /**
  * GET /api/marketing/events
  * List events with date/status/assignee filtering
  */
 exports.getEvents = async (req, res, next) => {
   try {
+    res.set('Cache-Control', 'no-store');
     const { 
       status, 
       eventType, 
@@ -22,6 +34,7 @@ exports.getEvents = async (req, res, next) => {
 
     const MarketingEventModel = mongoose.model('MarketingEvent');
     const query = {};
+    const andClauses = [];
 
     if (status && status !== 'ALL') {
       query.status = status;
@@ -38,39 +51,42 @@ exports.getEvents = async (req, res, next) => {
       query.assignedUserIds = assignedTo;
     }
 
-    // Today / Month / Year filtering (supports multi-day events overlapping target window!)
+    // Today (IST) / Month / Year filtering (supports multi-day events overlapping target window)
     if (today === 'true') {
-      const startOfToday = new Date();
-      startOfToday.setHours(0, 0, 0, 0);
-      const endOfToday = new Date();
-      endOfToday.setHours(23, 59, 59, 999);
-      query.$and = [
+      const { startOfToday, endOfToday } = getIstTodayBounds();
+      andClauses.push(
         { startDate: { $lte: endOfToday } },
         { $or: [{ endDate: { $gte: startOfToday } }, { endDate: null, startDate: { $gte: startOfToday } }] }
-      ];
+      );
     } else if (month !== undefined && year !== undefined && month !== '' && year !== '') {
       const m = parseInt(month, 10);
       const y = parseInt(year, 10);
       const startOfMonth = new Date(y, m, 1);
       const endOfMonth = new Date(y, m + 1, 0, 23, 59, 59, 999);
-      query.$and = [
+      andClauses.push(
         { startDate: { $lte: endOfMonth } },
         { $or: [{ endDate: { $gte: startOfMonth } }, { endDate: null, startDate: { $gte: startOfMonth } }] }
-      ];
+      );
     } else if (year) {
       const y = parseInt(year, 10);
       const startOfYear = new Date(y, 0, 1);
       const endOfYear = new Date(y, 11, 31, 23, 59, 59, 999);
-      query.startDate = { $gte: startOfYear, $lte: endOfYear };
+      andClauses.push({ startDate: { $gte: startOfYear, $lte: endOfYear } });
     }
 
     if (search) {
-      query.$or = [
-        { title: new RegExp(search, 'i') },
-        { location: new RegExp(search, 'i') },
-        { description: new RegExp(search, 'i') },
-        { eventType: new RegExp(search, 'i') }
-      ];
+      andClauses.push({
+        $or: [
+          { title: new RegExp(search, 'i') },
+          { location: new RegExp(search, 'i') },
+          { description: new RegExp(search, 'i') },
+          { eventType: new RegExp(search, 'i') }
+        ]
+      });
+    }
+
+    if (andClauses.length > 0) {
+      query.$and = andClauses;
     }
 
     const events = await MarketingEventModel.find(query)
@@ -120,11 +136,17 @@ exports.createEvent = async (req, res, next) => {
       ? assignedUserIds.filter(id => mongoose.Types.ObjectId.isValid(id))
       : (assignedUserIds ? [assignedUserIds] : []);
 
+    const parsedStart = new Date(startDate);
+    let parsedEnd = endDate ? new Date(endDate) : new Date(parsedStart);
+    if (!endDate) {
+      parsedEnd.setHours(23, 59, 59, 999);
+    }
+
     const event = await MarketingEventModel.create({
       title: title.trim(),
       eventType,
-      startDate: new Date(startDate),
-      endDate: endDate ? new Date(endDate) : new Date(startDate),
+      startDate: parsedStart,
+      endDate: parsedEnd,
       location: location.trim(),
       assignedUserIds: validAssignees,
       assignedTeam: assignedTeam ? assignedTeam.trim() : undefined,

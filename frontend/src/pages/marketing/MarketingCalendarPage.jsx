@@ -22,7 +22,8 @@ import {
   Edit3,
   CalendarDays,
   List,
-  Sparkles
+  Sparkles,
+  RefreshCw
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 
@@ -39,6 +40,7 @@ export default function MarketingCalendarPage() {
   const isAdmin = ['ADMIN', 'B2B_MANAGER'].includes(user?.role);
 
   const [events, setEvents] = useState([]);
+  const [todayEvents, setTodayEvents] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ text: '', type: '' });
@@ -55,6 +57,7 @@ export default function MarketingCalendarPage() {
 
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingEventId, setEditingEventId] = useState(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
   const [showGalleryModal, setShowGalleryModal] = useState(false);
@@ -83,6 +86,7 @@ export default function MarketingCalendarPage() {
 
   useEffect(() => {
     fetchEvents();
+    fetchTodayEvents();
     fetchStaff();
   }, [currentDate.getMonth(), currentDate.getFullYear()]);
 
@@ -91,7 +95,7 @@ export default function MarketingCalendarPage() {
     try {
       const month = currentDate.getMonth();
       const year = currentDate.getFullYear();
-      const res = await axios.get(`/marketing/events?month=${month}&year=${year}`);
+      const res = await axios.get(`/marketing/events?month=${month}&year=${year}&_t=${Date.now()}`);
       if (res.data?.success) {
         setEvents(res.data.data || []);
       }
@@ -100,6 +104,19 @@ export default function MarketingCalendarPage() {
       setMessage({ text: 'Failed to load marketing calendar events', type: 'error' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchTodayEvents = async () => {
+    try {
+      const params = { today: true, _t: Date.now() };
+      if (!isAdmin) params.view = 'MY_EVENTS';
+      const res = await axios.get('/marketing/events', { params });
+      if (res.data?.success) {
+        setTodayEvents(res.data.data || []);
+      }
+    } catch (err) {
+      console.error('Failed to load today marketing events', err);
     }
   };
 
@@ -188,15 +205,65 @@ export default function MarketingCalendarPage() {
     return days;
   }, [currentDate, filteredEvents]);
 
-  // Handle Event Creation
+  const toLocalDateTimeInput = (isoVal) => {
+    if (!isoVal) return '';
+    const d = new Date(isoVal);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openCreateModal = () => {
+    setEditingEventId(null);
+    setCreateForm({
+      title: '',
+      eventType: 'Promotion',
+      startDate: '',
+      endDate: '',
+      location: '',
+      assignedUserIds: [],
+      assignedTeam: '',
+      description: '',
+      status: 'UPCOMING'
+    });
+    setShowCreateModal(true);
+  };
+
+  const openEditModal = (ev) => {
+    setEditingEventId(ev._id || ev.id);
+    setCreateForm({
+      title: ev.title || '',
+      eventType: ev.eventType || 'Promotion',
+      startDate: toLocalDateTimeInput(ev.startDate),
+      endDate: toLocalDateTimeInput(ev.endDate),
+      location: ev.location || '',
+      assignedUserIds: (ev.assignedUserIds || []).map(u => String(u._id || u.id || u)),
+      assignedTeam: ev.assignedTeam || '',
+      description: ev.description || '',
+      status: ev.status || 'UPCOMING'
+    });
+    setShowDetailModal(false);
+    setShowCreateModal(true);
+  };
+
+  // Handle Event Create or Update
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     setCreating(true);
     try {
-      const res = await axios.post('/marketing/events', createForm);
+      const res = editingEventId
+        ? await axios.put(`/marketing/events/${editingEventId}`, createForm)
+        : await axios.post('/marketing/events', createForm);
+
       if (res.data?.success) {
-        setMessage({ text: 'Marketing event created successfully! Notifications dispatched to team.', type: 'success' });
+        setMessage({
+          text: editingEventId
+            ? 'Marketing event updated successfully!'
+            : 'Marketing event created successfully! Notifications dispatched to team.',
+          type: 'success'
+        });
         setShowCreateModal(false);
+        setEditingEventId(null);
         setCreateForm({
           title: '',
           eventType: 'Promotion',
@@ -208,10 +275,10 @@ export default function MarketingCalendarPage() {
           description: '',
           status: 'UPCOMING'
         });
-        fetchEvents();
+        await Promise.all([fetchEvents(), fetchTodayEvents()]);
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to create marketing event');
+      alert(err.response?.data?.message || `Failed to ${editingEventId ? 'update' : 'create'} marketing event`);
     } finally {
       setCreating(false);
     }
@@ -245,7 +312,7 @@ export default function MarketingCalendarPage() {
         setMessage({ text: 'Event marked as completed and photos uploaded successfully!', type: 'success' });
         setShowCompleteModal(false);
         setSelectedEvent(res.data.data);
-        fetchEvents();
+        await Promise.all([fetchEvents(), fetchTodayEvents()]);
       }
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to complete event');
@@ -290,7 +357,17 @@ export default function MarketingCalendarPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Refresh */}
+          <button
+            type="button"
+            onClick={() => { fetchEvents(); fetchTodayEvents(); }}
+            className="p-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-slate-600 cursor-pointer"
+            title="Refresh Calendar"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+
           {/* View Mode Toggle */}
           <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button
@@ -314,13 +391,80 @@ export default function MarketingCalendarPage() {
           </div>
 
           <button
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm transition-all cursor-pointer"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            Schedule Event
+            <span>Schedule Event</span>
           </button>
         </div>
+      </div>
+
+      {/* Today's Planned Events Spotlight (Assigned Person / Team) */}
+      <div className="bg-gradient-to-r from-rose-50 via-amber-50/60 to-white border border-rose-200 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider">
+              <Sparkles className="w-3 h-3" />
+              Today
+            </span>
+            <h2 className="text-xs sm:text-sm font-black text-slate-800">
+              {isAdmin ? "Today's Planned Events & Assigned Team" : "Your Planned Events Today"} ({todayEvents.length})
+            </h2>
+          </div>
+          <span className="text-[11px] font-bold text-slate-500">
+            {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+          </span>
+        </div>
+
+        {todayEvents.length === 0 ? (
+          <p className="text-xs text-slate-500 italic">
+            {isAdmin ? 'No events scheduled for today.' : 'No events assigned to you for today.'}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {todayEvents.map(ev => {
+              const typeConfig = EVENT_TYPES.find(t => t.value === ev.eventType) || EVENT_TYPES[4];
+              return (
+                <div
+                  key={ev._id || ev.id}
+                  onClick={() => openEventDetails(ev)}
+                  className="bg-white border border-rose-150 hover:border-rose-400 rounded-xl p-3 shadow-2xs flex flex-col justify-between gap-2 cursor-pointer transition-all"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className={`inline-block text-[9px] font-black uppercase px-2 py-0.5 rounded-full border mb-1 ${typeConfig.color}`}>
+                        {ev.eventType}
+                      </span>
+                      <h3 className="font-bold text-slate-900 text-xs truncate">{ev.title}</h3>
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1 truncate mt-0.5">
+                        <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
+                        <span className="truncate">{ev.location}</span>
+                      </p>
+                    </div>
+                    <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">
+                      {ev.status}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[10px]">
+                    <span className="text-slate-500 truncate">
+                      {(ev.assignedUserIds || []).length > 0
+                        ? `Assigned: ${ev.assignedUserIds.map(u => u.name || 'Staff').join(', ')}`
+                        : 'Unassigned'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); openEditModal(ev); }}
+                      className="text-rose-600 font-bold hover:underline shrink-0 cursor-pointer"
+                    >
+                      Update
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Global Alert Notification */}
@@ -603,6 +747,14 @@ export default function MarketingCalendarPage() {
                       )}
 
                       <button
+                        onClick={() => openEditModal(ev)}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl border border-indigo-200 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+
+                      <button
                         onClick={() => openEventDetails(ev)}
                         className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl cursor-pointer"
                       >
@@ -624,10 +776,12 @@ export default function MarketingCalendarPage() {
           <div className="bg-white max-w-lg w-full rounded-2xl shadow-xl overflow-hidden p-6 space-y-4 my-8">
             <div className="flex justify-between items-start">
               <div>
-                <h3 className="font-bold text-slate-900 text-base">Schedule Marketing Event</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Assigned marketing personnel will receive instant in-app alerts.</p>
+                <h3 className="font-bold text-slate-900 text-base">
+                  {editingEventId ? 'Update Marketing Event' : 'Schedule Marketing Event'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">Assigned personnel receive instant updates for planned events.</p>
               </div>
-              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600">
+              <button onClick={() => { setShowCreateModal(false); setEditingEventId(null); }} className="text-slate-400 hover:text-slate-600">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -707,23 +861,36 @@ export default function MarketingCalendarPage() {
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Assigned Personnel (Marketing Team)</label>
-                <select
-                  multiple
-                  value={createForm.assignedUserIds}
-                  onChange={(e) => {
-                    const selected = Array.from(e.target.selectedOptions, option => option.value);
-                    setCreateForm({ ...createForm, assignedUserIds: selected });
-                  }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2 text-slate-800 h-24 text-xs"
-                >
-                  {staffList.map(st => (
-                    <option key={st._id} value={st._id}>
-                      {st.name} — {st.role} ({st.phone || st.email})
-                    </option>
-                  ))}
-                </select>
-                <span className="text-[10px] text-slate-400 block mt-0.5">Hold Ctrl / Cmd to select multiple personnel</span>
+                <label className="font-bold text-slate-700 block mb-1">
+                  Assigned Personnel ({createForm.assignedUserIds.length} selected)
+                </label>
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 max-h-32 overflow-y-auto flex flex-wrap gap-1.5">
+                  {staffList.map(st => {
+                    const stId = String(st._id || st.id);
+                    const isSelected = createForm.assignedUserIds.includes(stId);
+                    return (
+                      <button
+                        key={stId}
+                        type="button"
+                        onClick={() => {
+                          setCreateForm(prev => ({
+                            ...prev,
+                            assignedUserIds: isSelected
+                              ? prev.assignedUserIds.filter(id => id !== stId)
+                              : [...prev.assignedUserIds, stId]
+                          }));
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300'
+                        }`}
+                      >
+                        {isSelected ? '✓ ' : ''}{st.name} ({st.role})
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>
@@ -750,7 +917,7 @@ export default function MarketingCalendarPage() {
                   disabled={creating}
                   className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold cursor-pointer disabled:opacity-50"
                 >
-                  {creating ? 'Scheduling...' : 'Schedule Event'}
+                  {creating ? (editingEventId ? 'Updating...' : 'Scheduling...') : (editingEventId ? 'Update Event' : 'Schedule Event')}
                 </button>
               </div>
             </form>
@@ -934,18 +1101,28 @@ export default function MarketingCalendarPage() {
               )}
             </div>
 
-            <div className="flex justify-between items-center pt-3 border-t border-slate-100">
-              {selectedEvent.status !== 'COMPLETED' ? (
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => {
-                    setShowDetailModal(false);
-                    openCompleteModal(selectedEvent);
-                  }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer"
+                  type="button"
+                  onClick={() => openEditModal(selectedEvent)}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer inline-flex items-center gap-1.5"
                 >
-                  Mark Completed &amp; Upload Photos
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit Event</span>
                 </button>
-              ) : <div />}
+                {selectedEvent.status !== 'COMPLETED' && (
+                  <button
+                    onClick={() => {
+                      setShowDetailModal(false);
+                      openCompleteModal(selectedEvent);
+                    }}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer"
+                  >
+                    Mark Completed
+                  </button>
+                )}
+              </div>
 
               <button
                 onClick={() => setShowDetailModal(false)}
