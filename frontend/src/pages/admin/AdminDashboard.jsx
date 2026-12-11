@@ -15,27 +15,27 @@ import {
 
 // ─── Module Tiles Config ──────────────────────────────────────────────────────
 const crmModules = [
-  { name: 'Dealers',       path: '/admin/dealers',             icon: Users,         color: '#e11d48', bg: '#fff1f2', desc: 'Manage distributor partners' },
-  { name: 'Price Simulator', path: '/admin/price-simulator',   icon: Calculator,    color: '#e11d48', bg: '#fff1f2', desc: 'Margin calculator & pricing suite' },
-  { name: 'Products',      path: '/admin/products',            icon: ShoppingBag,   color: '#0369a1', bg: '#e0f2fe', desc: 'Product catalog & pricing' },
-  { name: 'Categories',    path: '/admin/categories',          icon: Tag,           color: '#7c3aed', bg: '#ede9fe', desc: 'Product groupings' },
-  { name: 'Inventory',     path: '/admin/inventories',         icon: Boxes,         color: '#92400e', bg: '#fef3c7', desc: 'Raw materials & multi-location inventory' },
-  { name: 'Stock',         path: '/admin/inventory',           icon: Warehouse,     color: '#0f766e', bg: '#f0fdfa', desc: 'Master warehouse finished stock' },
-  { name: 'Transfers',     path: '/admin/transfers',           icon: Truck,         color: '#1d4ed8', bg: '#eff6ff', desc: 'Dealer stock dispatches' },
-  { name: 'Order Requests',path: '/admin/requests',            icon: FileText,      color: '#be185d', bg: '#fdf2f8', desc: 'Pending order queue' },
-  { name: 'Returns',       path: '/admin/returns',             icon: RotateCcw,     color: '#b45309', bg: '#fffbeb', desc: 'Return & refund logs' },
-  { name: 'Support Desk',  path: '/admin/services',            icon: HelpCircle,    color: '#065f46', bg: '#ecfdf5', desc: 'Customer service tickets' },
-  { name: 'Reports',       path: '/admin/reports',             icon: BarChart3,     color: '#6d28d9', bg: '#f5f3ff', desc: 'Business reports & exports' },
-  { name: 'Forecasting',   path: '/admin/forecasting',         icon: TrendingUp,    color: '#0e7490', bg: '#ecfeff', desc: 'Demand & sales forecast' },
-  { name: 'Analytics',     path: '/admin/analytics',           icon: BarChart3,     color: '#7c3aed', bg: '#faf5ff', desc: 'Deep data analytics' },
-  { name: 'Notifications', path: '/admin/notifications',       icon: Bell,          color: '#dc2626', bg: '#fef2f2', desc: 'System alerts & messages' },
-  { name: 'Channels',      path: '/admin/channel-integration', icon: Cable,         color: '#0891b2', bg: '#ecfeff', desc: 'Platform integrations' },
-  { name: 'R&D Lab',       path: '/admin/rnd',                 icon: Microscope,    color: '#475569', bg: '#f8fafc', desc: 'Research & development' },
-  { name: 'Zone Map',      path: '/admin/zone-map',            icon: MapPin,        color: '#16a34a', bg: '#f0fdf4', desc: 'Territory assignments' },
-  { name: 'Invoice Ledger', path: '/admin/invoice-ledger',      icon: FileText,      color: '#e11d48', bg: '#fff1f2', desc: 'B2B & B2C tax invoices ledger' },
-  { name: 'Expenses',       path: '/admin/expenses',            icon: Receipt,       color: '#047857', bg: '#ecfdf5', desc: 'General business expense ledger' },
-  { name: 'Offer Exp',      path: '/admin/offers',              icon: Gift,          color: '#c2410c', bg: '#fff7ed', desc: 'Promotional gift tracking' },
-  { name: 'Privileges',     path: '/admin/users',               icon: UserCog,       color: '#0f766e', bg: '#f0fdfa', desc: 'Manage access privileges & roles' },
+  { name: 'Dealers',        path: '/admin/dealers',             icon: Users,         color: '#e11d48', bg: '#fff1f2', desc: 'Manage distributor partners', mobileHome: true },
+  { name: 'Price Simulator', path: '/admin/price-simulator',  icon: Calculator,    color: '#e11d48', bg: '#fff1f2', desc: 'Margin calculator & invoice billing (side menu)', mobileHome: false },
+  { name: 'Products',       path: '/admin/products',            icon: ShoppingBag,   color: '#0369a1', bg: '#e0f2fe', desc: 'Product catalog & pricing', mobileHome: false },
+  { name: 'Categories',     path: '/admin/categories',          icon: Tag,           color: '#7c3aed', bg: '#ede9fe', desc: 'Product groupings', mobileHome: false },
+  { name: 'Inventory',      path: '/admin/inventories',         icon: Boxes,         color: '#92400e', bg: '#fef3c7', desc: 'Raw materials & multi-location inventory', mobileHome: false },
+  { name: 'Stock',          path: '/admin/inventory',           icon: Warehouse,     color: '#0f766e', bg: '#f0fdfa', desc: 'Master warehouse finished stock', mobileHome: false },
+  { name: 'Transfers',      path: '/admin/transfers',           icon: Truck,         color: '#1d4ed8', bg: '#eff6ff', desc: 'Dealer stock dispatches', mobileHome: true },
+  { name: 'Order Requests', path: '/admin/requests',            icon: FileText,      color: '#be185d', bg: '#fdf2f8', desc: 'Pending order queue', mobileHome: true },
+  { name: 'Returns',        path: '/admin/returns',             icon: RotateCcw,     color: '#b45309', bg: '#fffbeb', desc: 'Return & refund logs', mobileHome: false },
+  { name: 'Support Desk',   path: '/admin/services',            icon: HelpCircle,    color: '#065f46', bg: '#ecfdf5', desc: 'Customer service tickets', mobileHome: false },
+  { name: 'Reports',        path: '/admin/reports',             icon: BarChart3,     color: '#6d28d9', bg: '#f5f3ff', desc: 'Business reports & exports', mobileHome: false },
+  { name: 'Forecasting',    path: '/admin/forecasting',         icon: TrendingUp,    color: '#0e7490', bg: '#ecfeff', desc: 'Demand & sales forecast', mobileHome: false },
+  { name: 'Analytics',      path: '/admin/analytics',           icon: BarChart3,     color: '#7c3aed', bg: '#faf5ff', desc: 'Deep data analytics', mobileHome: false },
+  { name: 'Notifications',  path: '/admin/notifications',       icon: Bell,          color: '#dc2626', bg: '#fef2f2', desc: 'System alerts & messages', mobileHome: true },
+  { name: 'Channels',       path: '/admin/channel-integration', icon: Cable,         color: '#0891b2', bg: '#ecfeff', desc: 'Platform integrations', mobileHome: false },
+  { name: 'R&D Lab',        path: '/admin/rnd',                 icon: Microscope,    color: '#475569', bg: '#f8fafc', desc: 'Research & development', mobileHome: false },
+  { name: 'Zone Map',       path: '/admin/zone-map',            icon: MapPin,        color: '#16a34a', bg: '#f0fdf4', desc: 'Territory assignments', mobileHome: false },
+  { name: 'Invoice Ledger', path: '/admin/invoice-ledger',      icon: FileText,      color: '#e11d48', bg: '#fff1f2', desc: 'B2B & B2C tax invoices ledger', mobileHome: true },
+  { name: 'Expenses',       path: '/admin/expenses',            icon: Receipt,       color: '#047857', bg: '#ecfdf5', desc: 'General business expense ledger', mobileHome: true },
+  { name: 'Offer Exp',      path: '/admin/offers',              icon: Gift,          color: '#c2410c', bg: '#fff7ed', desc: 'Promotional gift tracking', mobileHome: true },
+  { name: 'Privileges',     path: '/admin/users',               icon: UserCog,       color: '#0f766e', bg: '#f0fdfa', desc: 'Manage access privileges & roles', mobileHome: false },
 ];
 
 const fieldModules = [
@@ -67,10 +67,11 @@ const ecomModules = [
 // ─── App Tile Component ───────────────────────────────────────────────────────
 function AppTile({ module, onClick, badge }) {
   const Icon = module.icon;
+  const mobileVisibilityClass = module.mobileHome === false ? 'hidden lg:flex' : 'flex';
   return (
     <button
       onClick={onClick}
-      className="group relative flex flex-col items-center text-center p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-white border border-slate-100 hover:border-slate-200 hover:shadow-lg hover:-translate-y-1 transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-300"
+      className={`group relative ${mobileVisibilityClass} flex-col items-center text-center p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-white border border-slate-100 hover:border-slate-200 hover:shadow-lg hover:-translate-y-1 transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-rose-300`}
       title={module.desc}
     >
       {badge > 0 && (
@@ -252,7 +253,8 @@ export default function AdminDashboard() {
           <h2 className="text-xs font-black text-rose-700 uppercase tracking-widest flex items-center gap-2">
             <LayoutGrid className="w-4 h-4" /> CRM Management Modules
           </h2>
-          <span className="text-[10px] text-slate-400 font-semibold">{crmModules.length} Modules</span>
+          <span className="text-[10px] text-slate-400 font-semibold hidden lg:inline">{crmModules.length} Modules</span>
+          <span className="text-[10px] text-slate-400 font-semibold lg:hidden">{crmModules.filter(m => m.mobileHome !== false).length} Mobile Modules</span>
         </div>
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-2.5 sm:gap-4">
           {crmModules.map(m => (
@@ -261,8 +263,8 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* E-Commerce Section */}
-      <div className="bg-white border border-slate-150 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+      {/* E-Commerce Section (Desktop / Side Menu only — PC view per Mobile Optimization column) */}
+      <div className="hidden lg:block bg-white border border-slate-150 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
         <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
           <h2 className="text-xs font-black text-blue-700 uppercase tracking-widest flex items-center gap-2">
             <LayoutGrid className="w-4 h-4" /> E-Commerce Modules
