@@ -140,7 +140,7 @@ const getSalesMarketingMenuItems = (licensing) => {
       ]
     },
     {
-      name: 'Price Simulator / Invoice Billing',
+      name: 'Price Simulator',
       path: '/admin/price-simulator',
       icon: Calculator,
       allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER']
@@ -472,7 +472,9 @@ export default function AdminLayout() {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [licensing, setLicensing] = useState({ enableB2cStall: true, enableFieldSales: true });
   const isDashboard = location.pathname === '/admin/dashboard' || location.pathname === '/admin';
-  const isNotificationsActive = location.pathname === '/admin/notifications';
+  const isBillingActive = location.pathname.startsWith('/admin/invoice') || location.pathname === '/admin/price-simulator';
+  const isProductStockActive = location.pathname === '/admin/products' || location.pathname === '/admin/inventory' || location.pathname === '/admin/categories' || location.pathname === '/admin/inventories' || location.pathname === '/admin/material-issue';
+  const isSummaryActive = location.pathname === '/admin/reports' || location.pathname === '/admin/analytics';
 
   const [submenusOpen, setSubmenusOpen] = useState(() => {
     const allItems = getAllMenuItems(0, { enableB2cStall: true, enableFieldSales: true });
@@ -712,7 +714,7 @@ export default function AdminLayout() {
       {/* ── Mobile Downbar (Bottom Navigation Bar) ── */}
       <nav 
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-3 py-1.5 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-2 py-1.5 flex items-center justify-around"
       >
         {/* 1. Home */}
         <Link
@@ -730,28 +732,55 @@ export default function AdminLayout() {
           <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Home</span>
         </Link>
 
-        {/* 2. Notifications */}
+        {/* 2. Invoice Billing */}
         <Link
-          to="/admin/notifications"
+          to="/admin/price-simulator"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
-            isNotificationsActive
+            isBillingActive
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
-          <div className={`p-1 rounded-lg transition-colors relative ${isNotificationsActive ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Bell className="w-5 h-5" />
-            {unreadNotifications > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
-                {unreadNotifications}
-              </span>
-            )}
+          <div className={`p-1 rounded-lg transition-colors ${isBillingActive ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <Receipt className="w-5 h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Alerts</span>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Invoice Billing</span>
         </Link>
 
-        {/* 3. Menu Icon */}
+        {/* 3. Product and Stock Page */}
+        <Link
+          to="/admin/products"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+            isProductStockActive
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors ${isProductStockActive ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <ShoppingBag className="w-5 h-5" />
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Product & Stock</span>
+        </Link>
+
+        {/* 4. Summary */}
+        <Link
+          to="/admin/reports"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+            isSummaryActive
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors ${isSummaryActive ? 'bg-rose-50 text-rose-600' : ''}`}>
+            <BarChart3 className="w-5 h-5" />
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Summary</span>
+        </Link>
+
+        {/* 5. Menu Icon */}
         <button
           type="button"
           onClick={() => setMobileMenuOpen(prev => !prev)}
@@ -763,6 +792,11 @@ export default function AdminLayout() {
         >
           <div className={`p-1 rounded-lg transition-colors relative ${mobileMenuOpen ? 'bg-rose-50 text-rose-600' : ''}`}>
             <Menu className="w-5 h-5" />
+            {unreadNotifications > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
+                {unreadNotifications}
+              </span>
+            )}
           </div>
           <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Menu</span>
         </button>
