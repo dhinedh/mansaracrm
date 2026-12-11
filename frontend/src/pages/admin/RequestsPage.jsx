@@ -1164,18 +1164,27 @@ export default function RequestsPage() {
           </p>
         </div>
         {isAdmin && (
-          <Link
-            to="/admin/sales-approvals"
-            className="inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition self-start sm:self-auto shrink-0"
-          >
-            <ShieldCheck className="w-4 h-4 text-rose-600" />
-            <span>Approvals Hub</span>
-            {approvalsPendingCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
-                {approvalsPendingCount} Pending
-              </span>
-            )}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+            <Link
+              to="/admin/dispatches"
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white transition"
+            >
+              <Truck className="w-4 h-4 text-rose-400" />
+              <span>Dispatches Queue</span>
+            </Link>
+            <Link
+              to="/admin/sales-approvals"
+              className="inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition"
+            >
+              <ShieldCheck className="w-4 h-4 text-rose-600" />
+              <span>Approvals Hub</span>
+              {approvalsPendingCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                  {approvalsPendingCount} Pending
+                </span>
+              )}
+            </Link>
+          </div>
         )}
       </div>
 

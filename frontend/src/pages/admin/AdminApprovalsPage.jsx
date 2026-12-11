@@ -616,6 +616,13 @@ export default function AdminApprovalsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <Link
+            to="/admin/dispatches"
+            className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white transition"
+          >
+            <Truck className="w-3.5 h-3.5 text-rose-400" />
+            <span>Dispatches Queue</span>
+          </Link>
+          <Link
             to="/admin/requests"
             className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition"
           >

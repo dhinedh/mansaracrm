@@ -1729,6 +1729,7 @@ exports.getWorkflowReports = async (req, res, next) => {
         : Promise.resolve([]),
       ReturnModel
         ? ReturnModel.find(role === 'DELIVERY_PERSON' ? { ...dateQuery, employeeUserId: req.user.id } : dateQuery)
+            .populate('dealerId', 'companyName phone')
             .populate('employeeUserId', 'name employeeId')
             .populate('dispatchId', 'dispatchNo invoiceNo')
             .populate('items.productId', 'name sku')
@@ -1824,16 +1825,24 @@ exports.getWorkflowReports = async (req, res, next) => {
     ];
 
     const returnLog = returnsRaw.map(r => ({
+      id: String(r._id),
       returnId: r.returnNo || String(r._id),
+      type: r.type || 'DEALER_TO_WAREHOUSE',
+      dealerName: r.dealerId?.companyName || '',
       dispatchNo: r.dispatchId?.dispatchNo || '-',
       invoiceNo: r.dispatchId?.invoiceNo || '-',
       product: (r.items || []).map(i => `${i.productId?.name || i.productName || 'Item'}`).join(', '),
       batch: (r.items || []).map(i => i.batchId || '-').join(', '),
       returnQty: (r.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0),
       condition: (r.items || []).map(i => i.condition || r.receiveDestination || 'SALEABLE').join(', '),
+      receiveDestination: r.receiveDestination || (r.status === 'APPROVED' ? 'WAREHOUSE_STOCK' : 'PENDING'),
       reason: (r.items || []).map(i => i.reason || r.notes || '').join('; '),
-      employee: r.employeeUserId?.name || r.receivedBy || 'Dealer',
-      verificationStatus: r.verificationStatus || r.status
+      employee: r.employeeUserId?.name || r.dealerId?.companyName || r.receivedBy || 'Dealer',
+      status: r.status || 'PENDING',
+      verificationStatus: r.verificationStatus || r.status,
+      receivedBy: r.receivedBy || '-',
+      receivedAt: r.receivedAt || null,
+      createdAt: r.createdAt
     }));
 
     const employeeReconciliation = custodyRows.map(c => ({

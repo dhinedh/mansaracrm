@@ -318,11 +318,7 @@ export default function App() {
               <AdminAgreementTemplatesPage />
             </ProtectedRoute>
           } />
-          <Route path="returns" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'SUPPORT_AGENT', 'B2B_MANAGER']}>
-              <ReturnsPage />
-            </ProtectedRoute>
-          } />
+          <Route path="returns" element={<Navigate to="/admin/reports?tab=returns" replace />} />
           <Route path="services" element={
             <ProtectedRoute allowedStaffRoles={['ADMIN', 'SUPPORT_AGENT']}>
               <TicketsPage />

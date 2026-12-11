@@ -90,12 +90,12 @@ const getRndMenuItems = () => [
 ];
 
 const getInventoryMenuItems = () => [
-  { name: 'Multi Inventory', path: '/admin/inventories', icon: Boxes, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'Inventories (Raw & Hold)', path: '/admin/inventories', icon: Boxes, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
   { name: 'Material Issue for Products', path: '/admin/material-issue', icon: ArrowRightLeft, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
 ];
 
 const getStockMenuItems = () => [
-  { name: 'Warehouse Stock', path: '/admin/inventory', icon: Warehouse, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'Stock Management (Finished)', path: '/admin/inventory', icon: Warehouse, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
 ];
 
 const getVendorMenuItems = () => [
@@ -163,7 +163,6 @@ const getFinanceMenuItems = () => [
 
 const getSupportMenuItems = () => [
   { name: 'Tickets / Support', path: '/admin/services', icon: HelpCircle, allowedStaffRoles: ['ADMIN', 'SUPPORT_AGENT'] },
-  { name: 'Returns Log', path: '/admin/returns', icon: RotateCcw, allowedStaffRoles: ['ADMIN', 'SUPPORT_AGENT', 'B2B_MANAGER'] },
 ];
 
 const getAnalyticsMenuItems = () => [

@@ -1528,15 +1528,21 @@ export default function ReportsPage() {
       {/* 0b. Returns & Stock/Inventory Separation Log (Combined inside Reports) */}
       {activeTab === 'returns' && (
         <div className="space-y-5 text-xs animate-fade-in">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-150 p-4 rounded-2xl shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white border border-slate-150 p-4 rounded-2xl shadow-sm">
             <div>
-              <h3 className="font-black text-slate-800 text-sm">Returns Receive &amp; Separated Inventory/Stock Report</h3>
-              <p className="text-[11px] text-slate-500">Tracks returned goods routed to Finished Stock vs Raw Inventory Hold vs Damaged Scrap.</p>
+              <h3 className="font-black text-slate-800 text-sm">Combined Returns Log (Dealer + Delivery) &amp; Inventory Separation</h3>
+              <p className="text-[11px] text-slate-500">All Return Logs are consolidated here. Receive &amp; inspect returns directly inside Stock Management (Finished) or Inventories (Raw/Hold/Scrap).</p>
             </div>
-            <Link to="/admin/returns" className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs self-start sm:self-auto">
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Process Returns Intake</span>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+              <Link to="/admin/inventory" className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs">
+                <Warehouse className="w-3.5 h-3.5" />
+                <span>Receive to Stock</span>
+              </Link>
+              <Link to="/admin/inventories" className="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs">
+                <Boxes className="w-3.5 h-3.5" />
+                <span>Receive to Hold/Scrap</span>
+              </Link>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -1564,7 +1570,7 @@ export default function ReportsPage() {
 
           <div className="bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden">
             {returnsLoading ? (
-              <div className="py-12 text-center text-slate-400 font-bold">Loading returns log...</div>
+              <div className="py-12 text-center text-slate-400 font-bold">Loading combined returns log...</div>
             ) : returnsList.length === 0 ? (
               <div className="py-12 text-center text-slate-400 italic">No returns recorded yet.</div>
             ) : (
@@ -1573,13 +1579,23 @@ export default function ReportsPage() {
                 <div className="md:hidden divide-y divide-slate-100">
                   {returnsList.map((ret) => {
                     const units = (ret.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0);
+                    const sourceParty = ret.type === 'DELIVERY_RETURN'
+                      ? `${ret.employeeUser?.name || 'Delivery'} (${ret.dispatch?.dispatchNo || 'Dispatch'})`
+                      : (ret.dealer?.companyName || 'Dealer / Store Return');
                     return (
                       <div key={ret.id} className="p-4 space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <strong className="text-slate-800">{ret.returnNo}</strong>
+                          <div className="flex items-center gap-1.5">
+                            <strong className="text-slate-800">{ret.returnNo}</strong>
+                            <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${
+                              ret.type === 'DELIVERY_RETURN' ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              {ret.type === 'DELIVERY_RETURN' ? 'DELIVERY' : 'DEALER'}
+                            </span>
+                          </div>
                           <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{ret.status}</span>
                         </div>
-                        <p className="text-[11px] font-semibold text-slate-600">{ret.dealer?.companyName || 'Direct / Store Return'}</p>
+                        <p className="text-[11px] font-semibold text-slate-600">{sourceParty}</p>
                         <div className="flex items-center justify-between text-[11px] text-slate-500">
                           <span>{units} units • {new Date(ret.createdAt).toLocaleDateString('en-IN')}</span>
                           <span className="font-bold text-indigo-700">{ret.receiveDestination || 'PENDING_QC'}</span>
@@ -1593,9 +1609,10 @@ export default function ReportsPage() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase">
-                        <th className="p-3 px-4">Return No</th>
+                        <th className="p-3 px-4">Return No &amp; Source</th>
                         <th className="p-3">Date</th>
-                        <th className="p-3">Dealer</th>
+                        <th className="p-3">Dealer / Delivery Staff</th>
+                        <th className="p-3">Items</th>
                         <th className="p-3">Receive Target (Separated)</th>
                         <th className="p-3 text-center">Units</th>
                         <th className="p-3">Status</th>
@@ -1604,9 +1621,23 @@ export default function ReportsPage() {
                     <tbody className="divide-y divide-slate-100">
                       {returnsList.map((ret) => (
                         <tr key={ret.id} className="hover:bg-slate-50/40">
-                          <td className="p-3 px-4 font-bold text-slate-800">{ret.returnNo}</td>
+                          <td className="p-3 px-4">
+                            <span className="font-bold text-slate-800 block">{ret.returnNo}</span>
+                            <span className={`text-[9px] font-black uppercase ${
+                              ret.type === 'DELIVERY_RETURN' ? 'text-indigo-600' : 'text-amber-700'
+                            }`}>
+                              {ret.type === 'DELIVERY_RETURN' ? 'Delivery Return' : ret.type?.replaceAll('_', ' ')}
+                            </span>
+                          </td>
                           <td className="p-3 text-slate-500">{new Date(ret.createdAt).toLocaleDateString('en-IN')}</td>
-                          <td className="p-3 font-semibold text-slate-700">{ret.dealer?.companyName || '-'}</td>
+                          <td className="p-3 font-semibold text-slate-700">
+                            {ret.type === 'DELIVERY_RETURN'
+                              ? `${ret.employeeUser?.name || 'Delivery'} (${ret.dispatch?.dispatchNo || '-'})`
+                              : (ret.dealer?.companyName || '-')}
+                          </td>
+                          <td className="p-3 text-slate-600 max-w-xs truncate">
+                            {(ret.items || []).map(i => `${i.productName || i.product?.name || 'Item'} x${i.quantity}`).join(', ')}
+                          </td>
                           <td className="p-3 font-bold text-indigo-700">{ret.receiveDestination || (ret.status === 'PENDING' ? 'Awaiting Receive' : 'WAREHOUSE_STOCK')}</td>
                           <td className="p-3 text-center font-black">{(ret.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0)}</td>
                           <td className="p-3 font-bold">{ret.status}</td>

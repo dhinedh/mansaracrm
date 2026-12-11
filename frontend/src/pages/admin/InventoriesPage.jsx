@@ -36,8 +36,10 @@ import {
   Filter,
   Upload,
   Download,
-  FileSpreadsheet
+  FileSpreadsheet,
+  RotateCcw
 } from 'lucide-react';
+import ReturnReceiveModal from '../../components/ReturnReceiveModal';
 
 export default function InventoriesPage() {
   const navigate = useNavigate();
@@ -69,6 +71,7 @@ export default function InventoriesPage() {
 
   // Detail Modal for viewing Inward & Acceptance breakdown
   const [selectedStockForDetail, setSelectedStockForDetail] = useState(null);
+  const [showReceiveReturnsModal, setShowReceiveReturnsModal] = useState(false);
 
   // ─── BULK UPLOAD MODAL STATE ───────────────────────────────────────────
   const [showBulkModal, setShowBulkModal] = useState(false);
@@ -681,6 +684,16 @@ export default function InventoriesPage() {
           >
             <Upload className="w-4 h-4 text-indigo-600" />
             <span className="hidden sm:inline">Bulk Upload</span>
+          </button>
+
+          {/* Receive Returned / Hold Inventory Button */}
+          <button
+            onClick={() => setShowReceiveReturnsModal(true)}
+            className="p-2 sm:px-3 sm:py-2 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl shadow-2xs transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+            title="Receive & Route Returned Stock into Inspection Hold or Damaged/Scrap Inventory"
+          >
+            <RotateCcw className="w-4 h-4 text-amber-600" />
+            <span className="hidden sm:inline">Receive Returns</span>
           </button>
 
           {/* Add Stock (Inward Entry) Button */}
@@ -1567,6 +1580,16 @@ export default function InventoriesPage() {
           </div>
         </div>
       )}
+
+      <ReturnReceiveModal
+        isOpen={showReceiveReturnsModal}
+        onClose={() => setShowReceiveReturnsModal(false)}
+        defaultMode="INVENTORY"
+        onSuccess={() => {
+          fetchStocks();
+          showToast('Return received and separated cleanly into Inventories.', 'success');
+        }}
+      />
     </div>
   );
 }

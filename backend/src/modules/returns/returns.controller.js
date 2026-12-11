@@ -98,19 +98,32 @@ exports.getReturns = async (req, res, next) => {
       orderBy: { createdAt: 'desc' }
     });
 
-    // Resolve products manually because items are embedded inside Returns
+    const DispatchOrder = prisma.mongoose?.models?.DispatchOrder;
+    const UserModel = prisma.mongoose?.models?.User;
+
+    // Resolve products, dispatch & delivery employee metadata for embedded Return items
     const enrichedReturns = [];
     for (const ret of returns) {
       const enrichedItems = [];
       for (const item of ret.items || []) {
-        const prod = await prisma.product.findUnique({ where: { id: item.productId } });
+        const prod = await prisma.product.findUnique({ where: { id: item.productId } }).catch(() => null);
         enrichedItems.push({
           ...item,
           product: prod
         });
       }
+      let dispatchInfo = null;
+      let employeeUser = null;
+      if (ret.dispatchId && DispatchOrder) {
+        dispatchInfo = await DispatchOrder.findById(ret.dispatchId).select('dispatchNo invoiceNo customerName shopName').lean().catch(() => null);
+      }
+      if (ret.employeeUserId && UserModel) {
+        employeeUser = await UserModel.findById(ret.employeeUserId).select('name employeeId username phone').lean().catch(() => null);
+      }
       enrichedReturns.push({
         ...ret,
+        dispatch: dispatchInfo,
+        employeeUser,
         items: enrichedItems
       });
     }
@@ -158,58 +171,73 @@ exports.updateReturnStatus = async (req, res, next) => {
       : null;
 
     const updated = await prisma.$transaction(async (tx) => {
+      const updatePayload = {
+        status,
+        notes,
+        receiveDestination: dest,
+        receivedAt: status === 'APPROVED' ? new Date() : undefined,
+        receivedBy: req.user?.name || req.user?.email || req.user?.role || 'Admin'
+      };
+      if (ret.type === 'DELIVERY_RETURN') {
+        updatePayload.verificationStatus = status === 'APPROVED' ? 'VERIFIED' : 'REJECTED';
+        updatePayload.verifiedBy = updatePayload.receivedBy;
+        updatePayload.verifiedAt = new Date();
+      }
       const up = await tx.return.update({
         where: { id },
-        data: {
-          status,
-          notes,
-          receiveDestination: dest,
-          receivedAt: status === 'APPROVED' ? new Date() : undefined,
-          receivedBy: req.user?.name || req.user?.email || req.user?.role || 'Admin'
-        }
+        data: updatePayload
       });
 
       if (status === 'APPROVED') {
         // Adjust stock vs separated inventory
         for (const item of ret.items || []) {
           const prodRecord = await prisma.product.findUnique({ where: { id: item.productId } }).catch(() => null);
-          const itemLabel = prodRecord?.name || item.product?.name || 'Returned Item';
+          const itemLabel = prodRecord?.name || item.productName || item.product?.name || 'Returned Item';
 
-          if (ret.type === 'DEALER_TO_WAREHOUSE') {
-            // A. Decrement Dealer Stock
-            const dStock = await tx.dealerInventory.findUnique({
-              where: { dealerId_productId: { dealerId: ret.dealerId, productId: item.productId } }
-            });
-            if (dStock) {
-              const deductQty = Math.min(dStock.quantity, item.quantity);
-              await tx.dealerInventory.update({
-                where: { id: dStock.id },
-                data: { quantity: dStock.quantity - deductQty }
+          if (ret.type === 'DEALER_TO_WAREHOUSE' || ret.type === 'DELIVERY_RETURN') {
+            // A. Decrement Dealer Stock if Dealer Return
+            if (ret.type === 'DEALER_TO_WAREHOUSE' && ret.dealerId) {
+              const dStock = await tx.dealerInventory.findUnique({
+                where: { dealerId_productId: { dealerId: ret.dealerId, productId: item.productId } }
               });
+              if (dStock) {
+                const deductQty = Math.min(dStock.quantity, item.quantity);
+                await tx.dealerInventory.update({
+                  where: { id: dStock.id },
+                  data: { quantity: dStock.quantity - deductQty }
+                });
 
-              await tx.stockMovement.create({
-                data: {
-                  productId: item.productId,
-                  type: 'OUT',
-                  quantity: deductQty,
-                  referenceId: ret.id,
-                  notes: `Stock Return ${ret.returnNo} to warehouse: ${deductQty} items deducted`
-                }
-              });
+                await tx.stockMovement.create({
+                  data: {
+                    productId: item.productId,
+                    type: 'OUT',
+                    quantity: deductQty,
+                    referenceId: ret.id,
+                    notes: `Stock Return ${ret.returnNo} to warehouse: ${deductQty} items deducted`
+                  }
+                });
+              }
             }
 
             // B. Strict separation between Stock Management (WAREHOUSE_STOCK) & Inventory Hold / Scrap (RAW_INVENTORY / DAMAGED_SCRAP)
             if (dest === 'WAREHOUSE_STOCK') {
-              const cStock = await tx.companyInventory.findUnique({ where: { productId: item.productId } });
-              if (cStock) {
-                await tx.companyInventory.update({
-                  where: { id: cStock.id },
-                  data: { quantity: Number(cStock.quantity || 0) + Number(item.quantity || 0) }
-                });
+              const CompanyInventoryModel = prisma.mongoose?.models?.CompanyInventory;
+              const finishedLot = CompanyInventoryModel
+                ? await CompanyInventoryModel.findOne({
+                    productId: item.productId,
+                    ...(item.batchId ? { batchId: item.batchId } : {}),
+                    category: { $nin: ['Damaged / Scrap', 'Return Inspection Hold', 'Raw Material', 'Packaging'] }
+                  }).sort({ createdAt: -1 })
+                : null;
+              if (finishedLot) {
+                finishedLot.quantity = Number(finishedLot.quantity || 0) + Number(item.quantity || 0);
+                await finishedLot.save();
               } else {
                 await tx.companyInventory.create({
                   data: {
                     productId: item.productId,
+                    stockId: item.stockId || `STK-RET-${Date.now().toString().slice(-4)}`,
+                    batchId: item.batchId || `BATCH-RET-${Date.now().toString().slice(-4)}`,
                     itemName: itemLabel,
                     quantity: item.quantity,
                     category: 'Finished Goods',
@@ -228,7 +256,7 @@ exports.updateReturnStatus = async (req, res, next) => {
                   productId: item.productId,
                   type: 'IN',
                   quantity: item.quantity,
-                  referenceId: ret.id,
+                  referenceId: ret.returnNo || ret.id,
                   notes: `[STOCK RECEIVE] Return ${ret.returnNo} received into sellable warehouse stock (+${item.quantity})`
                 }
               });
@@ -250,7 +278,9 @@ exports.updateReturnStatus = async (req, res, next) => {
               } else {
                 await tx.companyInventory.create({
                   data: {
+                    productId: item.productId,
                     stockId: separatedStockId,
+                    batchId: item.batchId || (isScrap ? 'SCRAP' : 'HOLD'),
                     itemName: `${itemLabel} (${isScrap ? 'Damaged/Scrap' : 'Return Hold'})`,
                     quantity: item.quantity,
                     category: targetCategory,
@@ -265,7 +295,7 @@ exports.updateReturnStatus = async (req, res, next) => {
                   productId: item.productId,
                   type: 'ADJUSTMENT',
                   quantity: item.quantity,
-                  referenceId: ret.id,
+                  referenceId: ret.returnNo || ret.id,
                   notes: `[INVENTORY RECEIVE - ${dest}] Return ${ret.returnNo} routed to ${targetCategory} (${item.quantity} units, excluded from sellable stock)`
                 }
               });
@@ -303,21 +333,43 @@ exports.updateReturnStatus = async (req, res, next) => {
         }
       }
 
-      // Notify dealer if admin approved/rejected
-      if (req.user.role === 'ADMIN') {
+      // Notify dealer or delivery employee if admin approved/rejected
+      const recipientUserId = ret.dealer?.userId || ret.employeeUserId || null;
+      if (req.user.role === 'ADMIN' && recipientUserId) {
         await tx.notification.create({
           data: {
-            userId: ret.dealer.userId,
+            userId: recipientUserId,
             type: 'ACCOUNT_UPDATE',
             title: `Return Request ${status}`,
-            message: `Your return request ${ret.returnNo} has been ${status.toLowerCase()}. Remarks: ${notes || 'N/A'}`,
-            metadata: { returnId: ret.id, status }
+            message: `Return ${ret.returnNo} has been ${status.toLowerCase()}${dest ? ` -> ${dest.replace('_', ' ')}` : ''}. Remarks: ${notes || 'N/A'}`,
+            metadata: { returnId: ret.id, dispatchId: ret.dispatchId ? String(ret.dispatchId) : undefined, status }
           }
         });
       }
 
       return up;
     });
+
+    if (ret.type === 'DELIVERY_RETURN' && ret.dispatchId) {
+      const { recordWorkflowCalendarEvent } = require('../dispatches/dispatchAutomation.service');
+      const DispatchOrder = prisma.mongoose?.models?.DispatchOrder;
+      const dispatch = DispatchOrder ? await DispatchOrder.findById(ret.dispatchId).lean().catch(() => null) : null;
+      if (dispatch) {
+        recordWorkflowCalendarEvent({
+          eventType: 'RETURN_VERIFIED',
+          title: `Return ${status}: ${ret.returnNo}`,
+          description: `${dispatch.dispatchNo} • ${dest || status}`,
+          eventDate: new Date(),
+          dispatchId: dispatch._id,
+          invoiceId: dispatch.invoiceId,
+          customerName: dispatch.shopName || dispatch.customerName,
+          assignedEmployeeId: dispatch.assignedEmployeeId || null,
+          salespersonId: dispatch.salespersonId || null,
+          status: status === 'APPROVED' ? 'VERIFIED' : 'REJECTED',
+          createdBy: req.user.id
+        }).catch(() => {});
+      }
+    }
 
     if (status === 'APPROVED' && ret.dealer) {
       centralNotificationService.notifyCreditNoteIssued({

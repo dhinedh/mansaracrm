@@ -30,8 +30,10 @@ import {
   BarChart2,
   TrendingUp,
   Activity,
-  FileSpreadsheet
+  FileSpreadsheet,
+  RotateCcw
 } from 'lucide-react';
+import ReturnReceiveModal from '../../components/ReturnReceiveModal';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -83,6 +85,7 @@ export default function InventoryPage() {
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [showFGModal, setShowFGModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showReceiveReturnsModal, setShowReceiveReturnsModal] = useState(false);
 
   // Sales & Movement Report Modal State
   const [showReportModal, setShowReportModal] = useState(false);
@@ -490,13 +493,20 @@ export default function InventoryPage() {
     document.body.removeChild(link);
   };
 
+  // ── STRICT SEPARATION: FINISHED GOODS STOCK ONLY (NO RAW/HOLD/SCRAP) ──────
+  const finishedStocks = useMemo(() => {
+    return stocks.filter((item) => {
+      const catLower = String(item.category || '').toLowerCase().trim();
+      return !['return inspection hold', 'damaged / scrap', 'raw material', 'raw materials', 'packaging', 'packaging materials', 'wip'].includes(catLower)
+        && !catLower.includes('hold') && !catLower.includes('scrap') && !catLower.includes('raw');
+    });
+  }, [stocks]);
+
   // ── GROUPING LOGIC: ONE STOCK ITEM -> MULTIPLE BATCHES ──────────────────────
   const groupedStockItems = useMemo(() => {
     const map = {};
 
-    stocks.forEach((item, idx) => {
-      const catLower = String(item.category || '').toLowerCase().trim();
-      if (catLower === 'return inspection hold' || catLower === 'damaged / scrap') return;
+    finishedStocks.forEach((item, idx) => {
       const isLow = item.quantity <= (item.minQuantity || 10);
 
       // Filtering check
@@ -539,20 +549,20 @@ export default function InventoryPage() {
         converted
       };
     });
-  }, [stocks, search, filterLowStock, customConversionRates]);
+  }, [finishedStocks, search, filterLowStock, customConversionRates]);
 
   // Overall Total Multi-Unit Aggregations for Stats KPI Card
   const grandConverted = useMemo(() => {
     let totalPackets = 0;
-    stocks.forEach(s => {
+    finishedStocks.forEach(s => {
       const c = convertAllUnits(s.quantity, s.unit, customConversionRates);
       totalPackets += c.basePackets;
     });
     return convertAllUnits(totalPackets, 'Packets', customConversionRates);
-  }, [stocks, customConversionRates]);
+  }, [finishedStocks, customConversionRates]);
 
-  const lowStockCount = stocks.filter(s => s.quantity <= (s.minQuantity || 10)).length;
-  const totalBatchesCount = stocks.length;
+  const lowStockCount = finishedStocks.filter(s => s.quantity <= (s.minQuantity || 10)).length;
+  const totalBatchesCount = finishedStocks.length;
 
   // Multi-Unit Live Conversion Preview Component
   const MultiUnitConversionCard = ({ quantity, unit, customRates = customConversionRates, title = "Multi-Unit Auto Conversion (Live Reflecting)", onSelectUnit = null, activeUnit = null }) => {
@@ -621,15 +631,15 @@ export default function InventoryPage() {
             </div>
             <div>
               <h1 className="text-base sm:text-xl font-black tracking-tight leading-snug">
-                Central Stock & Batch Hub
+                Finished Stock Management & Batch Hub
               </h1>
               <p className="text-[11px] text-slate-300 sm:hidden">
-                Multi-unit auto-conversion & batch traceability
+                Finished sellable goods only (raw/hold stays in Inventories)
               </p>
             </div>
           </div>
           <p className="hidden sm:block text-xs text-slate-300">
-            Multi-Unit Measurement Auto-Conversion Engine: Add stock in any unit (Cartons, Numbers, Packets, Boxes, kg) and auto-reflect conversions across all connected modules.
+            Finished Goods Stock Only (Raw Materials, Return Hold & Scrap remain separated in Multi Inventory). Multi-unit conversions reflect across billing & FIFO dispatches.
           </p>
         </div>
 
@@ -657,6 +667,15 @@ export default function InventoryPage() {
           >
             <Boxes className="w-4 h-4 shrink-0" />
             <span className="truncate">+ FG Goods</span>
+          </button>
+
+          <button
+            onClick={() => setShowReceiveReturnsModal(true)}
+            className="px-3 py-2 bg-cyan-600 hover:bg-cyan-700 active:bg-cyan-800 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center space-x-1.5 cursor-pointer"
+            title="Receive Verified Saleable Returns directly into Finished Stock"
+          >
+            <RotateCcw className="w-4 h-4 shrink-0" />
+            <span className="truncate">Receive Returns</span>
           </button>
 
           <button
@@ -2213,6 +2232,16 @@ export default function InventoryPage() {
           </div>
         </div>
       )}
+
+      <ReturnReceiveModal
+        isOpen={showReceiveReturnsModal}
+        onClose={() => setShowReceiveReturnsModal(false)}
+        defaultMode="STOCK"
+        onSuccess={() => {
+          fetchStocks();
+          setMessage({ text: 'Return inspected and routed cleanly.', type: 'success' });
+        }}
+      />
     </div>
   );
 }
