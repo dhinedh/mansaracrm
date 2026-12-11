@@ -550,7 +550,7 @@ export default function AdminLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-[100dvh] bg-slate-50 flex">
       {/* Sidebar Nav (Only shown when not on Dashboard on desktop) */}
       {!isDashboard && (
         <aside className="hidden lg:flex lg:flex-col w-64 bg-white border-r border-slate-200 shrink-0 h-screen sticky top-0 overflow-hidden">
@@ -648,7 +648,7 @@ export default function AdminLayout() {
       )}
 
       {/* ── Main Content ── */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden h-screen">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden h-[100dvh]">
         {/* Top Header - Hidden on mobile UI as top navbar is replaced by downbar */}
         <header className="hidden lg:flex h-16 bg-white border-b border-slate-200 items-center justify-between px-6 z-10 shrink-0">
           <div className="flex items-center space-x-4">
@@ -706,7 +706,7 @@ export default function AdminLayout() {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 pb-24 lg:pb-8">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-6 md:p-8 pb-24 lg:pb-8">
           <Outlet />
         </main>
       </div>
@@ -714,91 +714,91 @@ export default function AdminLayout() {
       {/* ── Mobile Downbar (Bottom Navigation Bar) ── */}
       <nav 
         aria-label="Mobile Navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-2 py-1.5 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] px-1.5 pt-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] flex items-center justify-around"
       >
         {/* 1. Home */}
         <Link
           to="/admin/dashboard"
           onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 active:scale-95 ${
             isDashboard
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
           <div className={`p-1 rounded-lg transition-colors ${isDashboard ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Home className="w-5 h-5" />
+            <Home className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Home</span>
+          <span className="text-[9px] sm:text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">Home</span>
         </Link>
 
         {/* 2. Invoice Billing */}
         <Link
           to="/admin/price-simulator"
           onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 active:scale-95 ${
             isBillingActive
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
           <div className={`p-1 rounded-lg transition-colors ${isBillingActive ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Receipt className="w-5 h-5" />
+            <Receipt className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Invoice Billing</span>
+          <span className="text-[9px] sm:text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">Billing</span>
         </Link>
 
         {/* 3. Product and Stock Page */}
         <Link
           to="/admin/products"
           onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 active:scale-95 ${
             isProductStockActive
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
           <div className={`p-1 rounded-lg transition-colors ${isProductStockActive ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <ShoppingBag className="w-5 h-5" />
+            <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Product & Stock</span>
+          <span className="text-[9px] sm:text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">Products</span>
         </Link>
 
         {/* 4. Summary */}
         <Link
           to="/admin/reports"
           onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 active:scale-95 ${
             isSummaryActive
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
           <div className={`p-1 rounded-lg transition-colors ${isSummaryActive ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <BarChart3 className="w-5 h-5" />
+            <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Summary</span>
+          <span className="text-[9px] sm:text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">Summary</span>
         </Link>
 
         {/* 5. Menu Icon */}
         <button
           type="button"
           onClick={() => setMobileMenuOpen(prev => !prev)}
-          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer relative ${
+          className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer relative ${
             mobileMenuOpen
               ? 'text-rose-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
           <div className={`p-1 rounded-lg transition-colors relative ${mobileMenuOpen ? 'bg-rose-50 text-rose-600' : ''}`}>
-            <Menu className="w-5 h-5" />
+            <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
             {unreadNotifications > 0 && (
               <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
                 {unreadNotifications}
               </span>
             )}
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Menu</span>
+          <span className="text-[9px] sm:text-[10px] tracking-tight leading-none mt-1 truncate max-w-full">Menu</span>
         </button>
       </nav>
     </div>

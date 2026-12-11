@@ -891,49 +891,50 @@ export default function DealersPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+    <div className="space-y-3 sm:space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4">
         <div>
-          <h2 className="text-xl font-black text-slate-800 tracking-tight">Partner Dealers Directory</h2>
-          <p className="text-slate-500 text-xs">Manage verification pipeline, add details, and toggle dealer status.</p>
+          <h2 className="text-lg sm:text-xl font-black text-slate-800 tracking-tight">Partner Dealers Directory</h2>
+          <p className="text-slate-500 text-[11px] sm:text-xs">Tap any dealer to open their full profile &amp; assigned stores.</p>
         </div>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setShowDirectoryMap(!showDirectoryMap)}
-              className={`inline-flex items-center justify-center space-x-1.5 text-xs font-bold px-3 py-2.5 rounded-xl border transition-all cursor-pointer ${
-                showDirectoryMap
-                  ? 'bg-rose-50 border-rose-200 text-rose-700 font-black shadow-xs'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <MapPin className="w-4 h-4 shrink-0" />
-              <span className="truncate">{showDirectoryMap ? 'Hide Map' : 'Map Filter'}</span>
-            </button>
-            
-            <Link
-              to="/admin/agreement-templates"
-              className="inline-flex items-center justify-center space-x-1.5 bg-white border border-slate-200 text-slate-700 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50/50 text-xs font-bold px-3 py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
-            >
-              <FileSignature className="w-4 h-4 text-rose-500 shrink-0" />
-              <span className="truncate">Agreement Templates</span>
-            </Link>
-          </div>
+        <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5 sm:gap-2.5 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setShowDirectoryMap(!showDirectoryMap)}
+            className={`inline-flex items-center justify-center gap-1 text-[11px] sm:text-xs font-bold px-2 sm:px-3 py-2 sm:py-2.5 rounded-xl border transition-all cursor-pointer ${
+              showDirectoryMap
+                ? 'bg-rose-50 border-rose-200 text-rose-700 font-black shadow-xs'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="sm:hidden truncate">{showDirectoryMap ? 'Hide' : 'Map'}</span>
+            <span className="hidden sm:inline truncate">{showDirectoryMap ? 'Hide Map' : 'Map Filter'}</span>
+          </button>
+
+          <Link
+            to="/admin/agreement-templates"
+            className="inline-flex items-center justify-center gap-1 bg-white border border-slate-200 text-slate-700 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50/50 text-[11px] sm:text-xs font-bold px-2 sm:px-3 py-2 sm:py-2.5 rounded-xl shadow-xs transition-all cursor-pointer"
+          >
+            <FileSignature className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-500 shrink-0" />
+            <span className="sm:hidden truncate">Agreements</span>
+            <span className="hidden sm:inline truncate">Agreement Templates</span>
+          </Link>
 
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center justify-center space-x-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md shadow-rose-200 transition-all cursor-pointer w-full sm:w-auto"
+            className="inline-flex items-center justify-center gap-1 bg-rose-600 hover:bg-rose-700 text-white text-[11px] sm:text-xs font-bold px-2 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-sm shadow-rose-200 transition-all cursor-pointer"
           >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>Register Dealer</span>
+            <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span className="sm:hidden">Register</span>
+            <span className="hidden sm:inline">Register Dealer</span>
           </button>
         </div>
       </div>
 
       {/* Porridge Mixes Partner Banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-sm">
+      <div className="relative overflow-hidden rounded-xl sm:rounded-2xl border border-slate-200 bg-slate-950 shadow-sm">
         {/* Desktop Banner */}
         <div className="hidden sm:block relative h-44 md:h-48">
           <img
@@ -953,20 +954,22 @@ export default function DealersPage() {
             </p>
           </div>
         </div>
-        {/* Mobile Banner */}
+        {/* Mobile Banner (compact uncropped panorama + slim title strip so dealer list shows immediately below) */}
         <div className="sm:hidden flex flex-col bg-slate-950">
-          <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-gradient-to-r from-rose-950 to-slate-900">
-            <div>
-              <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 block">Dealer Range</span>
-              <h3 className="text-sm font-black text-white leading-tight">Porridge Mixes Collection</h3>
+          <div className="px-3 py-1.5 flex items-center justify-between gap-2 bg-gradient-to-r from-rose-950 to-slate-900">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 shrink-0">Porridge Mixes</span>
+              <span className="text-[10px] text-slate-300 truncate">• 5 Distributor SKUs</span>
             </div>
-            <span className="text-[10px] font-bold text-amber-200 bg-white/10 px-2 py-0.5 rounded-full">5 SKUs</span>
+            <span className="text-[9px] font-bold text-amber-200 bg-white/10 px-2 py-0.5 rounded-full shrink-0">Range</span>
           </div>
-          <img
-            src="/banners/porridge-mixes-mobile.png"
-            alt="Mansara Porridge Mixes Range"
-            className="w-full h-52 object-cover object-center"
-          />
+          <div className="w-full aspect-[21/9] bg-slate-900 overflow-hidden">
+            <img
+              src="/banners/porridge-mixes-desktop.png"
+              alt="Mansara Porridge Mixes Range"
+              className="w-full h-full object-cover object-right"
+            />
+          </div>
         </div>
       </div>
 
@@ -1000,49 +1003,51 @@ export default function DealersPage() {
       )}
 
       {/* Filter and search controls */}
-      <div className="flex flex-col sm:flex-row gap-4 bg-white p-4 border border-slate-150 rounded-2xl shadow-sm">
+      <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 bg-white p-2.5 sm:p-4 border border-slate-150 rounded-xl sm:rounded-2xl shadow-sm">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute left-3 sm:left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by company, dealer name, phone..."
+            placeholder="Search by company, dealer, phone..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none transition-all"
+            className="w-full pl-9 sm:pl-11 pr-3 sm:pr-4 py-1.5 sm:py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none transition-all"
           />
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-4 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none transition-all font-semibold text-slate-600 cursor-pointer"
-        >
-          <option value="">All Verification Status</option>
-          <option value="PENDING">Pending Approval</option>
-          <option value="APPROVED">Approved</option>
-          <option value="REJECTED">Rejected</option>
-          <option value="CLOSED">Closed Relationships</option>
-        </select>
-        <div className="flex items-center bg-slate-100 p-1 rounded-xl gap-1 shrink-0 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setViewMode('list')}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-              viewMode === 'list' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
-            }`}
+        <div className="flex items-center gap-2">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="flex-1 sm:flex-initial px-3 sm:px-4 py-1.5 sm:py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none transition-all font-semibold text-slate-600 cursor-pointer"
           >
-            <List className="w-3.5 h-3.5" />
-            <span>List</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('grid')}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-              viewMode === 'grid' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>Cards</span>
-          </button>
+            <option value="">All Status</option>
+            <option value="PENDING">Pending Approval</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="CLOSED">Closed</option>
+          </select>
+          <div className="flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl gap-0.5 sm:gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                viewMode === 'list' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>List</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                viewMode === 'grid' ? 'bg-white text-rose-600 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Cards</span>
+            </button>
+          </div>
         </div>
       </div>
 
