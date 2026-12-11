@@ -9,6 +9,7 @@ router.use(verifyToken);
 
 router.get('/admin', requireRole('ADMIN'), analyticsController.getAdminAnalytics);
 router.get('/executive-summary', requireRole('ADMIN'), analyticsController.getExecutiveSummary);
+router.get('/detailed-report', requireRole('ADMIN'), analyticsController.getDetailedReport);
 router.get('/dealer', requireRole('DEALER'), analyticsController.getDealerAnalytics);
 router.get('/consolidated-report', analyticsController.getConsolidatedReport);
 router.get('/consolidated-report/pdf', analyticsController.exportConsolidatedReportPdf);

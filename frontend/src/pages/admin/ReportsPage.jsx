@@ -28,8 +28,62 @@ import {
   Warehouse,
   Boxes,
   Truck,
-  Receipt
+  Receipt,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink
 } from 'lucide-react';
+
+function ResponsiveReportTable({
+  columns,
+  rows,
+  rowKey,
+  emptyMessage,
+  renderMobileCard
+}) {
+  if (!rows || rows.length === 0) {
+    return (
+      <div className="p-8 text-center text-slate-400 italic text-xs">
+        {emptyMessage || 'No records found'}
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="md:hidden divide-y divide-slate-100">
+        {rows.map((row, idx) => (
+          <div key={rowKey ? rowKey(row, idx) : idx} className="p-3.5 space-y-2 hover:bg-slate-50/40">
+            {renderMobileCard(row, idx)}
+          </div>
+        ))}
+      </div>
+      <div className="hidden md:block overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+              {columns.map((col, cIdx) => (
+                <th key={cIdx} className={`p-3 ${cIdx === 0 ? 'px-4' : ''} ${col.headerClassName || ''}`}>
+                  {col.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
+            {rows.map((row, idx) => (
+              <tr key={rowKey ? rowKey(row, idx) : idx} className="hover:bg-slate-50/30">
+                {columns.map((col, cIdx) => (
+                  <td key={cIdx} className={`p-3 ${cIdx === 0 ? 'px-4' : ''} ${col.cellClassName || ''}`}>
+                    {col.render(row, idx)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
 
 export default function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -38,6 +92,8 @@ export default function ReportsPage() {
   const [executiveSummary, setExecutiveSummary] = useState(null);
   const [executiveLoading, setExecutiveLoading] = useState(false);
   const [execDrillKey, setExecDrillKey] = useState('purchase'); // 'purchase' | 'raw' | 'stock' | 'transfers' | 'pl' | 'netpl'
+  const [activeSectorKey, setActiveSectorKey] = useState(null);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [detailsLoaded, setDetailsLoaded] = useState(false);
   const [returnsList, setReturnsList] = useState([]);
   const [returnsSummary, setReturnsSummary] = useState(null);
@@ -109,19 +165,14 @@ export default function ReportsPage() {
     }
   };
 
-  const fetchDetailedDatasets = async () => {
+  const fetchDetailedDatasets = async (force = false) => {
     setLoading(true);
     try {
-      const [invRes, stockRes, leadRes, visitRes, sampleRes, savedRes] = await Promise.all([
-        axios.get('/billing', { params: { limit: 1000 } }).catch(() => ({ data: { data: [] } })),
-        axios.get('/inventory/company').catch(() => ({ data: { data: [] } })),
-        axios.get('/crm/leads').catch(() => ({ data: { data: [] } })),
-        axios.get('/crm/visits').catch(() => ({ data: { data: [] } })),
-        axios.get('/crm/samples').catch(() => ({ data: { data: [] } })),
-        axios.get('/analytics/saved-reports').catch(() => ({ data: { data: [] } }))
-      ]);
-
-      const allInvoices = invRes.data?.data || [];
+      const res = await axios.get('/analytics/detailed-report', {
+        params: force ? { refresh: 'true' } : undefined
+      });
+      const payload = res.data?.data || {};
+      const allInvoices = payload.invoices || [];
       setInvoices(allInvoices);
 
       const zones = new Set();
@@ -134,11 +185,10 @@ export default function ReportsPage() {
       });
       setZonesList(Array.from(zones));
 
-      setInventory(stockRes.data?.data || []);
-      setLeads(leadRes.data?.data || []);
-      setVisits(visitRes.data?.data || []);
-      setSamples(sampleRes.data?.data || []);
-      setSavedReports(savedRes.data?.data || []);
+      setInventory(payload.inventory || []);
+      setLeads(payload.leads || []);
+      setVisits(payload.visits || []);
+      setSamples(payload.samples || []);
       setDetailsLoaded(true);
     } catch (err) {
       console.error('Failed to load report datasets', err);
@@ -149,15 +199,15 @@ export default function ReportsPage() {
 
   const fetchReportData = async () => {
     if (activeTab === 'executive') {
-      await fetchExecutiveSummary();
+      await fetchExecutiveSummary(true);
     } else if (activeTab === 'returns') {
-      await Promise.all([fetchExecutiveSummary(), fetchReturnsTab()]);
+      await Promise.all([fetchExecutiveSummary(true), fetchReturnsTab()]);
     } else if (activeTab === 'consolidated') {
       await fetchConsolidatedReport();
     } else if (activeTab === 'saved') {
       await fetchSavedReports();
     } else {
-      await fetchDetailedDatasets();
+      await fetchDetailedDatasets(true);
     }
   };
 
@@ -185,11 +235,15 @@ export default function ReportsPage() {
     }
   };
 
-  const fetchExecutiveSummary = async () => {
+  const fetchExecutiveSummary = async (force = false) => {
     setExecutiveLoading(true);
     try {
       const res = await axios.get('/analytics/executive-summary', {
-        params: { startDate: startDate || undefined, endDate: endDate || undefined }
+        params: {
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+          refresh: force ? 'true' : undefined
+        }
       });
       if (res.data?.success) setExecutiveSummary(res.data.data);
     } catch (err) {
@@ -245,6 +299,20 @@ export default function ReportsPage() {
   };
 
   const getCurrentReportData = () => {
+    if (activeTab === 'executive' && executiveSummary) {
+      const m = executiveSummary.sixCoreMetrics || {};
+      const headers = ['Category / Sector', 'Metric', 'Value', 'Details'];
+      const rows = [
+        ['Core 1', 'Purchase Log', `Rs ${m.purchaseLog?.totalFunds || 0}`, `${m.purchaseLog?.count || 0} POs, ${m.purchaseLog?.grnCount || 0} GRNs`],
+        ['Core 2', 'Raw Inventories', `${m.inventoriesProcessed?.inUnits || 0} IN / ${m.inventoriesProcessed?.outUnits || 0} OUT`, `${m.inventoriesProcessed?.rawMaterialSkus || 0} SKUs`],
+        ['Core 3', 'Stock Generated', `${m.stockGenerated?.currentFinishedStock || 0} Units`, `+${m.stockGenerated?.unitsGenerated || 0} Added`],
+        ['Core 4', 'Transfers & Orders', `${m.stockTransferredAndOrders?.transfersCount || 0} Dispatches`, `${m.stockTransferredAndOrders?.invoicesCount || 0} Invoices, ${m.stockTransferredAndOrders?.returnsCount || 0} Returns`],
+        ['Core 5', 'Monthly P/L', `Rs ${m.monthlyPL?.grossProfit || 0}`, `Revenue Rs ${m.monthlyPL?.revenue || 0} (${m.monthlyPL?.marginPercent || 0}%)`],
+        ['Core 6', 'Net P/L', `Rs ${m.netPL?.netProfit || 0}`, `OpEx Rs ${m.netPL?.operationalExpenses || 0} (${m.netPL?.outcome || ''})`],
+        ...(executiveSummary.sectors || []).map((s) => ['Sector', s.sector, s.value, s.metricLabel])
+      ];
+      return { type: 'EXECUTIVE_MD_SUMMARY', data: { headers, rows } };
+    }
     if (activeTab === 'consolidated') {
       return { 
         type: 'CONSOLIDATED', 
@@ -860,6 +928,30 @@ export default function ReportsPage() {
     downloadCsv(headers, rows, "crm_sample_conversion");
   };
 
+  const exportExecutiveCsv = () => {
+    if (!executiveSummary) return;
+    const m = executiveSummary.sixCoreMetrics || {};
+    const headers = ["Group", "Section", "Summary Value", "Details"];
+    const rows = [
+      ["Core Metric 1", "Purchase Log & Funds Associated", m.purchaseLog?.totalFunds || 0, `${m.purchaseLog?.count || 0} POs / ${m.purchaseLog?.grnCount || 0} GRNs`],
+      ["Core Metric 2", "Inventories (Raw Material)", `${m.inventoriesProcessed?.inUnits || 0} IN / ${m.inventoriesProcessed?.outUnits || 0} OUT`, `${m.inventoriesProcessed?.rawMaterialSkus || 0} SKUs / ${m.inventoriesProcessed?.returnHoldUnits || 0} Return Hold`],
+      ["Core Metric 3", "Stock Generated", m.stockGenerated?.currentFinishedStock || 0, `+${m.stockGenerated?.unitsGenerated || 0} Added in period`],
+      ["Core Metric 4", "Stock Transferred & Orders", m.stockTransferredAndOrders?.transfersCount || 0, `${m.stockTransferredAndOrders?.invoicesCount || 0} Invoices / ${m.stockTransferredAndOrders?.returnsCount || 0} Returns`],
+      ["Core Metric 5", "Monthly P/L (Gross)", m.monthlyPL?.grossProfit || 0, `Revenue ${m.monthlyPL?.revenue || 0} (${m.monthlyPL?.marginPercent || 0}%)`],
+      ["Core Metric 6", "Net P/L (After OpEx)", m.netPL?.netProfit || 0, `OpEx ${m.netPL?.operationalExpenses || 0} (${m.netPL?.outcome || ''})`],
+      ...(executiveSummary.sectors || []).map((s) => ["Sector Summary", s.sector, s.value, s.metricLabel])
+    ];
+    downloadCsv(headers, rows, "md_executive_hub_summary");
+  };
+
+  const exportSectorDetailCsv = (sectorKey) => {
+    const detail = executiveSummary?.sectorDetails?.[sectorKey];
+    if (!detail) return;
+    const headers = ["Item / Record", "Details", "Metric", "Status"];
+    const rows = (detail.rows || []).map((r) => [r.label, r.sub, r.metric, r.status]);
+    downloadCsv(headers, rows, `sector_${sectorKey}_report`);
+  };
+
   return (
     <div className="space-y-6">
       {/* Title */}
@@ -894,9 +986,24 @@ export default function ReportsPage() {
       {/* Global Filter Toolbar */}
       <div className="bg-white border border-slate-150 p-4 sm:p-5 rounded-2xl shadow-sm text-xs space-y-3 sm:space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-2.5">
-          <div className="flex items-center space-x-2 text-slate-800 font-bold">
-            <Filter className="w-4 h-4 text-rose-600" />
-            <span>REPORT FILTERS</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center space-x-2 text-slate-800 font-bold">
+              <Filter className="w-4 h-4 text-rose-600" />
+              <span>REPORT FILTERS</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMobileFilters((v) => !v)}
+              className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold text-[10px] cursor-pointer"
+            >
+              <span>{showMobileFilters ? 'Less Filters' : 'More Filters'}</span>
+              {(selectedZone || selectedDealerType) && (
+                <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9px]">
+                  {[selectedZone, selectedDealerType].filter(Boolean).length}
+                </span>
+              )}
+              {showMobileFilters ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {[
@@ -931,7 +1038,7 @@ export default function ReportsPage() {
               <input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-rose-500 font-medium" />
             </div>
           </div>
-          <div>
+          <div className={showMobileFilters ? 'block' : 'hidden sm:block'}>
             <label className="block text-[10px] font-bold text-slate-500 mb-1">Filter by Territory Zone</label>
             <div className="relative">
               <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -941,7 +1048,7 @@ export default function ReportsPage() {
               </select>
             </div>
           </div>
-          <div>
+          <div className={showMobileFilters ? 'block' : 'hidden sm:block'}>
             <label className="block text-[10px] font-bold text-slate-500 mb-1">Dealer Tier Type</label>
             <div className="relative">
               <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -954,10 +1061,10 @@ export default function ReportsPage() {
               </select>
             </div>
           </div>
-          <div className="flex items-end">
+          <div className={`flex items-end ${showMobileFilters ? 'col-span-2 sm:col-span-1' : 'hidden sm:flex'}`}>
             <button
               onClick={resetFilters}
-              className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm"
+              className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm cursor-pointer"
             >
               Clear Filters
             </button>
@@ -1006,17 +1113,28 @@ export default function ReportsPage() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-150 p-4 rounded-2xl shadow-sm">
             <div>
               <h3 className="font-black text-slate-800 text-sm">Executive Hub — Purchase, Inventory, Stock, Orders &amp; P/L</h3>
-              <p className="text-[11px] text-slate-500">MD &amp; Directors unified cockpit. Tap any of the 6 core metrics below to view its live records.</p>
+              <p className="text-[11px] text-slate-500">MD &amp; Directors unified cockpit. Tap any of the 6 core metrics or 9 sectors below for drill-down reports.</p>
             </div>
-            <button
-              type="button"
-              onClick={fetchExecutiveSummary}
-              disabled={executiveLoading}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer disabled:opacity-50 self-start sm:self-auto"
-            >
-              <RefreshCcw className={`w-3.5 h-3.5 ${executiveLoading ? 'animate-spin' : ''}`} />
-              <span>{executiveLoading ? 'Loading...' : 'Sync Window'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={exportExecutiveCsv}
+                disabled={!executiveSummary}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs cursor-pointer disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export MD CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fetchExecutiveSummary(true)}
+                disabled={executiveLoading}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCcw className={`w-3.5 h-3.5 ${executiveLoading ? 'animate-spin' : ''}`} />
+                <span>{executiveLoading ? 'Loading...' : 'Sync Window'}</span>
+              </button>
+            </div>
           </div>
 
           {executiveLoading && !executiveSummary ? (
@@ -1275,16 +1393,98 @@ export default function ReportsPage() {
               </div>
 
               <div className="bg-white border border-slate-150 p-4 sm:p-5 rounded-2xl shadow-sm space-y-3">
-                <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">Sector-Wise Executive Breakdown (9 Sectors)</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {(executiveSummary.sectors || []).map((s, idx) => (
-                    <div key={idx} className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col justify-between gap-1">
-                      <span className="text-[10px] font-black uppercase tracking-wider text-rose-600">{s.sector}</span>
-                      <span className="text-xs font-bold text-slate-800">{s.value}</span>
-                      <span className="text-[10px] text-slate-500">{s.metricLabel}</span>
-                    </div>
-                  ))}
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-black text-slate-800 text-xs uppercase tracking-wider">Sector-Wise Executive Breakdown (9 Sectors)</h4>
+                  <span className="text-[10px] font-semibold text-slate-400">Tap any sector for drill-down</span>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {(executiveSummary.sectors || []).map((s, idx) => {
+                    const sectorKey = s.key || s.sector.toLowerCase().replace(/[^a-z]/g, '');
+                    const isSelected = activeSectorKey === sectorKey;
+                    return (
+                      <button
+                        key={sectorKey || idx}
+                        type="button"
+                        onClick={() => setActiveSectorKey(isSelected ? null : sectorKey)}
+                        className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-1 ${
+                          isSelected
+                            ? 'bg-rose-50/70 border-rose-500 ring-2 ring-rose-100 shadow-sm'
+                            : 'bg-slate-50 border-slate-200/80 hover:border-rose-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-rose-600">{s.sector}</span>
+                          <span className="text-[9px] font-bold text-slate-400">{isSelected ? 'Open' : 'Drill-Down →'}</span>
+                        </div>
+                        <span className="text-xs font-bold text-slate-800">{s.value}</span>
+                        <span className="text-[10px] text-slate-500">{s.metricLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeSectorKey && executiveSummary.sectorDetails?.[activeSectorKey] && (
+                  <div className="mt-3 p-3.5 sm:p-4 rounded-2xl bg-slate-50 border border-rose-200 space-y-3 animate-fade-in">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-200 pb-2.5">
+                      <div>
+                        <span className="text-[9px] font-black uppercase tracking-wider text-rose-600 block">Sector Drill-Down Report</span>
+                        <h5 className="font-black text-slate-800 text-xs sm:text-sm">
+                          {executiveSummary.sectorDetails[activeSectorKey].title}
+                        </h5>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => exportSectorDetailCsv(activeSectorKey)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[10px] cursor-pointer"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>Export CSV</span>
+                        </button>
+                        {executiveSummary.sectorDetails[activeSectorKey].route && (
+                          <Link
+                            to={executiveSummary.sectorDetails[activeSectorKey].route}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px]"
+                          >
+                            <span>Open Module</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setActiveSectorKey(null)}
+                          className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          title="Close Sector Drill-Down"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {(executiveSummary.sectorDetails[activeSectorKey].rows || []).length === 0 ? (
+                      <p className="text-center text-slate-400 italic py-4 text-[11px]">
+                        No activity records found in this sector for the selected date window.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {executiveSummary.sectorDetails[activeSectorKey].rows.map((row, rIdx) => (
+                          <div key={rIdx} className="p-3 rounded-xl bg-white border border-slate-200/80 flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 truncate">{row.label}</p>
+                              <p className="text-[10px] text-slate-500 truncate">{row.sub}</p>
+                            </div>
+                            <div className="text-right shrink-0 space-y-0.5">
+                              <strong className="text-slate-900 block">{row.metric}</strong>
+                              <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[9px] font-black uppercase">
+                                {row.status}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -1428,42 +1628,41 @@ export default function ReportsPage() {
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="p-3 px-4">Product SKU</th>
-                      <th className="p-3">Product Name</th>
-                      <th className="p-3">Category</th>
-                      <th className="p-3 text-center">Units Sold</th>
-                      <th className="p-3 text-right">Net Value</th>
-                      <th className="p-3 text-right">Tax (GST)</th>
-                      <th className="p-3 text-center">Avg Margin</th>
-                      <th className="p-3 text-right">Total Sales</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                    {getProductWiseSales().length === 0 ? (
-                      <tr>
-                        <td colSpan="8" className="p-8 text-center text-slate-400 italic">No products sold in this date range</td>
-                      </tr>
-                    ) : (
-                      getProductWiseSales().map(p => (
-                        <tr key={p.productId} className="hover:bg-slate-50/30">
-                          <td className="p-3 px-4 font-mono font-bold text-rose-600">{p.sku}</td>
-                          <td className="p-3 font-bold text-slate-800">{p.name}</td>
-                          <td className="p-3 text-slate-500">{p.category}</td>
-                          <td className="p-3 text-center font-bold text-slate-700">{p.totalQty}</td>
-                          <td className="p-3 text-right">₹{p.revenue.toFixed(2)}</td>
-                          <td className="p-3 text-right">₹{p.tax.toFixed(2)}</td>
-                          <td className="p-3 text-center font-bold text-indigo-600">{p.avgMargin.toFixed(1)}%</td>
-                          <td className="p-3 text-right font-black text-slate-850">₹{p.totalSales.toFixed(2)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <ResponsiveReportTable
+                rows={getProductWiseSales()}
+                rowKey={(p) => p.productId}
+                emptyMessage="No products sold in this date range"
+                columns={[
+                  { label: 'Product SKU', cellClassName: 'font-mono font-bold text-rose-600', render: (p) => p.sku },
+                  { label: 'Product Name', cellClassName: 'font-bold text-slate-800', render: (p) => p.name },
+                  { label: 'Category', cellClassName: 'text-slate-500', render: (p) => p.category },
+                  { label: 'Units Sold', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-slate-700', render: (p) => p.totalQty },
+                  { label: 'Net Value', headerClassName: 'text-right', cellClassName: 'text-right', render: (p) => `₹${p.revenue.toFixed(2)}` },
+                  { label: 'Tax (GST)', headerClassName: 'text-right', cellClassName: 'text-right', render: (p) => `₹${p.tax.toFixed(2)}` },
+                  { label: 'Avg Margin', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-indigo-600', render: (p) => `${p.avgMargin.toFixed(1)}%` },
+                  { label: 'Total Sales', headerClassName: 'text-right', cellClassName: 'text-right font-black text-slate-850', render: (p) => `₹${p.totalSales.toFixed(2)}` }
+                ]}
+                renderMobileCard={(p) => (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-[10px] text-rose-600 block">{p.sku}</span>
+                        <p className="font-bold text-slate-800 truncate">{p.name}</p>
+                        <p className="text-[10px] text-slate-500">{p.category}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <strong className="text-sm font-black text-slate-900 block">₹{p.totalSales.toFixed(2)}</strong>
+                        <span className="text-[10px] font-bold text-indigo-600">{p.avgMargin.toFixed(1)}% margin</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-100 text-[10px] text-slate-600">
+                      <div>Units: <strong className="text-slate-800">{p.totalQty}</strong></div>
+                      <div>Net: <strong>₹{p.revenue.toFixed(0)}</strong></div>
+                      <div className="text-right">GST: <strong>₹{p.tax.toFixed(0)}</strong></div>
+                    </div>
+                  </>
+                )}
+              />
             </div>
           )}
 
@@ -1481,47 +1680,42 @@ export default function ReportsPage() {
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="p-3 px-4">Dealer Company</th>
-                      <th className="p-3">Tier Type</th>
-                      <th className="p-3">Contact Email/Phone</th>
-                      <th className="p-3 text-center">Bills Count</th>
-                      <th className="p-3 text-right">Tax (GST)</th>
-                      <th className="p-3 text-right">Total Amount</th>
-                      <th className="p-3 text-right">Collected</th>
-                      <th className="p-3 text-right">Outstanding</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                    {getDealerWiseSales().length === 0 ? (
-                      <tr>
-                        <td colSpan="8" className="p-8 text-center text-slate-400 italic">No sales recorded for dealers in this date range</td>
-                      </tr>
-                    ) : (
-                      getDealerWiseSales().map(d => (
-                        <tr key={d.dealerId} className="hover:bg-slate-50/30">
-                          <td className="p-3 px-4 font-bold text-slate-800">{d.companyName}</td>
-                          <td className="p-3">
-                            <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[9px] font-black">{d.dealerType}</span>
-                          </td>
-                          <td className="p-3 text-slate-400">
-                            <div>{d.email}</div>
-                            <div className="text-[10px] font-mono">{d.phone}</div>
-                          </td>
-                          <td className="p-3 text-center font-bold">{d.invoicesCount}</td>
-                          <td className="p-3 text-right text-slate-500">₹{d.tax.toFixed(2)}</td>
-                          <td className="p-3 text-right font-bold text-slate-800">₹{d.totalAmount.toFixed(2)}</td>
-                          <td className="p-3 text-right font-bold text-emerald-600">₹{d.collections.toFixed(2)}</td>
-                          <td className="p-3 text-right font-bold text-rose-600">₹{d.outstanding.toFixed(2)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <ResponsiveReportTable
+                rows={getDealerWiseSales()}
+                rowKey={(d) => d.dealerId}
+                emptyMessage="No sales recorded for dealers in this date range"
+                columns={[
+                  { label: 'Dealer Company', cellClassName: 'font-bold text-slate-800', render: (d) => d.companyName },
+                  { label: 'Tier Type', render: (d) => <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[9px] font-black">{d.dealerType}</span> },
+                  { label: 'Contact Email/Phone', cellClassName: 'text-slate-400', render: (d) => <><div>{d.email}</div><div className="text-[10px] font-mono">{d.phone}</div></> },
+                  { label: 'Bills Count', headerClassName: 'text-center', cellClassName: 'text-center font-bold', render: (d) => d.invoicesCount },
+                  { label: 'Tax (GST)', headerClassName: 'text-right', cellClassName: 'text-right text-slate-500', render: (d) => `₹${d.tax.toFixed(2)}` },
+                  { label: 'Total Amount', headerClassName: 'text-right', cellClassName: 'text-right font-bold text-slate-800', render: (d) => `₹${d.totalAmount.toFixed(2)}` },
+                  { label: 'Collected', headerClassName: 'text-right', cellClassName: 'text-right font-bold text-emerald-600', render: (d) => `₹${d.collections.toFixed(2)}` },
+                  { label: 'Outstanding', headerClassName: 'text-right', cellClassName: 'text-right font-bold text-rose-600', render: (d) => `₹${d.outstanding.toFixed(2)}` }
+                ]}
+                renderMobileCard={(d) => (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-800 truncate">{d.companyName}</p>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className="bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[9px] font-black">{d.dealerType}</span>
+                          <span className="text-[10px] text-slate-400 font-mono">{d.phone}</span>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <strong className="text-sm font-black text-slate-900 block">₹{d.totalAmount.toFixed(2)}</strong>
+                        <span className="text-[10px] text-slate-500">{d.invoicesCount} bills</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-100 text-[10px]">
+                      <div className="text-emerald-700 font-bold">Collected: ₹{d.collections.toFixed(2)}</div>
+                      <div className="text-right text-rose-600 font-bold">Due: ₹{d.outstanding.toFixed(2)}</div>
+                    </div>
+                  </>
+                )}
+              />
             </div>
           )}
 
@@ -1539,34 +1733,35 @@ export default function ReportsPage() {
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="p-3 px-4">Tier Type</th>
-                      <th className="p-3 text-center">Active Orders</th>
-                      <th className="p-3 text-right">Net Subtotal</th>
-                      <th className="p-3 text-right">GST Tax</th>
-                      <th className="p-3 text-right">Total Amount</th>
-                      <th className="p-3 text-right">Collections</th>
-                      <th className="p-3 text-right">Outstanding</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                    {getDistributorWiseSales().map(t => (
-                      <tr key={t.type} className="hover:bg-slate-50/30">
-                        <td className="p-3 px-4 font-bold text-slate-800">{t.type}</td>
-                        <td className="p-3 text-center font-bold">{t.count}</td>
-                        <td className="p-3 text-right">₹{t.subtotal.toFixed(2)}</td>
-                        <td className="p-3 text-right text-slate-500">₹{t.tax.toFixed(2)}</td>
-                        <td className="p-3 text-right font-black text-slate-800">₹{t.totalAmount.toFixed(2)}</td>
-                        <td className="p-3 text-right font-bold text-emerald-600">₹{t.collected.toFixed(2)}</td>
-                        <td className="p-3 text-right font-bold text-rose-600">₹{t.outstanding.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ResponsiveReportTable
+                rows={getDistributorWiseSales()}
+                rowKey={(t) => t.type}
+                emptyMessage="No distributor tier sales found"
+                columns={[
+                  { label: 'Tier Type', cellClassName: 'font-bold text-slate-800', render: (t) => t.type },
+                  { label: 'Active Orders', headerClassName: 'text-center', cellClassName: 'text-center font-bold', render: (t) => t.count },
+                  { label: 'Net Subtotal', headerClassName: 'text-right', render: (t) => `₹${t.subtotal.toFixed(2)}` },
+                  { label: 'GST Tax', headerClassName: 'text-right', cellClassName: 'text-right text-slate-500', render: (t) => `₹${t.tax.toFixed(2)}` },
+                  { label: 'Total Amount', headerClassName: 'text-right', cellClassName: 'text-right font-black text-slate-800', render: (t) => `₹${t.totalAmount.toFixed(2)}` },
+                  { label: 'Collections', headerClassName: 'text-right', cellClassName: 'text-right font-bold text-emerald-600', render: (t) => `₹${t.collected.toFixed(2)}` },
+                  { label: 'Outstanding', headerClassName: 'text-right', cellClassName: 'text-right font-bold text-rose-600', render: (t) => `₹${t.outstanding.toFixed(2)}` }
+                ]}
+                renderMobileCard={(t) => (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-black text-slate-800">{t.type}</p>
+                        <span className="text-[10px] text-slate-500">{t.count} orders</span>
+                      </div>
+                      <strong className="text-sm font-black text-slate-900">₹{t.totalAmount.toFixed(2)}</strong>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-100 text-[10px]">
+                      <div className="text-emerald-700 font-bold">Collected: ₹{t.collected.toFixed(2)}</div>
+                      <div className="text-right text-rose-600 font-bold">Due: ₹{t.outstanding.toFixed(2)}</div>
+                    </div>
+                  </>
+                )}
+              />
             </div>
           )}
 
@@ -1584,41 +1779,35 @@ export default function ReportsPage() {
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="p-3 px-4">Territory Zone</th>
-                      <th className="p-3 text-center">Active Dealers</th>
-                      <th className="p-3 text-center">Total Invoices</th>
-                      <th className="p-3 text-right">Subtotal Value</th>
-                      <th className="p-3 text-right">GST Tax</th>
-                      <th className="p-3 text-right">Total Sales Value</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                    {getTerritoryWiseSales().length === 0 ? (
-                      <tr>
-                        <td colSpan="6" className="p-8 text-center text-slate-400 italic">No sales mapped to territory zones</td>
-                      </tr>
-                    ) : (
-                      getTerritoryWiseSales().map(z => (
-                        <tr key={z.zone} className="hover:bg-slate-50/30">
-                          <td className="p-3 px-4 font-bold text-slate-850 flex items-center space-x-1.5">
-                            <MapPin className="w-3 h-3 text-rose-600" />
-                            <span>{z.zone}</span>
-                          </td>
-                          <td className="p-3 text-center font-bold text-slate-700">{z.dealersCount}</td>
-                          <td className="p-3 text-center font-bold text-slate-700">{z.invoicesCount}</td>
-                          <td className="p-3 text-right">₹{z.subtotal.toFixed(2)}</td>
-                          <td className="p-3 text-right text-slate-500">₹{z.tax.toFixed(2)}</td>
-                          <td className="p-3 text-right font-black text-rose-600">₹{z.totalAmount.toFixed(2)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <ResponsiveReportTable
+                rows={getTerritoryWiseSales()}
+                rowKey={(z) => z.zone}
+                emptyMessage="No sales mapped to territory zones"
+                columns={[
+                  { label: 'Territory Zone', cellClassName: 'font-bold text-slate-850 flex items-center space-x-1.5', render: (z) => <><MapPin className="w-3 h-3 text-rose-600" /><span>{z.zone}</span></> },
+                  { label: 'Active Dealers', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-slate-700', render: (z) => z.dealersCount },
+                  { label: 'Total Invoices', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-slate-700', render: (z) => z.invoicesCount },
+                  { label: 'Subtotal Value', headerClassName: 'text-right', render: (z) => `₹${z.subtotal.toFixed(2)}` },
+                  { label: 'GST Tax', headerClassName: 'text-right', cellClassName: 'text-right text-slate-500', render: (z) => `₹${z.tax.toFixed(2)}` },
+                  { label: 'Total Sales Value', headerClassName: 'text-right', cellClassName: 'text-right font-black text-rose-600', render: (z) => `₹${z.totalAmount.toFixed(2)}` }
+                ]}
+                renderMobileCard={(z) => (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-800 inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-rose-600" />
+                        {z.zone}
+                      </span>
+                      <strong className="text-sm font-black text-rose-600">₹{z.totalAmount.toFixed(2)}</strong>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-100 text-[10px] text-slate-600">
+                      <div>Dealers: <strong className="text-slate-800">{z.dealersCount}</strong></div>
+                      <div>Bills: <strong className="text-slate-800">{z.invoicesCount}</strong></div>
+                      <div className="text-right">GST: <strong>₹{z.tax.toFixed(0)}</strong></div>
+                    </div>
+                  </>
+                )}
+              />
             </div>
           )}
         </div>
@@ -1669,58 +1858,68 @@ export default function ReportsPage() {
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="p-3 px-4">Invoice No</th>
-                      <th className="p-3">Created Date</th>
-                      <th className="p-3">Due Date</th>
-                      <th className="p-3">Dealer Partner</th>
-                      <th className="p-3">Type</th>
-                      <th className="p-3 text-right">Outstanding Amount</th>
-                      <th className="p-3 text-center">Is Credit</th>
-                      <th className="p-3 text-center">Overdue Days</th>
-                      <th className="p-3 text-center">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                    {getOutstandingReport().length === 0 ? (
-                      <tr>
-                        <td colSpan="9" className="p-8 text-center text-slate-400 italic">No outstanding unpaid invoices found</td>
-                      </tr>
-                    ) : (
-                      getOutstandingReport().map(o => (
-                        <tr key={o.invoiceNo} className="hover:bg-slate-50/30">
-                          <td className="p-3 px-4 font-mono font-bold text-slate-800">{o.invoiceNo}</td>
-                          <td className="p-3 text-slate-400">{o.createdAt}</td>
-                          <td className="p-3 text-slate-500">{o.dueDate}</td>
-                          <td className="p-3 font-bold text-slate-800">{o.dealerName}</td>
-                          <td className="p-3">{o.dealerType}</td>
-                          <td className="p-3 text-right font-black text-rose-600">₹{o.totalAmount.toFixed(2)}</td>
-                          <td className="p-3 text-center">
-                            <span className={`px-1.5 py-0.2 rounded text-[8px] font-black border ${
-                              o.isCredit === 'YES' ? 'text-indigo-750 bg-indigo-50 border-indigo-100' : 'text-slate-500 bg-slate-50 border-slate-100'
-                            }`}>{o.isCredit}</span>
-                          </td>
-                          <td className="p-3 text-center font-bold">
-                            {o.daysOverdue > 0 ? (
-                              <span className="text-rose-600 font-extrabold animate-pulse bg-rose-50 px-2 py-0.5 rounded-full border border-rose-100">
-                                ⚠️ {o.daysOverdue} Days
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 font-semibold">—</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-center">
-                            <span className="text-[9px] font-black bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full uppercase">{o.status}</span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <ResponsiveReportTable
+                rows={getOutstandingReport()}
+                rowKey={(o) => o.invoiceNo}
+                emptyMessage="No outstanding unpaid invoices found"
+                columns={[
+                  { label: 'Invoice No', cellClassName: 'font-mono font-bold text-slate-800', render: (o) => o.invoiceNo },
+                  { label: 'Created Date', cellClassName: 'text-slate-400', render: (o) => o.createdAt },
+                  { label: 'Due Date', cellClassName: 'text-slate-500', render: (o) => o.dueDate },
+                  { label: 'Dealer Partner', cellClassName: 'font-bold text-slate-800', render: (o) => o.dealerName },
+                  { label: 'Type', render: (o) => o.dealerType },
+                  { label: 'Outstanding Amount', headerClassName: 'text-right', cellClassName: 'text-right font-black text-rose-600', render: (o) => `₹${o.totalAmount.toFixed(2)}` },
+                  {
+                    label: 'Is Credit',
+                    headerClassName: 'text-center',
+                    cellClassName: 'text-center',
+                    render: (o) => (
+                      <span className={`px-1.5 py-0.2 rounded text-[8px] font-black border ${
+                        o.isCredit === 'YES' ? 'text-indigo-750 bg-indigo-50 border-indigo-100' : 'text-slate-500 bg-slate-50 border-slate-100'
+                      }`}>{o.isCredit}</span>
+                    )
+                  },
+                  {
+                    label: 'Overdue Days',
+                    headerClassName: 'text-center',
+                    cellClassName: 'text-center font-bold',
+                    render: (o) => o.daysOverdue > 0 ? (
+                      <span className="text-rose-600 font-extrabold animate-pulse bg-rose-50 px-2 py-0.5 rounded-full border border-rose-100">
+                        ⚠️ {o.daysOverdue} Days
+                      </span>
+                    ) : <span className="text-slate-400 font-semibold">—</span>
+                  },
+                  {
+                    label: 'Status',
+                    headerClassName: 'text-center',
+                    cellClassName: 'text-center',
+                    render: (o) => <span className="text-[9px] font-black bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full uppercase">{o.status}</span>
+                  }
+                ]}
+                renderMobileCard={(o) => (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-slate-800 block">{o.invoiceNo}</span>
+                        <p className="font-bold text-slate-700 truncate">{o.dealerName}</p>
+                        <span className="text-[10px] text-slate-400">{o.dealerType} • Due {o.dueDate}</span>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <strong className="text-sm font-black text-rose-600 block">₹{o.totalAmount.toFixed(2)}</strong>
+                        <span className="text-[9px] font-black bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full uppercase">{o.status}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 text-[10px]">
+                      <span>Credit: <strong>{o.isCredit}</strong></span>
+                      {o.daysOverdue > 0 ? (
+                        <span className="text-rose-600 font-extrabold">⚠️ {o.daysOverdue} Days Overdue</span>
+                      ) : (
+                        <span className="text-slate-400">Created {o.createdAt}</span>
+                      )}
+                    </div>
+                  </>
+                )}
+              />
             </div>
           )}
 
@@ -1738,44 +1937,40 @@ export default function ReportsPage() {
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="p-3 px-4">Invoice No</th>
-                      <th className="p-3">Created Date</th>
-                      <th className="p-3">Payment Date</th>
-                      <th className="p-3">Dealer Partner</th>
-                      <th className="p-3">Type</th>
-                      <th className="p-3 text-right">Collected Amount</th>
-                      <th className="p-3">Payment Channel</th>
-                      <th className="p-3 text-center">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                    {getCollectionReport().length === 0 ? (
-                      <tr>
-                        <td colSpan="8" className="p-8 text-center text-slate-400 italic">No collections received in this date range</td>
-                      </tr>
-                    ) : (
-                      getCollectionReport().map(c => (
-                        <tr key={c.invoiceNo} className="hover:bg-slate-50/30">
-                          <td className="p-3 px-4 font-mono font-bold text-slate-800">{c.invoiceNo}</td>
-                          <td className="p-3 text-slate-400">{c.createdAt}</td>
-                          <td className="p-3 text-slate-500 font-bold text-slate-700">{c.paidAt}</td>
-                          <td className="p-3 font-bold text-slate-850">{c.dealerName}</td>
-                          <td className="p-3">{c.dealerType}</td>
-                          <td className="p-3 text-right font-black text-emerald-600">₹{c.totalAmount.toFixed(2)}</td>
-                          <td className="p-3 font-semibold text-slate-500">{c.paymentChannel}</td>
-                          <td className="p-3 text-center">
-                            <span className="text-[9px] font-black bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full uppercase">{c.status}</span>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <ResponsiveReportTable
+                rows={getCollectionReport()}
+                rowKey={(c) => c.invoiceNo}
+                emptyMessage="No collections received in this date range"
+                columns={[
+                  { label: 'Invoice No', cellClassName: 'font-mono font-bold text-slate-800', render: (c) => c.invoiceNo },
+                  { label: 'Created Date', cellClassName: 'text-slate-400', render: (c) => c.createdAt },
+                  { label: 'Payment Date', cellClassName: 'font-bold text-slate-700', render: (c) => c.paidAt },
+                  { label: 'Dealer Partner', cellClassName: 'font-bold text-slate-850', render: (c) => c.dealerName },
+                  { label: 'Type', render: (c) => c.dealerType },
+                  { label: 'Collected Amount', headerClassName: 'text-right', cellClassName: 'text-right font-black text-emerald-600', render: (c) => `₹${c.totalAmount.toFixed(2)}` },
+                  { label: 'Payment Channel', cellClassName: 'font-semibold text-slate-500', render: (c) => c.paymentChannel },
+                  { label: 'Status', headerClassName: 'text-center', cellClassName: 'text-center', render: (c) => <span className="text-[9px] font-black bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full uppercase">{c.status}</span> }
+                ]}
+                renderMobileCard={(c) => (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-slate-800 block">{c.invoiceNo}</span>
+                        <p className="font-bold text-slate-700 truncate">{c.dealerName}</p>
+                        <span className="text-[10px] text-slate-400">{c.dealerType} • Paid {c.paidAt}</span>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <strong className="text-sm font-black text-emerald-600 block">₹{c.totalAmount.toFixed(2)}</strong>
+                        <span className="text-[9px] font-black bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full uppercase">{c.status}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 text-[10px] text-slate-500">
+                      <span>Channel: <strong>{c.paymentChannel}</strong></span>
+                      <span>Created {c.createdAt}</span>
+                    </div>
+                  </>
+                )}
+              />
             </div>
           )}
         </div>
@@ -1869,41 +2064,56 @@ export default function ReportsPage() {
                   </button>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        <th className="p-3 px-4">SKU Code</th>
-                        <th className="p-3">Product Name</th>
-                        <th className="p-3">Category</th>
-                        <th className="p-3 text-center">Qty in Stock</th>
-                        <th className="p-3 text-center">Aging Days</th>
-                        <th className="p-3 text-center">Aging Status</th>
-                        <th className="p-3 text-right">Est. Asset Value</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                      {getStockAgingReport().map(i => (
-                        <tr key={i.sku} className="hover:bg-slate-50/30">
-                          <td className="p-3 px-4 font-mono font-bold text-rose-600">{i.sku}</td>
-                          <td className="p-3 font-bold text-slate-800">{i.name}</td>
-                          <td className="p-3 text-slate-500">{i.category}</td>
-                          <td className="p-3 text-center font-bold">{i.quantity}</td>
-                          <td className="p-3 text-center font-bold text-slate-500">{i.agingDays} Days</td>
-                          <td className="p-3 text-center">
-                            <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
-                              i.bracket.includes('Critical') ? 'bg-rose-50 text-rose-750 border-rose-100' :
-                              i.bracket.includes('Old') ? 'bg-amber-50 text-amber-800 border-amber-100' :
-                              i.bracket.includes('Mid') ? 'bg-indigo-55 bg-indigo-50 text-indigo-700 border border-indigo-100' :
-                              'bg-emerald-50 text-emerald-700 border-emerald-100'
-                            }`}>{i.bracket}</span>
-                          </td>
-                          <td className="p-3 text-right font-black text-slate-800">₹{i.totalValue.toFixed(2)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <ResponsiveReportTable
+                  rows={getStockAgingReport()}
+                  rowKey={(i) => i.sku}
+                  emptyMessage="No inventory aging items found"
+                  columns={[
+                    { label: 'SKU Code', cellClassName: 'font-mono font-bold text-rose-600', render: (i) => i.sku },
+                    { label: 'Product Name', cellClassName: 'font-bold text-slate-800', render: (i) => i.name },
+                    { label: 'Category', cellClassName: 'text-slate-500', render: (i) => i.category },
+                    { label: 'Qty in Stock', headerClassName: 'text-center', cellClassName: 'text-center font-bold', render: (i) => i.quantity },
+                    { label: 'Aging Days', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-slate-500', render: (i) => `${i.agingDays} Days` },
+                    {
+                      label: 'Aging Status',
+                      headerClassName: 'text-center',
+                      cellClassName: 'text-center',
+                      render: (i) => (
+                        <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
+                          i.bracket.includes('Critical') ? 'bg-rose-50 text-rose-750 border-rose-100' :
+                          i.bracket.includes('Old') ? 'bg-amber-50 text-amber-800 border-amber-100' :
+                          i.bracket.includes('Mid') ? 'bg-indigo-50 text-indigo-700 border border-indigo-100' :
+                          'bg-emerald-50 text-emerald-700 border-emerald-100'
+                        }`}>{i.bracket}</span>
+                      )
+                    },
+                    { label: 'Est. Asset Value', headerClassName: 'text-right', cellClassName: 'text-right font-black text-slate-800', render: (i) => `₹${i.totalValue.toFixed(2)}` }
+                  ]}
+                  renderMobileCard={(i) => (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-[10px] text-rose-600 block">{i.sku}</span>
+                          <p className="font-bold text-slate-800 truncate">{i.name}</p>
+                          <span className="text-[10px] text-slate-500">{i.category}</span>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <strong className="text-sm font-black text-slate-900 block">₹{i.totalValue.toFixed(2)}</strong>
+                          <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
+                            i.bracket.includes('Critical') ? 'bg-rose-50 text-rose-750 border-rose-100' :
+                            i.bracket.includes('Old') ? 'bg-amber-50 text-amber-800 border-amber-100' :
+                            i.bracket.includes('Mid') ? 'bg-indigo-50 text-indigo-700 border-indigo-100' :
+                            'bg-emerald-50 text-emerald-700 border-emerald-100'
+                          }`}>{i.bracket}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 text-[10px] text-slate-600">
+                        <span>Qty: <strong>{i.quantity}</strong></span>
+                        <span>Aging: <strong>{i.agingDays} Days</strong></span>
+                      </div>
+                    </>
+                  )}
+                />
               </div>
             </div>
           )}
@@ -1922,48 +2132,64 @@ export default function ReportsPage() {
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="p-3 px-4">Batch Number</th>
-                      <th className="p-3">Product Name</th>
-                      <th className="p-3 font-mono">SKU Code</th>
-                      <th className="p-3">Expiry Date</th>
-                      <th className="p-3 text-center">Remaining Days</th>
-                      <th className="p-3 text-center">Expiry Status</th>
-                      <th className="p-3 text-center">Batch Qty</th>
-                      <th className="p-3 text-right">Est Value</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                    {getExpiryReport().map(b => (
-                      <tr key={b.batchNo} className="hover:bg-slate-50/30">
-                        <td className="p-3 px-4 font-mono font-bold text-slate-800">{b.batchNo}</td>
-                        <td className="p-3 font-bold text-slate-800">{b.name}</td>
-                        <td className="p-3 font-mono text-slate-450">{b.sku}</td>
-                        <td className="p-3 font-semibold">{b.expiryDate}</td>
-                        <td className="p-3 text-center font-bold text-slate-650">
-                          {b.daysRemaining < 0 ? (
-                            <span className="text-rose-600">{Math.abs(b.daysRemaining)} Days ago</span>
-                          ) : (
-                            <span>{b.daysRemaining} Days</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-center">
-                          <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
-                            b.status === 'EXPIRED' ? 'bg-rose-50 text-rose-700 border-rose-100 font-extrabold animate-pulse' :
-                            b.status === 'EXPIRING SOON' ? 'bg-amber-55 bg-amber-50 text-amber-750 border-amber-100' :
-                            'bg-emerald-50 text-emerald-700 border-emerald-100'
-                          }`}>{b.status}</span>
-                        </td>
-                        <td className="p-3 text-center font-bold text-slate-700">{b.quantity}</td>
-                        <td className="p-3 text-right font-bold">₹{b.value.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <ResponsiveReportTable
+                rows={getExpiryReport()}
+                rowKey={(b) => b.batchNo}
+                emptyMessage="No batch expiry items found"
+                columns={[
+                  { label: 'Batch Number', cellClassName: 'font-mono font-bold text-slate-800', render: (b) => b.batchNo },
+                  { label: 'Product Name', cellClassName: 'font-bold text-slate-800', render: (b) => b.name },
+                  { label: 'SKU Code', headerClassName: 'font-mono', cellClassName: 'font-mono text-slate-450', render: (b) => b.sku },
+                  { label: 'Expiry Date', cellClassName: 'font-semibold', render: (b) => b.expiryDate },
+                  {
+                    label: 'Remaining Days',
+                    headerClassName: 'text-center',
+                    cellClassName: 'text-center font-bold text-slate-650',
+                    render: (b) => b.daysRemaining < 0 ? (
+                      <span className="text-rose-600">{Math.abs(b.daysRemaining)} Days ago</span>
+                    ) : <span>{b.daysRemaining} Days</span>
+                  },
+                  {
+                    label: 'Expiry Status',
+                    headerClassName: 'text-center',
+                    cellClassName: 'text-center',
+                    render: (b) => (
+                      <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
+                        b.status === 'EXPIRED' ? 'bg-rose-50 text-rose-700 border-rose-100 font-extrabold animate-pulse' :
+                        b.status === 'EXPIRING SOON' ? 'bg-amber-50 text-amber-750 border-amber-100' :
+                        'bg-emerald-50 text-emerald-700 border-emerald-100'
+                      }`}>{b.status}</span>
+                    )
+                  },
+                  { label: 'Batch Qty', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-slate-700', render: (b) => b.quantity },
+                  { label: 'Est Value', headerClassName: 'text-right', cellClassName: 'text-right font-bold', render: (b) => `₹${b.value.toFixed(2)}` }
+                ]}
+                renderMobileCard={(b) => (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-[10px] text-slate-700 block">{b.batchNo} • {b.sku}</span>
+                        <p className="font-bold text-slate-800 truncate">{b.name}</p>
+                        <span className="text-[10px] text-slate-500">Exp: {b.expiryDate}</span>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <strong className="text-sm font-black text-slate-900 block">₹{b.value.toFixed(2)}</strong>
+                        <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
+                          b.status === 'EXPIRED' ? 'bg-rose-50 text-rose-700 border-rose-100' :
+                          b.status === 'EXPIRING SOON' ? 'bg-amber-50 text-amber-750 border-amber-100' :
+                          'bg-emerald-50 text-emerald-700 border-emerald-100'
+                        }`}>{b.status}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 text-[10px] text-slate-600">
+                      <span>Qty: <strong>{b.quantity}</strong></span>
+                      <span className={b.daysRemaining < 0 ? 'text-rose-600 font-bold' : ''}>
+                        {b.daysRemaining < 0 ? `${Math.abs(b.daysRemaining)} Days ago` : `${b.daysRemaining} Days left`}
+                      </span>
+                    </div>
+                  </>
+                )}
+              />
             </div>
           )}
         </div>
@@ -2023,48 +2249,53 @@ export default function ReportsPage() {
                   </button>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        <th className="p-3 px-4">Date Created</th>
-                        <th className="p-3">Lead / Dealer Contact</th>
-                        <th className="p-3">Company / Store Name</th>
-                        <th className="p-3">Email Address</th>
-                        <th className="p-3">Phone</th>
-                        <th className="p-3 text-center">Status</th>
-                        <th className="p-3 text-center">Logged Visits</th>
-                        <th className="p-3 text-center">Samples Sent</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                      {getLeadConversionReport().length === 0 ? (
-                        <tr>
-                          <td colSpan="8" className="p-8 text-center text-slate-400 italic">No CRM leads recorded</td>
-                        </tr>
-                      ) : (
-                        getLeadConversionReport().map(l => (
-                          <tr key={l.name} className="hover:bg-slate-50/30">
-                            <td className="p-3 px-4 text-slate-400">{l.createdAt}</td>
-                            <td className="p-3 font-bold text-slate-850">{l.name}</td>
-                            <td className="p-3 font-semibold text-slate-700">{l.companyName}</td>
-                            <td className="p-3 text-slate-500 font-mono">{l.email}</td>
-                            <td className="p-3 text-slate-500 font-mono">{l.phone}</td>
-                            <td className="p-3 text-center">
-                              <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
-                                l.status === 'CONVERTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                l.status === 'LOST' ? 'bg-rose-50 text-rose-700 border-rose-100' :
-                                'bg-amber-50 text-amber-750 border-amber-100'
-                              }`}>{l.status}</span>
-                            </td>
-                            <td className="p-3 text-center font-bold text-indigo-650">{l.visits} Visits</td>
-                            <td className="p-3 text-center font-bold text-amber-600">{l.samples} Samples</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                <ResponsiveReportTable
+                  rows={getLeadConversionReport()}
+                  rowKey={(l, idx) => `${l.name}_${idx}`}
+                  emptyMessage="No CRM leads recorded"
+                  columns={[
+                    { label: 'Date Created', cellClassName: 'text-slate-400', render: (l) => l.createdAt },
+                    { label: 'Lead / Dealer Contact', cellClassName: 'font-bold text-slate-850', render: (l) => l.name },
+                    { label: 'Company / Store Name', cellClassName: 'font-semibold text-slate-700', render: (l) => l.companyName },
+                    { label: 'Email Address', cellClassName: 'text-slate-500 font-mono', render: (l) => l.email },
+                    { label: 'Phone', cellClassName: 'text-slate-500 font-mono', render: (l) => l.phone },
+                    {
+                      label: 'Status',
+                      headerClassName: 'text-center',
+                      cellClassName: 'text-center',
+                      render: (l) => (
+                        <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
+                          l.status === 'CONVERTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
+                          l.status === 'LOST' ? 'bg-rose-50 text-rose-700 border-rose-100' :
+                          'bg-amber-50 text-amber-750 border-amber-100'
+                        }`}>{l.status}</span>
+                      )
+                    },
+                    { label: 'Logged Visits', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-indigo-650', render: (l) => `${l.visits} Visits` },
+                    { label: 'Samples Sent', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-amber-600', render: (l) => `${l.samples} Samples` }
+                  ]}
+                  renderMobileCard={(l) => (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-800 truncate">{l.name}</p>
+                          <p className="text-[11px] font-semibold text-slate-600 truncate">{l.companyName}</p>
+                          <span className="text-[10px] text-slate-400 font-mono">{l.phone}</span>
+                        </div>
+                        <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase shrink-0 ${
+                          l.status === 'CONVERTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
+                          l.status === 'LOST' ? 'bg-rose-50 text-rose-700 border-rose-100' :
+                          'bg-amber-50 text-amber-750 border-amber-100'
+                        }`}>{l.status}</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-100 text-[10px] text-slate-500">
+                        <div>{l.createdAt}</div>
+                        <div className="text-center text-indigo-600 font-bold">{l.visits} Visits</div>
+                        <div className="text-right text-amber-600 font-bold">{l.samples} Samples</div>
+                      </div>
+                    </>
+                  )}
+                />
               </div>
             </div>
           )}
@@ -2107,42 +2338,32 @@ export default function ReportsPage() {
                   </button>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        <th className="p-3 px-4">Visit Date</th>
-                        <th className="p-3">Visitor/Rep</th>
-                        <th className="p-3">Lead Contact</th>
-                        <th className="p-3">Company Store Name</th>
-                        <th className="p-3">Purpose of Visit</th>
-                        <th className="p-3">Outcome Remarks</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                      {getVisitEfficiencyReport().length === 0 ? (
-                        <tr>
-                          <td colSpan="6" className="p-8 text-center text-slate-400 italic">No visit logs recorded</td>
-                        </tr>
-                      ) : (
-                        getVisitEfficiencyReport().map((v, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50/30">
-                            <td className="p-3 px-4 text-slate-400">{v.date}</td>
-                            <td className="p-3 font-bold text-slate-850">{v.visitorName}</td>
-                            <td className="p-3 font-semibold text-slate-800">{v.leadName}</td>
-                            <td className="p-3 text-slate-600">{v.companyName}</td>
-                            <td className="p-3 font-mono text-[10px]">{v.purpose}</td>
-                            <td className="p-3">
-                              <span className="text-slate-500 text-[11px] block max-w-sm truncate" title={v.outcome}>
-                                {v.outcome}
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                <ResponsiveReportTable
+                  rows={getVisitEfficiencyReport()}
+                  rowKey={(_, idx) => idx}
+                  emptyMessage="No visit logs recorded"
+                  columns={[
+                    { label: 'Visit Date', cellClassName: 'text-slate-400', render: (v) => v.date },
+                    { label: 'Visitor/Rep', cellClassName: 'font-bold text-slate-850', render: (v) => v.visitorName },
+                    { label: 'Lead Contact', cellClassName: 'font-semibold text-slate-800', render: (v) => v.leadName },
+                    { label: 'Company Store Name', cellClassName: 'text-slate-600', render: (v) => v.companyName },
+                    { label: 'Purpose of Visit', cellClassName: 'font-mono text-[10px]', render: (v) => v.purpose },
+                    { label: 'Outcome Remarks', render: (v) => <span className="text-slate-500 text-[11px] block max-w-sm truncate" title={v.outcome}>{v.outcome}</span> }
+                  ]}
+                  renderMobileCard={(v) => (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-800 truncate">{v.companyName}</p>
+                          <span className="text-[10px] text-slate-500">{v.leadName} • Rep: <strong>{v.visitorName}</strong></span>
+                        </div>
+                        <span className="text-[10px] text-slate-400 shrink-0">{v.date}</span>
+                      </div>
+                      <p className="text-[10px] font-mono text-indigo-600">{v.purpose}</p>
+                      <p className="text-[11px] text-slate-600">{v.outcome}</p>
+                    </>
+                  )}
+                />
               </div>
             </div>
           )}
@@ -2185,46 +2406,49 @@ export default function ReportsPage() {
                   </button>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        <th className="p-3 px-4">Distribution Date</th>
-                        <th className="p-3">Recipient Lead/Dealer</th>
-                        <th className="p-3 text-center">Unique Products</th>
-                        <th className="p-3 text-center">Total Quantity Sent</th>
-                        <th className="p-3 text-center">Conversion Status</th>
-                        <th className="p-3">Remarks / Notes</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                      {getSampleConversionReport().length === 0 ? (
-                        <tr>
-                          <td colSpan="6" className="p-8 text-center text-slate-400 italic">No sample distribution logs found</td>
-                        </tr>
-                      ) : (
-                        getSampleConversionReport().map((s, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50/30">
-                            <td className="p-3 px-4 text-slate-400">{s.date}</td>
-                            <td className="p-3 font-bold text-slate-850">{s.recipient}</td>
-                            <td className="p-3 text-center font-bold text-slate-750">{s.totalProducts} items</td>
-                            <td className="p-3 text-center font-bold text-indigo-600">{s.totalQty} units</td>
-                            <td className="p-3 text-center">
-                              <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
-                                s.status === 'CONVERTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
-                                s.status === 'REJECTED' ? 'bg-rose-50 text-rose-700 border-rose-100' :
-                                'bg-amber-50 text-amber-750 border-amber-100'
-                              }`}>{s.status}</span>
-                            </td>
-                            <td className="p-3 text-slate-400 font-medium">
-                              <span className="block max-w-sm truncate" title={s.notes}>{s.notes}</span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                <ResponsiveReportTable
+                  rows={getSampleConversionReport()}
+                  rowKey={(_, idx) => idx}
+                  emptyMessage="No sample distribution logs found"
+                  columns={[
+                    { label: 'Distribution Date', cellClassName: 'text-slate-400', render: (s) => s.date },
+                    { label: 'Recipient Lead/Dealer', cellClassName: 'font-bold text-slate-850', render: (s) => s.recipient },
+                    { label: 'Unique Products', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-slate-750', render: (s) => `${s.totalProducts} items` },
+                    { label: 'Total Quantity Sent', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-indigo-600', render: (s) => `${s.totalQty} units` },
+                    {
+                      label: 'Conversion Status',
+                      headerClassName: 'text-center',
+                      cellClassName: 'text-center',
+                      render: (s) => (
+                        <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase ${
+                          s.status === 'CONVERTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
+                          s.status === 'REJECTED' ? 'bg-rose-50 text-rose-700 border-rose-100' :
+                          'bg-amber-50 text-amber-750 border-amber-100'
+                        }`}>{s.status}</span>
+                      )
+                    },
+                    { label: 'Remarks / Notes', cellClassName: 'text-slate-400 font-medium', render: (s) => <span className="block max-w-sm truncate" title={s.notes}>{s.notes}</span> }
+                  ]}
+                  renderMobileCard={(s) => (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-800 truncate">{s.recipient}</p>
+                          <span className="text-[10px] text-slate-400">{s.date}</span>
+                        </div>
+                        <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border uppercase shrink-0 ${
+                          s.status === 'CONVERTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' :
+                          s.status === 'REJECTED' ? 'bg-rose-50 text-rose-700 border-rose-100' :
+                          'bg-amber-50 text-amber-750 border-amber-100'
+                        }`}>{s.status}</span>
+                      </div>
+                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 text-[10px]">
+                        <span>{s.totalProducts} items • <strong className="text-indigo-600">{s.totalQty} units</strong></span>
+                        <span className="text-slate-500 truncate max-w-[160px]">{s.notes}</span>
+                      </div>
+                    </>
+                  )}
+                />
               </div>
             </div>
           )}
@@ -2376,35 +2600,31 @@ export default function ReportsPage() {
                   <p className="text-slate-500 text-xs">Access historical report snapshots and export them as styled PDFs.</p>
                 </div>
                 
-                <div className="overflow-x-auto border border-slate-150 rounded-xl">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 text-slate-655 font-bold uppercase border-b border-slate-100">
-                        <th className="p-3">Report Title</th>
-                        <th className="p-3 text-center">Type</th>
-                        <th className="p-3 text-center">Saved Date</th>
-                        <th className="p-3">Generated By</th>
-                        <th className="p-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {savedReports.map((report) => (
-                        <tr key={report.id} className="border-b border-slate-50 hover:bg-slate-50/50">
-                          <td className="p-3">
-                            <strong className="text-slate-800 font-bold block">{report.title}</strong>
-                          </td>
-                          <td className="p-3 text-center">
-                            <span className="inline-flex px-2 py-0.5 rounded-full font-black text-[9px] uppercase border bg-slate-50 text-slate-700 border-slate-200">
-                              {report.type}
-                            </span>
-                          </td>
-                          <td className="p-3 text-center text-slate-500 font-semibold">
-                            {new Date(report.createdAt).toLocaleString('en-IN')}
-                          </td>
-                          <td className="p-3 text-slate-600 font-medium">
-                            {report.creatorName}
-                          </td>
-                          <td className="p-3 text-right space-x-2">
+                <div className="border border-slate-150 rounded-xl overflow-hidden">
+                  <ResponsiveReportTable
+                    rows={savedReports}
+                    rowKey={(report) => report.id}
+                    emptyMessage='No saved reports found. Click "Save Current View" on any report tab to save it for future reference.'
+                    columns={[
+                      { label: 'Report Title', render: (report) => <strong className="text-slate-800 font-bold block">{report.title}</strong> },
+                      {
+                        label: 'Type',
+                        headerClassName: 'text-center',
+                        cellClassName: 'text-center',
+                        render: (report) => (
+                          <span className="inline-flex px-2 py-0.5 rounded-full font-black text-[9px] uppercase border bg-slate-50 text-slate-700 border-slate-200">
+                            {report.type}
+                          </span>
+                        )
+                      },
+                      { label: 'Saved Date', headerClassName: 'text-center', cellClassName: 'text-center text-slate-500 font-semibold', render: (report) => new Date(report.createdAt).toLocaleString('en-IN') },
+                      { label: 'Generated By', cellClassName: 'text-slate-600 font-medium', render: (report) => report.creatorName },
+                      {
+                        label: 'Actions',
+                        headerClassName: 'text-right',
+                        cellClassName: 'text-right space-x-2',
+                        render: (report) => (
+                          <>
                             <button
                               onClick={() => setViewingSavedReport(report)}
                               className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg transition text-[10px] cursor-pointer"
@@ -2423,18 +2643,46 @@ export default function ReportsPage() {
                             >
                               Delete
                             </button>
-                          </td>
-                        </tr>
-                      ))}
-                      {savedReports.length === 0 && (
-                        <tr>
-                          <td colSpan="5" className="p-12 text-center text-slate-400 italic font-medium">
-                            No saved reports found. Click "Save Current View" on any report tab to save it for future reference.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
+                          </>
+                        )
+                      }
+                    ]}
+                    renderMobileCard={(report) => (
+                      <>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <strong className="text-slate-800 font-bold block truncate">{report.title}</strong>
+                            <span className="text-[10px] text-slate-500 block">
+                              By {report.creatorName} • {new Date(report.createdAt).toLocaleDateString('en-IN')}
+                            </span>
+                          </div>
+                          <span className="inline-flex px-2 py-0.5 rounded-full font-black text-[9px] uppercase border bg-slate-50 text-slate-700 border-slate-200 shrink-0">
+                            {report.type}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                          <button
+                            onClick={() => setViewingSavedReport(report)}
+                            className="flex-1 px-2.5 py-1.5 bg-slate-900 text-white font-bold rounded-lg text-[10px] cursor-pointer"
+                          >
+                            View
+                          </button>
+                          <button
+                            onClick={() => window.open(`/api/analytics/saved-reports/${report.id}/pdf`, '_blank')}
+                            className="flex-1 px-2.5 py-1.5 bg-rose-600 text-white font-bold rounded-lg text-[10px] cursor-pointer"
+                          >
+                            PDF
+                          </button>
+                          <button
+                            onClick={() => handleDeleteSavedReport(report.id)}
+                            className="px-2.5 py-1.5 bg-slate-100 text-slate-600 border border-slate-200 font-bold rounded-lg text-[10px] cursor-pointer"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  />
                 </div>
               </div>
             </div>

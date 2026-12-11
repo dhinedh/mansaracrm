@@ -1839,6 +1839,13 @@ const Beat = mongoose.model('Beat', BeatSchema, 'beats');
 const BeatAssignment = mongoose.model('BeatAssignment', BeatAssignmentSchema, 'beat_assignments');
 const BeatSession = mongoose.model('BeatSession', BeatSessionSchema, 'beat_sessions');
 
+OrderSchema.index({ createdAt: -1 });
+StockMovementSchema.index({ createdAt: -1 });
+StockTransferSchema.index({ createdAt: -1 });
+InvoiceSchema.index({ createdAt: -1, status: 1 });
+MarketingEventSchema.index({ startDate: 1, endDate: 1 });
+ReturnSchema.index({ createdAt: -1 });
+
 // Compile Models
 const User = mongoose.model('User', UserSchema, 'users');
 const Dealer = mongoose.model('Dealer', DealerSchema, 'dealers');
@@ -2007,6 +2014,10 @@ const GoodsReceiptNoteSchema = new Schema({
   },
   notes: { type: String }
 }, { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } });
+
+ExpenseSchema.index({ date: -1 });
+PurchaseOrderSchema.index({ createdAt: -1 });
+GoodsReceiptNoteSchema.index({ createdAt: -1 });
 
 const SavedReport = mongoose.model('SavedReport', SavedReportSchema, 'saved_reports');
 const Expense = mongoose.model('Expense', ExpenseSchema, 'expenses');
