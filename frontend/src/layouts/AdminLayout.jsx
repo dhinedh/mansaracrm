@@ -112,7 +112,6 @@ const getSalesMarketingMenuItems = (licensing) => {
     { name: 'Sales Executives', path: '/admin/sales-team', icon: Users, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Beats & Routes', path: '/admin/beats', icon: MapPin, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Beat Allocation', path: '/admin/beat-allocation', icon: Calendar, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
-    { name: 'Field Orders', path: '/admin/field-orders', icon: ShoppingCart, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Store Visits', path: '/admin/store-visits', icon: Truck, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Collections Ledger', path: '/admin/sales-collections', icon: Receipt, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
     { name: 'Approvals Hub', path: '/admin/sales-approvals', icon: ShieldCheck, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
@@ -214,8 +213,8 @@ function NavLink({ item, onLinkClick }) {
       to={item.path}
       onClick={onLinkClick}
       className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${isActive
-          ? 'bg-rose-50 text-rose-700 shadow-sm border border-rose-100/50 font-bold'
-          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+        ? 'bg-rose-50 text-rose-700 shadow-sm border border-rose-100/50 font-bold'
+        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
         }`}
     >
       <div className="flex items-center space-x-3">
@@ -240,8 +239,8 @@ function NavLinkEcom({ item, onLinkClick }) {
       to={item.path}
       onClick={onLinkClick}
       className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${isActive
-          ? 'bg-blue-50 text-blue-700 shadow-sm border border-blue-100/50 font-bold'
-          : 'text-slate-600 hover:bg-blue-50/40 hover:text-blue-800'
+        ? 'bg-blue-50 text-blue-700 shadow-sm border border-blue-100/50 font-bold'
+        : 'text-slate-600 hover:bg-blue-50/40 hover:text-blue-800'
         }`}
     >
       <div className="flex items-center space-x-3">
@@ -267,8 +266,8 @@ function NavGroup({ item, submenusOpen, toggleSubmenu, onLinkClick, forceOpen })
       <button
         onClick={() => toggleSubmenu(item.name)}
         className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 cursor-pointer ${isAnySubActive
-            ? 'bg-rose-50/70 text-rose-800 font-bold border border-rose-100/30 shadow-sm'
-            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          ? 'bg-rose-50/70 text-rose-800 font-bold border border-rose-100/30 shadow-sm'
+          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`}
       >
         <div className="flex items-center space-x-3">
@@ -288,8 +287,8 @@ function NavGroup({ item, submenusOpen, toggleSubmenu, onLinkClick, forceOpen })
                 to={sub.path}
                 onClick={onLinkClick}
                 className={`flex items-center space-x-3 px-3.5 py-2 rounded-lg font-medium text-xs transition-all duration-200 ${isSubActive
-                    ? 'bg-rose-50/50 text-rose-700 font-bold'
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                  ? 'bg-rose-50/50 text-rose-700 font-bold'
+                  : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
                   }`}
               >
                 <SubIcon className={`w-3.5 h-3.5 flex-shrink-0 ${isSubActive ? 'text-rose-600' : 'text-slate-400'}`} />
@@ -716,8 +715,8 @@ export default function AdminLayout() {
           to="/admin/dashboard"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${isDashboard
-              ? 'text-rose-600 font-bold'
-              : 'text-slate-500 hover:text-slate-800 font-medium'
+            ? 'text-rose-600 font-bold'
+            : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
         >
           <div className={`p-1.5 rounded-xl transition-colors ${isDashboard ? 'bg-rose-50 text-rose-600' : ''}`}>
@@ -731,8 +730,8 @@ export default function AdminLayout() {
           to="/admin/price-simulator"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${isBilling
-              ? 'text-rose-600 font-bold'
-              : 'text-slate-500 hover:text-slate-800 font-medium'
+            ? 'text-rose-600 font-bold'
+            : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
         >
           <div className={`p-1.5 rounded-xl transition-colors ${isBilling ? 'bg-rose-50 text-rose-600' : ''}`}>
@@ -746,8 +745,8 @@ export default function AdminLayout() {
           to="/admin/products"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${isProducts
-              ? 'text-rose-600 font-bold'
-              : 'text-slate-500 hover:text-slate-800 font-medium'
+            ? 'text-rose-600 font-bold'
+            : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
         >
           <div className={`p-1.5 rounded-xl transition-colors ${isProducts ? 'bg-rose-50 text-rose-600' : ''}`}>
@@ -761,8 +760,8 @@ export default function AdminLayout() {
           to="/admin/reports"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${isReports
-              ? 'text-rose-600 font-bold'
-              : 'text-slate-500 hover:text-slate-800 font-medium'
+            ? 'text-rose-600 font-bold'
+            : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
         >
           <div className={`p-1.5 rounded-xl transition-colors ${isReports ? 'bg-rose-50 text-rose-600' : ''}`}>
@@ -776,8 +775,8 @@ export default function AdminLayout() {
           type="button"
           onClick={() => setMobileMenuOpen(prev => !prev)}
           className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 cursor-pointer relative ${mobileMenuOpen
-              ? 'text-rose-600 font-bold'
-              : 'text-slate-500 hover:text-slate-800 font-medium'
+            ? 'text-rose-600 font-bold'
+            : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
         >
           <div className={`p-1.5 rounded-xl transition-colors relative ${mobileMenuOpen ? 'bg-rose-50 text-rose-600' : ''}`}>

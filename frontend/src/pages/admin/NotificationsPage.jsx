@@ -129,7 +129,7 @@ export default function NotificationsPage() {
       } else if (isMargin) {
         navigate('/admin/sales-approvals', { state: { marginRequestId: m.marginRequestId, activeTab: 'margins' } });
       } else if (n.type === 'ORDER_REQUEST' || m.actionType === 'ORDER_REQUEST' || m.fieldOrderId) {
-        navigate('/admin/field-orders', { state: { orderId: m.fieldOrderId, orderNumber: m.orderNumber } });
+        navigate('/admin/requests?tab=field', { state: { orderId: m.fieldOrderId, orderNumber: m.orderNumber } });
       } else if (m.actionType === 'STORE_VISIT' || m.actionType === 'VISIT_CHECKOUT' || m.actionType === 'BEAT_VISIT' || m.visitId) {
         navigate('/admin/store-visits', { state: { visitId: m.visitId } });
       } else if (m.actionType === 'NEW_STORE_LEAD' || m.actionType === 'STOCK_AUDIT' || m.actionType === 'STOCK_ADJUSTMENT') {

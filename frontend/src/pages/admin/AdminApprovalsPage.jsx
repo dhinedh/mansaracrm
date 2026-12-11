@@ -1,12 +1,12 @@
 // src/pages/admin/AdminApprovalsPage.jsx
 import React, { useState, useEffect, useMemo } from 'react';
-import { useLocation, Link } from 'react-router-dom';
+import { useLocation, Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
   CheckCircle2, XCircle, Clock, AlertCircle, 
   DollarSign, FileText, ShoppingBag, Check, X, ArrowRight,
   Download, Printer, Edit3, Eye, Search, Filter, Store, Building2, User,
-  Calendar, Hash, Sparkles, MessageSquare, Trash2
+  Calendar, Hash, Sparkles, MessageSquare, Trash2, Truck
 } from 'lucide-react';
 import WhatsAppShareModal from '../../components/WhatsAppShareModal';
 import {
@@ -19,7 +19,12 @@ import {
 
 export default function AdminApprovalsPage() {
   const location = useLocation();
-  const [activeTab, setActiveTab] = useState('quotations'); // Default to requested quotations / invoice requests tab
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = ['quotations', 'margins', 'amendments'].includes(searchParams.get('tab'))
+    ? searchParams.get('tab')
+    : 'quotations';
+  const [activeTab, setActiveTab] = useState(initialTab);
+  const [orderRequestsPendingCount, setOrderRequestsPendingCount] = useState(0);
   const [approvalsData, setApprovalsData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState({ text: '', type: '' });
@@ -118,7 +123,22 @@ export default function AdminApprovalsPage() {
   };
 
   useEffect(() => {
+    const t = searchParams.get('tab');
+    if (['quotations', 'margins', 'amendments'].includes(t) && t !== activeTab) {
+      setActiveTab(t);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     fetchApprovals();
+    Promise.all([
+      axios.get('/field-sales/admin/orders', { params: { status: 'PENDING' } }).catch(() => ({ data: null })),
+      axios.get('/requests', { params: { status: 'PENDING' } }).catch(() => ({ data: null }))
+    ]).then(([fRes, rRes]) => {
+      const fCount = fRes.data?.data?.pendingOrdersCount || (fRes.data?.data?.orders || []).filter(o => o.status === 'PENDING').length || 0;
+      const rCount = (rRes.data?.data || []).length;
+      setOrderRequestsPendingCount(fCount + rCount);
+    });
     axios.get('/billing/settings')
       .then(res => {
         if (res.data?.success && res.data.data) {
@@ -597,27 +617,33 @@ export default function AdminApprovalsPage() {
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <Link
             to="/admin/requests"
-            className="text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition"
+            className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition"
           >
-            Go to Order Requests →
+            <Truck className="w-3.5 h-3.5 text-rose-600" />
+            <span>Order Requests</span>
+            {orderRequestsPendingCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                {orderRequestsPendingCount} Pending
+              </span>
+            )}
           </Link>
           <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-            {pendingQuotationsCount} Pending Invoicing Requests
+            {pendingQuotationsCount} Pending Invoicing
           </span>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+      <div className="flex overflow-x-auto snap-x items-center gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
-          onClick={() => setActiveTab('quotations')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          onClick={() => { setActiveTab('quotations'); setSearchParams({ tab: 'quotations' }); }}
+          className={`snap-start whitespace-nowrap shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'quotations' ? 'bg-rose-600 text-white shadow-md shadow-rose-600/20' : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
           <FileText className="w-4 h-4" />
-          <span>Requested Quotations / Invoices ({quotations.length})</span>
+          <span>Quotations / Invoices ({quotations.length})</span>
           {pendingQuotationsCount > 0 && (
             <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
               activeTab === 'quotations' ? 'bg-white text-rose-700' : 'bg-rose-600 text-white'
@@ -629,8 +655,8 @@ export default function AdminApprovalsPage() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('margins')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          onClick={() => { setActiveTab('margins'); setSearchParams({ tab: 'margins' }); }}
+          className={`snap-start whitespace-nowrap shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'margins' ? 'bg-rose-600 text-white shadow-md shadow-rose-600/20' : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -640,13 +666,13 @@ export default function AdminApprovalsPage() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('amendments')}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+          onClick={() => { setActiveTab('amendments'); setSearchParams({ tab: 'amendments' }); }}
+          className={`snap-start whitespace-nowrap shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
             activeTab === 'amendments' ? 'bg-rose-600 text-white shadow-md shadow-rose-600/20' : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
           <ShoppingBag className="w-4 h-4" />
-          <span>Amendments & Returns ({amendments.length})</span>
+          <span>Order Amendments ({amendments.length})</span>
         </button>
       </div>
 
@@ -975,6 +1001,27 @@ export default function AdminApprovalsPage() {
       {/* ─── TAB 1: MARGINS ─────────────────────────────────────────────────── */}
       {activeTab === 'margins' && (
         <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+          <div className="md:hidden divide-y divide-slate-100 text-xs">
+            {margins.length === 0 ? (
+              <div className="p-8 text-center text-slate-400">No margin requests in queue.</div>
+            ) : margins.map((m) => (
+              <div key={m._id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <strong className="text-slate-800 block truncate">{m.store?.name || m.dealer?.companyName || 'Store Request'}</strong>
+                    <span className="text-[11px] text-slate-500">{m.salesperson?.name || 'Field Sales Rep'} • {m.product?.name || 'All Products'}</span>
+                  </div>
+                  <span className="font-mono font-black text-rose-600 text-sm shrink-0">{m.marginPercent}%</span>
+                </div>
+                {m.remarks && <p className="text-[11px] text-amber-700 bg-amber-50 px-2 py-1 rounded-lg">“{m.remarks}”</p>}
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => handleReviewMargin(m._id, 'APPROVED', m.marginPercent)} className="flex-1 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-xl">Approve</button>
+                  <button type="button" onClick={() => handleReviewMargin(m._id, 'REJECTED')} className="flex-1 py-2 bg-rose-50 text-rose-700 border border-rose-200 font-bold rounded-xl">Reject</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase font-black text-[10px] tracking-wider border-b border-slate-200">
               <tr>
@@ -1037,12 +1084,37 @@ export default function AdminApprovalsPage() {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
-      {/* ─── TAB 3: AMENDMENTS & RETURNS ────────────────────────────────────── */}
+      {/* ─── TAB 3: ORDER AMENDMENTS ──────────────────────────────────────── */}
       {activeTab === 'amendments' && (
         <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">
+          <div className="md:hidden divide-y divide-slate-100 text-xs">
+            {amendments.length === 0 ? (
+              <div className="p-8 text-center text-slate-400">No order amendments in queue.</div>
+            ) : amendments.map((a) => (
+              <div key={a._id} className="p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-slate-800">{a.referenceNo}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    a.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' :
+                    a.status === 'REJECTED' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'
+                  }`}>{a.status}</span>
+                </div>
+                <p className="text-[11px] font-semibold text-slate-700">{a.requestType} • {a.salespersonId?.name || 'Sales Officer'}</p>
+                {a.reason && <p className="text-[11px] text-slate-500">{a.reason}</p>}
+                {a.status === 'PENDING' && (
+                  <div className="flex gap-2 pt-1">
+                    <button type="button" onClick={() => handleReviewAmendment(a._id, 'APPROVED')} className="flex-1 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold rounded-xl">Approve</button>
+                    <button type="button" onClick={() => handleReviewAmendment(a._id, 'REJECTED')} className="flex-1 py-2 bg-rose-50 text-rose-700 border border-rose-200 font-bold rounded-xl">Reject</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 uppercase font-black text-[10px] tracking-wider border-b border-slate-200">
               <tr>
@@ -1103,6 +1175,7 @@ export default function AdminApprovalsPage() {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

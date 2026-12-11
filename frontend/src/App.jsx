@@ -53,7 +53,6 @@ const AdminBeatAllocationPage = lazy(() => import('./pages/admin/AdminBeatAlloca
 const AdminApprovalsPage = lazy(() => import('./pages/admin/AdminApprovalsPage'));
 const AdminDarAuditPage = lazy(() => import('./pages/admin/AdminDarAuditPage'));
 const AdminCompetitorsPage = lazy(() => import('./pages/admin/AdminCompetitorsPage'));
-const AdminFieldOrdersPage = lazy(() => import('./pages/admin/AdminFieldOrdersPage'));
 const AdminCollectionsPage = lazy(() => import('./pages/admin/AdminCollectionsPage'));
 const AdminSalesPerformancePage = lazy(() => import('./pages/admin/AdminSalesPerformancePage'));
 const MarketingCalendarPage = lazy(() => import('./pages/marketing/MarketingCalendarPage'));
@@ -402,11 +401,7 @@ export default function App() {
               <AdminCompetitorsPage />
             </ProtectedRoute>
           } />
-          <Route path="field-orders" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
-              <AdminFieldOrdersPage />
-            </ProtectedRoute>
-          } />
+          <Route path="field-orders" element={<Navigate to="/admin/requests?tab=field" replace />} />
           <Route path="sales-collections" element={
             <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER']}>
               <AdminCollectionsPage />

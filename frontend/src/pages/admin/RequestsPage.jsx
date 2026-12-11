@@ -1,6 +1,6 @@
 // src/pages/admin/RequestsPage.jsx
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { 
   FileText, 
@@ -31,16 +31,29 @@ import {
   MapPin,
   Check,
   Send,
-  PackageCheck
+  PackageCheck,
+  Download,
+  ShieldCheck
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
+
+const HANDOVER_CHANNELS = [
+  { id: 'COMPANY_PERSON', label: 'Company Person' },
+  { id: 'COURIER_PARCEL', label: 'Courier / Parcel' },
+  { id: 'THIRD_PARTY', label: 'Third Party' },
+  { id: 'ECOMMERCE', label: 'E-Commerce' }
+];
 
 export default function RequestsPage() {
   const { user } = useAuthStore();
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'B2B_MANAGER';
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Primary Top Channel: 'FIELD_SALES' (Retail Store Orders) vs 'DEALER_PO' (Dealer Purchase Orders)
-  const [requestSource, setRequestSource] = useState('FIELD_SALES');
+  const initialSource = searchParams.get('tab') === 'dealer' ? 'DEALER_PO' : 'FIELD_SALES';
+  const [requestSource, setRequestSource] = useState(initialSource);
+  const [approvalsPendingCount, setApprovalsPendingCount] = useState(0);
+  const [dealerPendingCount, setDealerPendingCount] = useState(0);
 
   // ─── FIELD SALES ORDERS STATE ──────────────────────────────────────────────
   const [fieldOrders, setFieldOrders] = useState([]);
@@ -64,8 +77,14 @@ export default function RequestsPage() {
     type: '', // 'APPROVE' | 'DISPATCH' | 'DELIVER' | 'REJECT'
     order: null,
     notes: '',
+    handoverMode: 'COMPANY_PERSON',
     dispatchDetails: ''
   });
+
+  // Dealer Admin Dispatch Dialog states
+  const [dispatchNotes, setDispatchNotes] = useState('');
+  const [dealerHandoverMode, setDealerHandoverMode] = useState('COMPANY_PERSON');
+  const [dealerHandoverRef, setDealerHandoverRef] = useState('');
 
   // ─── DEALER PO STATE ───────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState(isAdmin ? 'pending' : 'create');
@@ -87,7 +106,6 @@ export default function RequestsPage() {
   const [showDetailModal, setShowDetailModal] = useState(false);
 
   // Dealer Admin Dispatch Dialog states
-  const [dispatchNotes, setDispatchNotes] = useState('');
   const [showDispatchModal, setShowDispatchModal] = useState(false);
   const [dispatchRequestId, setDispatchRequestId] = useState(null);
   const [dispatching, setDispatching] = useState(false);
@@ -125,10 +143,59 @@ export default function RequestsPage() {
   };
 
   useEffect(() => {
+    const t = searchParams.get('tab');
+    if (t === 'dealer' && requestSource !== 'DEALER_PO') setRequestSource('DEALER_PO');
+    else if (t === 'field' && requestSource !== 'FIELD_SALES') setRequestSource('FIELD_SALES');
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    // Fetch sibling counts once cleanly so badges show accurate queues across hubs
+    Promise.all([
+      axios.get('/field-sales/admin/approvals').catch(() => ({ data: null })),
+      axios.get('/requests', { params: { status: 'PENDING' } }).catch(() => ({ data: null }))
+    ]).then(([appRes, reqRes]) => {
+      if (appRes.data?.success && appRes.data.data) {
+        const d = appRes.data.data;
+        const pQuotes = (d.quotations || []).filter(q => q.status === 'PENDING_APPROVAL').length;
+        const pMargins = (d.margins || []).length;
+        const pAmends = (d.amendments || []).filter(a => a.status === 'PENDING').length;
+        setApprovalsPendingCount(pQuotes + pMargins + pAmends);
+      }
+      if (reqRes.data?.data) {
+        setDealerPendingCount(reqRes.data.data.length);
+      }
+    });
+  }, [isAdmin]);
+
+  useEffect(() => {
     if (isAdmin && requestSource === 'FIELD_SALES') {
       fetchFieldOrders();
     }
   }, [fieldStatusFilter, requestSource, isAdmin]);
+
+  const handleExportFieldOrdersCsv = () => {
+    if (!fieldOrders.length) return;
+    const headers = ['Order No', 'Date', 'Salesperson', 'Retail Store', 'Dealer', 'Items Count', 'Total Amount (INR)', 'Payment Method', 'Status'];
+    const rows = fieldOrders.map(o => [
+      `"${o.orderNumber || ''}"`,
+      `"${new Date(o.createdAt).toLocaleDateString('en-IN')}"`,
+      `"${o.salespersonName || o.salespersonId?.name || 'Sales Officer'}"`,
+      `"${(o.storeName || o.storeId?.name || 'Store').replace(/"/g, '""')}"`,
+      `"${(o.dealerId?.companyName || 'Dealer').replace(/"/g, '""')}"`,
+      o.items?.length || 0,
+      o.totalAmount || 0,
+      `"${o.paymentMethod || 'NONE'}"`,
+      `"${o.status}"`
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const link = document.createElement('a');
+    link.setAttribute('href', encodeURI(csvContent));
+    link.setAttribute('download', `Retail_Store_Orders_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   const handleFieldSearchSubmit = (e) => {
     e.preventDefault();
@@ -170,7 +237,8 @@ export default function RequestsPage() {
       type,
       order,
       notes: '',
-      dispatchDetails: type === 'DISPATCH' ? 'Dispatched via Direct Van / Delivery Agent' : ''
+      handoverMode: 'COMPANY_PERSON',
+      dispatchDetails: ''
     });
   };
 
@@ -402,8 +470,10 @@ export default function RequestsPage() {
     e.preventDefault();
     setDispatching(true);
     try {
+      const handoverSummary = `[Handover: ${dealerHandoverMode}${dealerHandoverRef.trim() ? ` | ${dealerHandoverRef.trim()}` : ''}]`;
+      const combinedNotes = [handoverSummary, dispatchNotes.trim()].filter(Boolean).join(' ');
       const res = await axios.post(`/requests/${dispatchRequestId}/dispatch`, {
-        notes: dispatchNotes,
+        notes: combinedNotes,
         items: dispatchItems.map(i => ({
           productId: i.productId,
           quantity: i.quantity,
@@ -413,6 +483,7 @@ export default function RequestsPage() {
       if (res.data.success) {
         setMessage({ text: 'Request approved & dispatched! B2B Invoice generated.', type: 'success' });
         setShowDispatchModal(false);
+        setDealerHandoverRef('');
         fetchRequests();
       } else {
         alert(res.data.message || 'Dispatch failed');
@@ -728,7 +799,7 @@ export default function RequestsPage() {
     return (
       <div className="space-y-6 animate-fade-in">
         {/* KPI Stats Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs">
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider">Total Store Orders</span>
@@ -805,9 +876,9 @@ export default function RequestsPage() {
               ))}
             </div>
 
-            {/* Search Box */}
-            <form onSubmit={handleFieldSearchSubmit} className="flex items-center gap-2">
-              <div className="relative flex-1 md:w-72">
+            {/* Search Box + CSV Export */}
+            <form onSubmit={handleFieldSearchSubmit} className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[180px] md:w-64">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -822,6 +893,15 @@ export default function RequestsPage() {
                 className="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors"
               >
                 Search
+              </button>
+              <button
+                type="button"
+                onClick={handleExportFieldOrdersCsv}
+                disabled={!fieldOrders.length}
+                className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>CSV</span>
               </button>
             </form>
           </div>
@@ -1086,9 +1166,15 @@ export default function RequestsPage() {
         {isAdmin && (
           <Link
             to="/admin/sales-approvals"
-            className="text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition self-start sm:self-auto shrink-0"
+            className="inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-200 transition self-start sm:self-auto shrink-0"
           >
-            Go to Approvals Hub (Quotations &amp; Margins) →
+            <ShieldCheck className="w-4 h-4 text-rose-600" />
+            <span>Approvals Hub</span>
+            {approvalsPendingCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                {approvalsPendingCount} Pending
+              </span>
+            )}
           </Link>
         )}
       </div>
@@ -1099,15 +1185,15 @@ export default function RequestsPage() {
           <div className="flex items-center gap-2 p-1 bg-slate-100 rounded-xl w-full sm:w-auto">
             <button
               type="button"
-              onClick={() => setRequestSource('FIELD_SALES')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              onClick={() => { setRequestSource('FIELD_SALES'); setSearchParams({ tab: 'field' }); }}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
                 requestSource === 'FIELD_SALES'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              <Store className="w-4 h-4" />
-              <span>🏪 Retail Store Orders (Field Sales)</span>
+              <Store className="w-4 h-4 shrink-0" />
+              <span>Retail Store Orders</span>
               {fieldStats.pendingOrdersCount > 0 && (
                 <span className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
                   requestSource === 'FIELD_SALES' ? 'bg-white text-rose-600' : 'bg-rose-100 text-rose-700 animate-pulse'
@@ -1119,20 +1205,20 @@ export default function RequestsPage() {
 
             <button
               type="button"
-              onClick={() => setRequestSource('DEALER_PO')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              onClick={() => { setRequestSource('DEALER_PO'); setSearchParams({ tab: 'dealer' }); }}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
                 requestSource === 'DEALER_PO'
                   ? 'bg-rose-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
               }`}
             >
-              <Building2 className="w-4 h-4" />
-              <span>🏢 Dealer Purchase Orders (PO)</span>
-              {requests.filter(r => r.status === 'PENDING').length > 0 && (
+              <Building2 className="w-4 h-4 shrink-0" />
+              <span>Dealer POs</span>
+              {(requests.filter(r => r.status === 'PENDING').length || dealerPendingCount) > 0 && (
                 <span className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
                   requestSource === 'DEALER_PO' ? 'bg-white text-rose-600' : 'bg-amber-100 text-amber-700 animate-pulse'
                 }`}>
-                  {requests.filter(r => r.status === 'PENDING').length}
+                  {requests.length > 0 ? requests.filter(r => r.status === 'PENDING').length : dealerPendingCount}
                 </span>
               )}
             </button>
@@ -1692,11 +1778,14 @@ export default function RequestsPage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 const newStatus = fieldActionModal.type === 'DISPATCH' ? 'DISPATCHED' : 'CANCELLED';
+                const formattedDispatch = fieldActionModal.type === 'DISPATCH'
+                  ? `[${fieldActionModal.handoverMode || 'COMPANY_PERSON'}] ${fieldActionModal.dispatchDetails}`
+                  : '';
                 handleUpdateFieldOrderStatus(
                   fieldActionModal.order._id,
                   newStatus,
                   fieldActionModal.notes,
-                  fieldActionModal.dispatchDetails
+                  formattedDispatch
                 );
               }}
               className="p-6 space-y-4 text-xs"
@@ -1714,15 +1803,34 @@ export default function RequestsPage() {
               {fieldActionModal.type === 'DISPATCH' ? (
                 <>
                   <div>
+                    <label className="block text-slate-600 font-bold mb-1.5">Handover / Carrier Channel *</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {HANDOVER_CHANNELS.map(ch => (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() => setFieldActionModal({ ...fieldActionModal, handoverMode: ch.id })}
+                          className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                            fieldActionModal.handoverMode === ch.id
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {ch.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
                     <label className="block text-slate-600 font-bold mb-1">
-                      Carrier / Vehicle Details / Tracking # *
+                      Person Name / Courier &amp; Tracking # *
                     </label>
                     <input
                       type="text"
                       required
                       value={fieldActionModal.dispatchDetails}
                       onChange={e => setFieldActionModal({ ...fieldActionModal, dispatchDetails: e.target.value })}
-                      placeholder="e.g. Delivery Van TN-32-AB-1234 / Driver Ramesh (9876543210)"
+                      placeholder="e.g. Ramesh (9876543210) or ST Courier #AWB9921"
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 focus:border-blue-500 focus:bg-white rounded-xl focus:outline-none text-xs font-semibold"
                     />
                   </div>
@@ -1937,6 +2045,32 @@ export default function RequestsPage() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+              <div className="space-y-2">
+                <span className="block text-[9px] font-black uppercase text-slate-400 tracking-wider">Handover / Dispatch Channel</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {HANDOVER_CHANNELS.map(ch => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => setDealerHandoverMode(ch.id)}
+                      className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                        dealerHandoverMode === ch.id
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {ch.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={dealerHandoverRef}
+                  onChange={(e) => setDealerHandoverRef(e.target.value)}
+                  placeholder="Person name, driver phone, courier name or tracking #..."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none"
+                />
               </div>
               <div>
                 <label className="block text-slate-500 font-bold mb-1.5">Logistics/Billing Notes (optional)</label>
