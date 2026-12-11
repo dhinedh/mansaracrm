@@ -1,5 +1,6 @@
 // src/modules/analytics/analytics.controller.js
 const prisma = require('../../config/database');
+const mongoose = require('mongoose');
 const { generateInvoicePdf } = require('../../utils/pdfGenerator');
 
 exports.getAdminAnalytics = async (req, res, next) => {
@@ -1050,10 +1051,22 @@ const buildGenericPdfHtml = (report) => {
 exports.getExecutiveSummary = async (req, res, next) => {
   try {
     const { startDate, endDate } = req.query;
-    const start = startDate ? new Date(startDate) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const rawStart = startDate ? new Date(startDate) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const start = isNaN(rawStart.getTime()) ? new Date(new Date().getFullYear(), new Date().getMonth(), 1) : rawStart;
     start.setHours(0, 0, 0, 0);
-    const end = endDate ? new Date(endDate) : new Date();
+    const rawEnd = endDate ? new Date(endDate) : new Date();
+    const end = isNaN(rawEnd.getTime()) ? new Date() : rawEnd;
     end.setHours(23, 59, 59, 999);
+
+    const safeFind = (model, filter = {}, sort = null, lim = 0) => {
+      if (!model) return Promise.resolve([]);
+      let q = model.find(filter);
+      if (sort) q = q.sort(sort);
+      if (lim > 0) q = q.limit(lim);
+      return q.lean().catch(() => []);
+    };
+    const safeCount = (model, filter = {}) =>
+      model ? model.countDocuments(filter).catch(() => 0) : Promise.resolve(0);
 
     const PurchaseOrder = mongoose.models.PurchaseOrder;
     const GoodsReceiptNote = mongoose.models.GoodsReceiptNote;
@@ -1091,22 +1104,22 @@ exports.getExecutiveSummary = async (req, res, next) => {
       marketingEventsCount,
       ecomOrders
     ] = await Promise.all([
-      PurchaseOrder ? PurchaseOrder.find(dateFilter).sort({ createdAt: -1 }).limit(50).lean() : Promise.resolve([]),
-      GoodsReceiptNote ? GoodsReceiptNote.find(dateFilter).sort({ createdAt: -1 }).limit(50).lean() : Promise.resolve([]),
-      RawMaterialItem ? RawMaterialItem.find({}).lean() : Promise.resolve([]),
-      CompanyInventory ? CompanyInventory.find({}).lean() : Promise.resolve([]),
-      StockMovement ? StockMovement.find(dateFilter).sort({ createdAt: -1 }).limit(200).lean() : Promise.resolve([]),
-      Transfer ? Transfer.find(dateFilter).sort({ createdAt: -1 }).limit(100).lean() : Promise.resolve([]),
-      Return ? Return.find(dateFilter).sort({ createdAt: -1 }).limit(50).lean() : Promise.resolve([]),
-      Invoice ? Invoice.find({ createdAt: { $gte: start, $lte: end }, status: { $in: ['GENERATED', 'PAID', 'CLOSED', 'OPEN'] } }).lean() : Promise.resolve([]),
-      Expense ? Expense.find({ date: { $gte: start, $lte: end } }).lean() : Promise.resolve([]),
-      OfferDistribution ? OfferDistribution.find(dateFilter).lean() : Promise.resolve([]),
-      Lead ? Lead.countDocuments(dateFilter) : Promise.resolve(0),
-      Visit ? Visit.countDocuments(dateFilter) : Promise.resolve(0),
-      ComplaintTicket ? ComplaintTicket.countDocuments({ status: { $in: ['OPEN', 'IN_PROGRESS'] } }) : Promise.resolve(0),
-      ComplaintTicket ? ComplaintTicket.countDocuments(dateFilter) : Promise.resolve(0),
-      MarketingEvent ? MarketingEvent.countDocuments(dateFilter) : Promise.resolve(0),
-      Order ? Order.find(dateFilter).lean().catch(() => []) : Promise.resolve([])
+      safeFind(PurchaseOrder, dateFilter, { createdAt: -1 }, 50),
+      safeFind(GoodsReceiptNote, dateFilter, { createdAt: -1 }, 50),
+      safeFind(RawMaterialItem, {}),
+      safeFind(CompanyInventory, {}),
+      safeFind(StockMovement, dateFilter, { createdAt: -1 }, 200),
+      safeFind(Transfer, dateFilter, { createdAt: -1 }, 100),
+      safeFind(Return, dateFilter, { createdAt: -1 }, 50),
+      safeFind(Invoice, { createdAt: { $gte: start, $lte: end }, status: { $in: ['GENERATED', 'PAID', 'CLOSED', 'OPEN'] } }),
+      safeFind(Expense, { date: { $gte: start, $lte: end } }),
+      safeFind(OfferDistribution, dateFilter),
+      safeCount(Lead, dateFilter),
+      safeCount(Visit, dateFilter),
+      safeCount(ComplaintTicket, { status: { $in: ['OPEN', 'IN_PROGRESS'] } }),
+      safeCount(ComplaintTicket, dateFilter),
+      safeCount(MarketingEvent, dateFilter),
+      safeFind(Order, dateFilter)
     ]);
 
     const purchaseSpend = pos.reduce((s, po) => s + Number(po.totalAmount || po.grandTotal || 0), 0);
