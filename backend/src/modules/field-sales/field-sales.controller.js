@@ -4203,10 +4203,25 @@ exports.reviewQuotationApproval = async (req, res, next) => {
       quotation.adminRemarks = adminRemarks || '';
       await quotation.save();
 
+      // Auto-create idempotent dispatch & persist Original Invoice PDF without deducting warehouse stock
+      let autoDispatch = null;
+      try {
+        const { ensureDispatchForInvoice } = require('../dispatches/dispatchAutomation.service');
+        const dspRes = await ensureDispatchForInvoice(invoiceDoc._id, {
+          triggerBy: req.user.id,
+          orderSource: 'CRM_SALES',
+          orderRemarks: adminRemarks || quotation.specialTerms || ''
+        });
+        autoDispatch = dspRes?.dispatch || null;
+      } catch (dspErr) {
+        console.warn('[AutoDispatch] Quotation approval dispatch warning:', dspErr.message);
+      }
+
       return res.json({ 
         success: true, 
         message: `Quotation approved and official Invoice ${finalInvoiceNo} generated successfully!`, 
-        data: quotation 
+        data: quotation,
+        dispatch: autoDispatch
       });
     }
 

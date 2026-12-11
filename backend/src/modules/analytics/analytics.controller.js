@@ -1629,3 +1629,243 @@ exports.getDetailedReport = async (req, res, next) => {
     next(error);
   }
 };
+
+exports.getWorkflowReports = async (req, res, next) => {
+  try {
+    const { startDate, endDate, employeeId, customer, status } = req.query;
+    const role = String(req.user.role || '').toUpperCase();
+
+    const dateQuery = {};
+    if (startDate || endDate) {
+      dateQuery.createdAt = {};
+      if (startDate) {
+        const s = new Date(startDate);
+        s.setHours(0, 0, 0, 0);
+        dateQuery.createdAt.$gte = s;
+      }
+      if (endDate) {
+        const e = new Date(endDate);
+        e.setHours(23, 59, 59, 999);
+        dateQuery.createdAt.$lte = e;
+      }
+    }
+
+    const Invoice = mongoose.models.Invoice;
+    const InvoiceItem = mongoose.models.InvoiceItem;
+    const DispatchOrder = mongoose.models.DispatchOrder;
+    const DispatchDateChange = mongoose.models.DispatchDateChange;
+    const DeliveryProof = mongoose.models.DeliveryProof;
+    const StockMovement = mongoose.models.StockMovement;
+    const EmployeeStockCustody = mongoose.models.EmployeeStockCustody;
+    const PurchaseOrder = mongoose.models.PurchaseOrder;
+    const GoodsReceiptNote = mongoose.models.GoodsReceiptNote;
+    const ReturnModel = mongoose.models.Return;
+
+    const dspFilter = { ...dateQuery };
+    if (role === 'DELIVERY_PERSON') dspFilter.assignedEmployeeId = req.user.id;
+    else if (role === 'SALESPERSON') dspFilter.salespersonId = req.user.id;
+    else if (employeeId) dspFilter.assignedEmployeeId = employeeId;
+    if (status && status !== 'ALL') dspFilter.status = status;
+    if (customer && String(customer).trim()) {
+      const rx = new RegExp(String(customer).trim(), 'i');
+      dspFilter.$or = [{ customerName: rx }, { shopName: rx }];
+    }
+
+    const [
+      dispatches,
+      custodyRows,
+      movements,
+      invoicesRaw,
+      invoiceItemsRaw,
+      grnsRaw,
+      posRaw,
+      returnsRaw,
+      proofsRaw,
+      dateChangesRaw
+    ] = await Promise.all([
+      DispatchOrder
+        ? DispatchOrder.find(dspFilter)
+            .populate('assignedEmployeeId', 'name employeeId username')
+            .populate('salespersonId', 'name email')
+            .sort({ createdAt: -1 })
+            .limit(300)
+            .lean()
+            .catch(() => [])
+        : Promise.resolve([]),
+      EmployeeStockCustody
+        ? EmployeeStockCustody.find(role === 'DELIVERY_PERSON' ? { employeeId: req.user.id } : (employeeId ? { employeeId } : {}))
+            .populate('employeeId', 'name employeeId username')
+            .populate('dispatchId', 'dispatchNo invoiceNo customerName')
+            .populate('productId', 'name sku unit')
+            .sort({ updatedAt: -1 })
+            .limit(300)
+            .lean()
+            .catch(() => [])
+        : Promise.resolve([]),
+      role === 'ADMIN' && StockMovement
+        ? StockMovement.find(dateQuery)
+            .populate('productId', 'name sku unit')
+            .sort({ createdAt: -1 })
+            .limit(300)
+            .lean()
+            .catch(() => [])
+        : Promise.resolve([]),
+      Invoice
+        ? Invoice.find(role === 'SALESPERSON' ? { ...dateQuery, salespersonId: req.user.id } : dateQuery)
+            .populate('salespersonId', 'name email')
+            .sort({ createdAt: -1 })
+            .limit(250)
+            .lean()
+            .catch(() => [])
+        : Promise.resolve([]),
+      InvoiceItem
+        ? InvoiceItem.find({}).populate('productId', 'name sku').limit(1500).lean().catch(() => [])
+        : Promise.resolve([]),
+      role === 'ADMIN' && GoodsReceiptNote
+        ? GoodsReceiptNote.find(dateQuery).sort({ createdAt: -1 }).limit(200).lean().catch(() => [])
+        : Promise.resolve([]),
+      role === 'ADMIN' && PurchaseOrder
+        ? PurchaseOrder.find(dateQuery).sort({ createdAt: -1 }).limit(200).lean().catch(() => [])
+        : Promise.resolve([]),
+      ReturnModel
+        ? ReturnModel.find(role === 'DELIVERY_PERSON' ? { ...dateQuery, employeeUserId: req.user.id } : dateQuery)
+            .populate('employeeUserId', 'name employeeId')
+            .populate('dispatchId', 'dispatchNo invoiceNo')
+            .populate('items.productId', 'name sku')
+            .sort({ createdAt: -1 })
+            .limit(250)
+            .lean()
+            .catch(() => [])
+        : Promise.resolve([]),
+      DeliveryProof ? DeliveryProof.find({}).lean().catch(() => []) : Promise.resolve([]),
+      DispatchDateChange ? DispatchDateChange.find({}).sort({ changedAt: -1 }).lean().catch(() => []) : Promise.resolve([])
+    ]);
+
+    const itemsByInv = new Map();
+    for (const it of invoiceItemsRaw) {
+      const k = String(it.invoiceId);
+      if (!itemsByInv.has(k)) itemsByInv.set(k, []);
+      itemsByInv.get(k).push(it);
+    }
+    const dspByInv = new Map(dispatches.filter(d => d.invoiceId).map(d => [String(d.invoiceId), d]));
+    const proofByDsp = new Map(proofsRaw.map(p => [String(p.dispatchId), p]));
+    const changesByDsp = new Map();
+    for (const dc of dateChangesRaw) {
+      const k = String(dc.dispatchId);
+      if (!changesByDsp.has(k)) changesByDsp.set(k, []);
+      changesByDsp.get(k).push(dc);
+    }
+
+    const salesLog = invoicesRaw.map(inv => {
+      const lines = itemsByInv.get(String(inv._id)) || inv.rawItems || [];
+      const linkedDsp = dspByInv.get(String(inv._id));
+      return {
+        invoiceId: String(inv._id),
+        invoiceNo: inv.invoiceNo,
+        date: inv.invoiceDate || inv.createdAt,
+        customer: inv.customerName || 'Customer',
+        salesperson: inv.salespersonId?.name || '-',
+        products: lines.map(l => `${l.productId?.name || l.productName || 'Item'} x ${l.quantity}`).join(', '),
+        totalQuantity: lines.reduce((s, l) => s + Number(l.quantity || 0), 0),
+        invoiceAmount: Number(inv.totalAmount || 0),
+        paymentMethod: inv.isCredit ? 'CREDIT' : (inv.resultStatus || 'STANDARD'),
+        invoiceStatus: inv.status,
+        fulfillmentStatus: linkedDsp?.status || inv.fulfillmentStatus || 'UNASSIGNED'
+      };
+    });
+
+    const stockMovementLog = movements.map(m => ({
+      transactionId: String(m._id),
+      date: m.createdAt,
+      product: m.productId?.name || 'Product',
+      sku: m.productId?.sku || '',
+      type: m.type,
+      inwardQty: ['IN', 'TRANSFER_IN'].includes(m.type) ? Number(m.quantity || 0) : 0,
+      outwardQty: ['OUT', 'TRANSFER_OUT'].includes(m.type) ? Number(m.quantity || 0) : 0,
+      referenceId: m.referenceId || '',
+      notes: m.notes || ''
+    }));
+
+    const deliveryLog = dispatches.map(d => ({
+      dispatchId: String(d._id),
+      dispatchNo: d.dispatchNo,
+      invoiceNo: d.invoiceNo,
+      customer: d.shopName || d.customerName,
+      deliveryPerson: d.assignedEmployeeId ? `${d.assignedEmployeeId.name} (${d.assignedEmployeeId.employeeId || d.assignedEmployeeId.username})` : 'Unassigned',
+      assignedDate: d.assignedAt || null,
+      scheduledDate: d.scheduledDeliveryDate || null,
+      actualDeliveryDate: d.deliveredAt || null,
+      status: d.status,
+      reconciliationStatus: d.reconciliationStatus || 'PENDING',
+      proofPhoto: proofByDsp.get(String(d._id))?.photoUrl || '',
+      dateChangesCount: (changesByDsp.get(String(d._id)) || []).length,
+      dateChangeHistory: changesByDsp.get(String(d._id)) || []
+    }));
+
+    const purchaseLog = [
+      ...grnsRaw.map(g => ({
+        purchaseRef: g.grnNumber || String(g._id),
+        supplier: g.vendorName || 'Vendor',
+        product: (g.items || []).map(i => i.itemName || i.name).join(', ') || 'Materials',
+        batch: g.batchNumber || '-',
+        receivedQty: (g.items || []).reduce((s, i) => s + Number(i.receivedQty || i.quantity || 0), 0),
+        receivedBy: g.receivedBy || 'Warehouse',
+        receivedDate: g.createdAt
+      })),
+      ...posRaw.map(po => ({
+        purchaseRef: po.poNumber || String(po._id),
+        supplier: po.vendorName || 'Vendor',
+        product: (po.items || []).map(i => i.itemName || i.name).join(', ') || 'PO Items',
+        batch: po.status || 'PO',
+        receivedQty: (po.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0),
+        receivedBy: po.createdBy || 'Admin',
+        receivedDate: po.createdAt
+      }))
+    ];
+
+    const returnLog = returnsRaw.map(r => ({
+      returnId: r.returnNo || String(r._id),
+      dispatchNo: r.dispatchId?.dispatchNo || '-',
+      invoiceNo: r.dispatchId?.invoiceNo || '-',
+      product: (r.items || []).map(i => `${i.productId?.name || i.productName || 'Item'}`).join(', '),
+      batch: (r.items || []).map(i => i.batchId || '-').join(', '),
+      returnQty: (r.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0),
+      condition: (r.items || []).map(i => i.condition || r.receiveDestination || 'SALEABLE').join(', '),
+      reason: (r.items || []).map(i => i.reason || r.notes || '').join('; '),
+      employee: r.employeeUserId?.name || r.receivedBy || 'Dealer',
+      verificationStatus: r.verificationStatus || r.status
+    }));
+
+    const employeeReconciliation = custodyRows.map(c => ({
+      id: String(c._id),
+      employeeName: c.employeeId?.name || 'Employee',
+      employeeIdCode: c.employeeId?.employeeId || '',
+      dispatchNo: c.dispatchId?.dispatchNo || '-',
+      invoiceNo: c.dispatchId?.invoiceNo || '-',
+      customerName: c.dispatchId?.customerName || '',
+      productName: c.productId?.name || 'Product',
+      batchId: c.batchId,
+      stockId: c.stockId,
+      takenQty: c.takenQty,
+      deliveredQty: c.deliveredQty,
+      returnedQty: c.returnedQty,
+      adjustedQty: c.adjustedQty,
+      remainingQty: c.remainingQty,
+      status: c.status
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        salesLog,
+        stockMovementLog,
+        deliveryLog,
+        purchaseLog,
+        returnLog,
+        employeeReconciliation
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};

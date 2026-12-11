@@ -318,7 +318,18 @@ exports.dispatchRequest = async (req, res, next) => {
       return stockTx;
     });
 
-    // Trigger Multi-Channel Dispatch Notification
+    // Trigger Multi-Channel Dispatch Notification & Idempotent Dispatch Workflow
+    if (transfer?.invoiceId) {
+      try {
+        const { ensureDispatchForInvoice } = require('../dispatches/dispatchAutomation.service');
+        await ensureDispatchForInvoice(transfer.invoiceId, {
+          triggerBy: req.user.id,
+          orderSource: 'DEALER_PORTAL'
+        });
+      } catch (dspErr) {
+        console.warn('[AutoDispatch] Request dispatch warning:', dspErr.message);
+      }
+    }
     centralNotificationService.notifyStockRequestDispatched(request, request.dealer, {
       courier: 'Mansara Logistics',
       awb: transfer.transferNo,

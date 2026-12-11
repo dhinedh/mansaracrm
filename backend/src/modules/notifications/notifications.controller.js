@@ -69,3 +69,29 @@ exports.deleteNotification = async (req, res, next) => {
     next(error);
   }
 };
+
+exports.getVapidPublicKey = (req, res) => {
+  res.json({
+    success: true,
+    data: { publicKey: process.env.VAPID_PUBLIC_KEY || null }
+  });
+};
+
+exports.registerPushSubscription = async (req, res, next) => {
+  try {
+    const { endpoint, keys } = req.body;
+    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+      return res.status(400).json({ success: false, message: 'Valid Web Push subscription endpoint and keys are required' });
+    }
+    const mongoose = require('mongoose');
+    const PushSubscription = mongoose.model('PushSubscription');
+    await PushSubscription.findOneAndUpdate(
+      { endpoint },
+      { userId: req.user.id, endpoint, keys, userAgent: req.headers['user-agent'] || '' },
+      { upsert: true, new: true }
+    );
+    res.json({ success: true, message: 'Push notifications enabled for this device' });
+  } catch (error) {
+    next(error);
+  }
+};

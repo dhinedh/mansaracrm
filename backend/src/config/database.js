@@ -34,11 +34,15 @@ const Schema = mongoose.Schema;
 // ─────────────────────────────────────────────
 
 const UserSchema = new Schema({
-  email: { type: String, unique: true, required: true },
+  email: { type: String, unique: true, sparse: true, required: false },
+  username: { type: String, unique: true, sparse: true, lowercase: true, trim: true },
+  employeeId: { type: String, unique: true, sparse: true, uppercase: true, trim: true },
   password: { type: String, required: true },
   name: { type: String, required: true },
   phone: { type: String },
-  role: { type: String, enum: ['ADMIN', 'DEALER', 'SALESPERSON'], default: 'DEALER' },
+  address: { type: String, default: '' },
+  profilePhoto: { type: String, default: '' },
+  role: { type: String, enum: ['ADMIN', 'DEALER', 'SALESPERSON', 'DELIVERY_PERSON'], default: 'DEALER' },
   staffRole: { type: String, enum: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'VIEWER'], default: 'ADMIN' },
   isActive: { type: Boolean, default: true },
   lastLogin: { type: Date },
@@ -277,6 +281,7 @@ const CompanyInventorySchema = new Schema({
   },
   subCategory: { type: String, default: '' },
   quantity: { type: Number, default: 0 },
+  reservedQuantity: { type: Number, default: 0, min: 0 },
   acceptedQty: { type: Number, default: 0 },
   rejectedQty: { type: Number, default: 0 },
   acceptanceStatus: { type: String, default: 'ACCEPTED' }, // 'ACCEPTED' | 'PARTIALLY_ACCEPTED' | 'REJECTED'
@@ -298,6 +303,7 @@ const CompanyInventorySchema = new Schema({
     batchId: { type: String },
     quantity: { type: Number, default: 0 },
     availableQty: { type: Number, default: 0 },
+    reservedQty: { type: Number, default: 0 },
     costPrice: { type: Number, default: 0 },
     unit: { type: String, default: 'PCS' },
     mfgDate: { type: Date },
@@ -671,7 +677,7 @@ const InvoiceSchema = new Schema({
   isGstEnabled: { type: Boolean, default: true },
   totalAmount: { type: Number, required: true },
   shippingCharges: { type: Number, default: 0 },
-  status: { type: String, enum: ['DRAFT', 'GENERATED', 'PAID', 'CANCELLED', 'OPEN', 'CLOSED', 'INVALID', 'DELETED'], default: 'OPEN' },
+  status: { type: String, enum: ['DRAFT', 'GENERATED', 'PAID', 'CANCELLED', 'OPEN', 'CLOSED', 'INVALID', 'NIL', 'DELETED'], default: 'OPEN' },
   pdfUrl: { type: String },
   notes: { type: String },
   isCredit: { type: Boolean, default: false },
@@ -686,6 +692,13 @@ const InvoiceSchema = new Schema({
   profitMarginPct: { type: Number, default: 0 },
   quotationId: { type: Schema.Types.ObjectId, ref: 'Quotation', index: true },
   quotationNo: { type: String },
+  orderSource: { type: String, enum: ['CRM_SALES', 'ADMIN', 'DEALER_PORTAL', 'AMAZON', 'OTHER_MARKETPLACE', 'MANUAL_EXTERNAL', 'E_COMMERCE'], default: 'CRM_SALES' },
+  externalOrderRef: { type: String, default: '' },
+  externalInvoiceNo: { type: String, default: '' },
+  fulfillmentStatus: { type: String, enum: ['UNASSIGNED', 'PENDING_ASSIGNMENT', 'ASSIGNED', 'STOCK_ALLOCATED', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'PARTIALLY_RETURNED', 'CLOSED'], default: 'UNASSIGNED' },
+  originalPdfPath: { type: String, default: '' },
+  originalPdfGeneratedAt: { type: Date },
+  originalPdfSnapshot: { type: Schema.Types.Mixed },
   rawItems: [Schema.Types.Mixed]
 }, {
   timestamps: true,
@@ -757,7 +770,7 @@ InvoiceItemSchema.virtual('product', {
 // Notification
 const NotificationSchema = new Schema({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  type: { type: String, enum: ['STOCK_TRANSFER', 'INVOICE_GENERATED', 'DELIVERY_UPDATE', 'ACCOUNT_UPDATE', 'SYSTEM', 'FIELD_SALES', 'ORDER_REQUEST'], required: true },
+  type: { type: String, enum: ['STOCK_TRANSFER', 'INVOICE_GENERATED', 'DELIVERY_UPDATE', 'ACCOUNT_UPDATE', 'SYSTEM', 'FIELD_SALES', 'ORDER_REQUEST', 'DISPATCH_ASSIGNED', 'DELIVERY_DATE_CHANGED', 'STOCK_CONFIRMED', 'STOCK_TAKEN', 'DELIVERY_COMPLETED', 'RETURN_SUBMITTED', 'STOCK_SHORTAGE', 'DISPATCH_REASSIGNED'], required: true },
   title: { type: String, required: true },
   message: { type: String, required: true },
   isRead: { type: Boolean, default: false },
@@ -1320,17 +1333,27 @@ const SampleSchema = new Schema({
 // Return
 const ReturnSchema = new Schema({
   returnNo: { type: String, unique: true, required: true },
-  dealerId: { type: Schema.Types.ObjectId, ref: 'Dealer', required: true },
+  dealerId: { type: Schema.Types.ObjectId, ref: 'Dealer', required: false },
   storeId: { type: Schema.Types.ObjectId, ref: 'Store' },
-  invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice' },
+  invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', index: true },
   transferId: { type: Schema.Types.ObjectId, ref: 'StockTransfer' },
-  type: { type: String, enum: ['DEALER_TO_WAREHOUSE', 'STORE_TO_DEALER'], required: true },
+  dispatchId: { type: Schema.Types.ObjectId, ref: 'DispatchOrder', index: true },
+  employeeUserId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  type: { type: String, enum: ['DEALER_TO_WAREHOUSE', 'STORE_TO_DEALER', 'DELIVERY_RETURN'], required: true },
   items: [{
     productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+    productName: { type: String, default: '' },
+    stockId: { type: String, default: '' },
+    batchId: { type: String, default: '' },
     quantity: { type: Number, required: true },
+    condition: { type: String, enum: ['SALEABLE', 'DAMAGED', 'EXPIRED'], default: 'SALEABLE' },
     reason: { type: String, default: 'Defective/Return' }
   }],
   status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
+  verificationStatus: { type: String, enum: ['PENDING_INSPECTION', 'VERIFIED', 'REJECTED'], default: 'PENDING_INSPECTION' },
+  verifiedBy: { type: String },
+  verifiedAt: { type: Date },
+  photoUrl: { type: String, default: '' },
   receiveDestination: {
     type: String,
     enum: ['WAREHOUSE_STOCK', 'RAW_INVENTORY', 'DAMAGED_SCRAP', 'DEALER_STOCK'],
@@ -2042,6 +2065,179 @@ const RawMaterialItem = mongoose.model('RawMaterialItem', RawMaterialItemSchema,
 const MarketingEvent = mongoose.model('MarketingEvent', MarketingEventSchema, 'marketing_events');
 const BulkUploadHistory = mongoose.model('BulkUploadHistory', BulkUploadHistorySchema, 'bulk_upload_history');
 const StoreStock = mongoose.model('StoreStock', StoreStockSchema, 'store_stocks');
+
+// ─────────────────────────────────────────────
+// END-TO-END DISPATCH, FIFO ALLOCATION, CUSTODY & DELIVERY WORKFLOW SCHEMAS
+// ─────────────────────────────────────────────
+CompanyInventorySchema.index({ productId: 1, mfgDate: 1, expiryDate: 1 });
+
+const DispatchOrderSchema = new Schema({
+  dispatchNo: { type: String, unique: true, required: true, index: true },
+  invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', unique: true, sparse: true, index: true },
+  invoiceNo: { type: String, default: '', index: true },
+  orderId: { type: String, default: '' },
+  orderSource: { type: String, enum: ['CRM_SALES', 'ADMIN', 'DEALER_PORTAL', 'AMAZON', 'OTHER_MARKETPLACE', 'MANUAL_EXTERNAL', 'E_COMMERCE'], default: 'CRM_SALES' },
+  externalOrderRef: { type: String, default: '' },
+  externalInvoiceNo: { type: String, default: '' },
+  customerType: { type: String, enum: ['STORE', 'DEALER', 'DIRECT'], default: 'STORE' },
+  customerId: { type: String, default: '' },
+  storeId: { type: Schema.Types.ObjectId, ref: 'Store', index: true },
+  dealerId: { type: Schema.Types.ObjectId, ref: 'Dealer', index: true },
+  customerName: { type: String, required: true },
+  shopName: { type: String, default: '' },
+  customerPhone: { type: String, default: '' },
+  deliveryAddress: { type: String, default: '' },
+  gpsLat: { type: Number, default: null },
+  gpsLng: { type: Number, default: null },
+  salespersonId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  assignedEmployeeId: { type: Schema.Types.ObjectId, ref: 'User', index: true, default: null },
+  assignedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  assignedAt: { type: Date },
+  orderDate: { type: Date, default: Date.now },
+  originalDeliveryDate: { type: Date },
+  scheduledDeliveryDate: { type: Date, index: true },
+  orderRemarks: { type: String, default: '' },
+  status: {
+    type: String,
+    enum: ['PENDING_ASSIGNMENT', 'ASSIGNED', 'STOCK_ALLOCATED', 'STOCK_CONFIRMED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURN_SUBMITTED', 'RECONCILED', 'CANCELLED'],
+    default: 'PENDING_ASSIGNMENT',
+    index: true
+  },
+  allocationPolicy: { type: String, enum: ['FIFO', 'FEFO'], default: 'FIFO' },
+  totalCartons: { type: Number, default: 0 },
+  items: [{
+    productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+    sku: { type: String, default: '' },
+    productName: { type: String, required: true },
+    unit: { type: String, default: 'CTN' },
+    requiredQty: { type: Number, required: true, min: 0 },
+    cartonCount: { type: Number, default: 0 },
+    allocatedQty: { type: Number, default: 0 },
+    confirmedByEmployee: { type: Boolean, default: false },
+    confirmedAt: { type: Date },
+    confirmedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    deliveredQty: { type: Number, default: 0 },
+    returnedQty: { type: Number, default: 0 },
+    adjustmentQty: { type: Number, default: 0 }
+  }],
+  stockTakenAt: { type: Date },
+  stockTakenBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  deliveredAt: { type: Date },
+  deliveredBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  reconciliationStatus: { type: String, enum: ['PENDING', 'RECONCILED', 'DISCREPANCY'], default: 'PENDING' },
+  discrepancyNotes: { type: String, default: '' },
+  reconciledBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  reconciledAt: { type: Date },
+  createdBy: { type: Schema.Types.ObjectId, ref: 'User' }
+}, {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+DispatchOrderSchema.index({ assignedEmployeeId: 1, scheduledDeliveryDate: -1 });
+DispatchOrderSchema.index({ createdAt: -1 });
+
+const DispatchStockAllocationSchema = new Schema({
+  dispatchId: { type: Schema.Types.ObjectId, ref: 'DispatchOrder', required: true, index: true },
+  invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', index: true },
+  productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true, index: true },
+  companyInventoryId: { type: Schema.Types.ObjectId, ref: 'CompanyInventory', required: true },
+  stockId: { type: String, default: '' },
+  batchId: { type: String, default: '' },
+  mfgDate: { type: Date },
+  expiryDate: { type: Date },
+  availableAtAllocation: { type: Number, default: 0 },
+  allocatedQty: { type: Number, required: true, min: 0 },
+  status: { type: String, enum: ['RESERVED', 'TAKEN_TO_DELIVERY', 'DELIVERED', 'RETURNED', 'RELEASED'], default: 'RESERVED', index: true },
+  confirmedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  confirmedAt: { type: Date }
+}, {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+
+const DispatchDateChangeSchema = new Schema({
+  dispatchId: { type: Schema.Types.ObjectId, ref: 'DispatchOrder', required: true, index: true },
+  originalDate: { type: Date, required: true },
+  newDate: { type: Date, required: true },
+  reason: { type: String, required: true },
+  changedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  changedAt: { type: Date, default: Date.now }
+}, { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } });
+
+const DeliveryProofSchema = new Schema({
+  dispatchId: { type: Schema.Types.ObjectId, ref: 'DispatchOrder', unique: true, required: true, index: true },
+  invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', index: true },
+  employeeId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  photoUrl: { type: String, required: true },
+  remarks: { type: String, required: true },
+  deliveredAt: { type: Date, required: true, default: Date.now },
+  latitude: { type: Number, default: null },
+  longitude: { type: Number, default: null },
+  deliveredItems: [{
+    productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+    productName: { type: String, default: '' },
+    deliveredQty: { type: Number, required: true, min: 0 }
+  }]
+}, { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } });
+
+const EmployeeStockCustodySchema = new Schema({
+  employeeId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  dispatchId: { type: Schema.Types.ObjectId, ref: 'DispatchOrder', required: true, index: true },
+  invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', index: true },
+  productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true, index: true },
+  companyInventoryId: { type: Schema.Types.ObjectId, ref: 'CompanyInventory' },
+  stockId: { type: String, default: '' },
+  batchId: { type: String, default: '' },
+  takenQty: { type: Number, required: true, min: 0 },
+  deliveredQty: { type: Number, default: 0, min: 0 },
+  returnedQty: { type: Number, default: 0, min: 0 },
+  adjustedQty: { type: Number, default: 0 },
+  remainingQty: { type: Number, default: 0, min: 0 },
+  status: { type: String, enum: ['WITH_EMPLOYEE', 'RECONCILED', 'DISCREPANCY'], default: 'WITH_EMPLOYEE', index: true },
+  adjustmentReason: { type: String, default: '' },
+  reconciledBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  reconciledAt: { type: Date }
+}, { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } });
+EmployeeStockCustodySchema.index({ dispatchId: 1, productId: 1, batchId: 1 });
+
+const WorkflowCalendarEventSchema = new Schema({
+  eventType: {
+    type: String,
+    enum: ['INVOICE_BILLED', 'DISPATCH_ASSIGNED', 'SCHEDULED_DELIVERY', 'DATE_CHANGED', 'STOCK_TAKEN', 'OUT_FOR_DELIVERY', 'DELIVERED', 'RETURN_SUBMITTED', 'RETURN_VERIFIED'],
+    required: true,
+    index: true
+  },
+  title: { type: String, required: true },
+  description: { type: String, default: '' },
+  eventDate: { type: Date, required: true, index: true },
+  dispatchId: { type: Schema.Types.ObjectId, ref: 'DispatchOrder', index: true },
+  invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', index: true },
+  customerName: { type: String, default: '' },
+  assignedEmployeeId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  salespersonId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  status: { type: String, default: 'SCHEDULED' },
+  createdBy: { type: Schema.Types.ObjectId, ref: 'User' }
+}, { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } });
+
+const PushSubscriptionSchema = new Schema({
+  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  endpoint: { type: String, required: true, unique: true },
+  keys: {
+    p256dh: { type: String, required: true },
+    auth: { type: String, required: true }
+  },
+  userAgent: { type: String, default: '' }
+}, { timestamps: true });
+
+const DispatchOrder = mongoose.model('DispatchOrder', DispatchOrderSchema, 'dispatch_orders');
+const DispatchStockAllocation = mongoose.model('DispatchStockAllocation', DispatchStockAllocationSchema, 'dispatch_stock_allocations');
+const DispatchDateChange = mongoose.model('DispatchDateChange', DispatchDateChangeSchema, 'dispatch_date_changes');
+const DeliveryProof = mongoose.model('DeliveryProof', DeliveryProofSchema, 'delivery_proofs');
+const EmployeeStockCustody = mongoose.model('EmployeeStockCustody', EmployeeStockCustodySchema, 'employee_stock_custody');
+const WorkflowCalendarEvent = mongoose.model('WorkflowCalendarEvent', WorkflowCalendarEventSchema, 'workflow_calendar_events');
+const PushSubscription = mongoose.model('PushSubscription', PushSubscriptionSchema, 'push_subscriptions');
 
 // ─────────────────────────────────────────────
 // AUTOMATIC DATABASE SCHEMA MIGRATION RUNNER

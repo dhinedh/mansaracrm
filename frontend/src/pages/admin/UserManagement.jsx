@@ -1,5 +1,6 @@
 // src/pages/admin/UserManagement.jsx
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { 
   Users, 
@@ -180,13 +181,22 @@ export default function UserManagement() {
           <h2 className="text-xl font-black text-slate-800 tracking-tight">Staff Privilege Management</h2>
           <p className="text-slate-500 text-xs">Create admin users, assign granular roles, and restrict platform capabilities.</p>
         </div>
-        <button
-          onClick={openAdd}
-          className="inline-flex items-center space-x-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg shadow-rose-200 transition-all self-start sm:self-auto cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Create Staff User</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link
+            to="/admin/delivery-persons"
+            className="inline-flex items-center space-x-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-md transition-all cursor-pointer"
+          >
+            <Users className="w-4 h-4" />
+            <span>Delivery Person Management</span>
+          </Link>
+          <button
+            onClick={openAdd}
+            className="inline-flex items-center space-x-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg shadow-rose-200 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create Staff User</span>
+          </button>
+        </div>
       </div>
 
       {message.text && (

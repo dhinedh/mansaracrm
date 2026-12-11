@@ -96,9 +96,80 @@ exports.getEvents = async (req, res, next) => {
       .sort({ startDate: 1 })
       .lean();
 
+    // Merge Delivery Workflow Calendar Events cleanly
+    const WorkflowCalendarEvent = mongoose.models.WorkflowCalendarEvent;
+    let workflowEvents = [];
+    if (WorkflowCalendarEvent && req.query.includeWorkflow !== 'false') {
+      const wfQuery = {};
+      const role = String(req.user.role || '').toUpperCase();
+      if (role === 'DELIVERY_PERSON') {
+        wfQuery.assignedEmployeeId = req.user.id;
+      } else if (role === 'SALESPERSON') {
+        wfQuery.$or = [{ salespersonId: req.user.id }, { assignedEmployeeId: req.user.id }];
+      } else if (assignedTo) {
+        wfQuery.assignedEmployeeId = assignedTo;
+      }
+
+      if (today === 'true') {
+        const { startOfToday, endOfToday } = getIstTodayBounds();
+        wfQuery.eventDate = { $gte: startOfToday, $lte: endOfToday };
+      } else if (month !== undefined && year !== undefined && month !== '' && year !== '') {
+        const m = parseInt(month, 10);
+        const y = parseInt(year, 10);
+        wfQuery.eventDate = { $gte: new Date(y, m, 1), $lte: new Date(y, m + 1, 0, 23, 59, 59, 999) };
+      } else if (year) {
+        const y = parseInt(year, 10);
+        wfQuery.eventDate = { $gte: new Date(y, 0, 1), $lte: new Date(y, 11, 31, 23, 59, 59, 999) };
+      }
+      if (req.query.workflowStatus && req.query.workflowStatus !== 'ALL') {
+        wfQuery.status = req.query.workflowStatus;
+      }
+      if (search) {
+        wfQuery.$and = [...(wfQuery.$and || []), {
+          $or: [
+            { title: new RegExp(search, 'i') },
+            { customerName: new RegExp(search, 'i') },
+            { description: new RegExp(search, 'i') },
+            { eventType: new RegExp(search, 'i') }
+          ]
+        }];
+      }
+
+      const rawWf = await WorkflowCalendarEvent.find(wfQuery)
+        .populate('assignedEmployeeId', 'name employeeId username phone role')
+        .populate('dispatchId', 'dispatchNo invoiceNo customerName status scheduledDeliveryDate')
+        .sort({ eventDate: 1 })
+        .limit(200)
+        .lean()
+        .catch(() => []);
+
+      workflowEvents = rawWf.map(w => ({
+        _id: w._id,
+        id: String(w._id),
+        title: w.title,
+        eventType: w.eventType,
+        startDate: w.eventDate,
+        endDate: w.eventDate,
+        location: w.customerName || w.dispatchId?.customerName || 'Logistics Dispatch',
+        description: w.description || '',
+        status: w.status || 'SCHEDULED',
+        assignedUserIds: w.assignedEmployeeId ? [w.assignedEmployeeId] : [],
+        isWorkflowEvent: true,
+        dispatchId: w.dispatchId?._id ? String(w.dispatchId._id) : (w.dispatchId ? String(w.dispatchId) : null),
+        dispatchNo: w.dispatchId?.dispatchNo || '',
+        invoiceNo: w.dispatchId?.invoiceNo || '',
+        customerName: w.customerName || w.dispatchId?.customerName || ''
+      }));
+    }
+
+    const baseMarketing = String(req.user.role || '').toUpperCase() === 'DELIVERY_PERSON' ? [] : events;
+    const combined = [...baseMarketing, ...workflowEvents].sort(
+      (a, b) => new Date(a.startDate) - new Date(b.startDate)
+    );
+
     res.json({
       success: true,
-      data: events
+      data: combined
     });
   } catch (error) {
     next(error);

@@ -1,5 +1,6 @@
 // src/pages/marketing/MarketingCalendarPage.jsx
 import React, { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   Calendar as CalendarIcon,
@@ -33,9 +34,19 @@ const EVENT_TYPES = [
   { value: 'Promotion', label: 'Promotion', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   { value: 'Marketing Campaign', label: 'Marketing Campaign', color: 'bg-blue-50 text-blue-700 border-blue-200' },
   { value: 'Other', label: 'Other', color: 'bg-slate-100 text-slate-700 border-slate-200' },
+  { value: 'INVOICE_BILLED', label: 'Invoice Billed', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  { value: 'DISPATCH_ASSIGNED', label: 'Dispatch Assigned', color: 'bg-sky-50 text-sky-700 border-sky-200' },
+  { value: 'SCHEDULED_DELIVERY', label: 'Scheduled Delivery', color: 'bg-amber-50 text-amber-700 border-amber-200' },
+  { value: 'DATE_CHANGED', label: 'Delivery Rescheduled', color: 'bg-orange-50 text-orange-700 border-orange-200' },
+  { value: 'STOCK_TAKEN', label: 'Stock Taken', color: 'bg-violet-50 text-violet-700 border-violet-200' },
+  { value: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { value: 'DELIVERED', label: 'Delivered', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { value: 'RETURN_SUBMITTED', label: 'Return Submitted', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { value: 'RETURN_VERIFIED', label: 'Return Verified', color: 'bg-teal-50 text-teal-700 border-teal-200' },
 ];
 
 export default function MarketingCalendarPage() {
+  const navigate = useNavigate();
   const { user } = useAuthStore();
   const isAdmin = ['ADMIN', 'B2B_MANAGER'].includes(user?.role);
 
@@ -322,6 +333,14 @@ export default function MarketingCalendarPage() {
   };
 
   const openEventDetails = (ev) => {
+    if (ev?.isWorkflowEvent && ev?.dispatchId) {
+      if (user?.role === 'DELIVERY_PERSON') {
+        navigate(`/delivery/dispatches/${ev.dispatchId}`);
+      } else {
+        navigate(`/admin/dispatches/${ev.dispatchId}`);
+      }
+      return;
+    }
     setSelectedEvent(ev);
     setShowDetailModal(true);
   };

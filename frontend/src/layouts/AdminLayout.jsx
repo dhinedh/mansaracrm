@@ -134,7 +134,8 @@ const getSalesMarketingMenuItems = (licensing) => {
       subItems: [
         { name: 'Dealers', path: '/admin/dealers', icon: Users },
         { name: 'Agreement Templates', path: '/admin/agreement-templates', icon: FileSignature },
-        { name: 'Order Requests', path: '/admin/requests', icon: FileText }
+        { name: 'Order Requests', path: '/admin/requests', icon: FileText },
+        { name: 'Dispatch Management', path: '/admin/dispatches', icon: Truck }
       ]
     },
     {
@@ -180,6 +181,7 @@ const getIntegrationMenuItems = () => [
 const getSystemMenuItems = () => [
   { name: 'Bulk Data Upload', path: '/admin/bulk-upload', icon: UploadCloud, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
   { name: 'Audit Trail & History', path: '/admin/audit-history', icon: History, allowedStaffRoles: ['ADMIN'] },
+  { name: 'Delivery Persons', path: '/admin/delivery-persons', icon: Truck, allowedStaffRoles: ['ADMIN'] },
   { name: 'Privilege Management', path: '/admin/users', icon: Settings, allowedStaffRoles: ['ADMIN'] },
   { name: 'Store Settings', path: '/admin/ecom/settings', icon: Settings, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
 ];

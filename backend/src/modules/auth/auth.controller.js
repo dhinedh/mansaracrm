@@ -234,12 +234,12 @@ exports.registerDealer = async (req, res, next) => {
 
 exports.login = async (req, res, next) => {
   try {
-    const rawIdentifier = req.body.email || req.body.identifier || '';
+    const rawIdentifier = req.body.email || req.body.username || req.body.identifier || '';
     const identifier = rawIdentifier.trim();
     const { password } = req.body;
 
     if (!identifier) {
-      return res.status(400).json({ success: false, message: 'Please enter your email or phone number' });
+      return res.status(400).json({ success: false, message: 'Please enter your User ID, email, or phone number' });
     }
 
     let user = null;
@@ -249,31 +249,46 @@ exports.login = async (req, res, next) => {
         include: { dealer: true }
       });
     } else {
-      // Find by phone number
-      const cleanPhone = identifier.replace(/\D/g, '');
-      const dealer = await prisma.dealer.findFirst({
+      // Check User ID (username) or Employee ID first (for Delivery Persons / Staff)
+      user = await prisma.user.findFirst({
         where: {
           $or: [
-            { phone: identifier },
-            { phone: cleanPhone },
-            { phone: { $regex: cleanPhone } }
+            { username: identifier.toLowerCase() },
+            { employeeId: identifier.toUpperCase() }
           ]
         },
-        include: { user: true }
+        include: { dealer: true }
       });
-      if (dealer && dealer.user) {
-        user = dealer.user;
-        user.dealer = dealer;
-      } else {
-        user = await prisma.user.findFirst({
-          where: {
-            $or: [
-              { phone: identifier },
-              { phone: cleanPhone }
-            ]
-          },
-          include: { dealer: true }
-        });
+
+      if (!user) {
+        // Find by phone number
+        const cleanPhone = identifier.replace(/\D/g, '');
+        if (cleanPhone) {
+          const dealer = await prisma.dealer.findFirst({
+            where: {
+              $or: [
+                { phone: identifier },
+                { phone: cleanPhone },
+                { phone: { $regex: cleanPhone } }
+              ]
+            },
+            include: { user: true }
+          });
+          if (dealer && dealer.user) {
+            user = dealer.user;
+            user.dealer = dealer;
+          } else {
+            user = await prisma.user.findFirst({
+              where: {
+                $or: [
+                  { phone: identifier },
+                  { phone: cleanPhone }
+                ]
+              },
+              include: { dealer: true }
+            });
+          }
+        }
       }
     }
 
@@ -308,6 +323,11 @@ exports.login = async (req, res, next) => {
           id: user.id,
           name: user.name,
           email: user.email,
+          username: user.username || null,
+          employeeId: user.employeeId || null,
+          phone: user.phone || null,
+          address: user.address || '',
+          profilePhoto: user.profilePhoto || '',
           role: user.role,
           staffRole: user.staffRole,
           dealer: user.dealer ? {
@@ -339,8 +359,14 @@ exports.me = async (req, res, next) => {
         id: user.id,
         name: user.name,
         email: user.email,
+        username: user.username || null,
+        employeeId: user.employeeId || null,
+        phone: user.phone || null,
+        address: user.address || '',
+        profilePhoto: user.profilePhoto || '',
         role: user.role,
         staffRole: user.staffRole,
+        lastLogin: user.lastLogin || null,
         dealer: user.dealer
       }
     });

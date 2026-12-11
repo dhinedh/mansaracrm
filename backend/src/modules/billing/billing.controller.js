@@ -929,6 +929,17 @@ exports.getInvoiceById = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Unauthorized' });
     }
 
+    if (invoice.originalPdfPath) {
+      const fs = require('fs');
+      const path = require('path');
+      const absPath = path.resolve(process.cwd(), invoice.originalPdfPath.replace(/^\//, ''));
+      if (fs.existsSync(absPath)) {
+        res.contentType('application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="Invoice_${invoice.invoiceNo}.pdf"`);
+        return res.sendFile(absPath);
+      }
+    }
+
     res.json({ success: true, data: invoice });
   } catch (error) {
     next(error);
@@ -958,6 +969,17 @@ exports.downloadPdf = async (req, res, next) => {
 
     if (req.user.role === 'DEALER' && invoice.dealerId !== req.user.dealer.id) {
       return res.status(403).json({ success: false, message: 'Unauthorized' });
+    }
+
+    if (invoice.originalPdfPath) {
+      const fs = require('fs');
+      const path = require('path');
+      const absPath = path.resolve(process.cwd(), invoice.originalPdfPath.replace(/^\//, ''));
+      if (fs.existsSync(absPath)) {
+        res.contentType('application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="Invoice_${invoice.invoiceNo}.pdf"`);
+        return res.sendFile(absPath);
+      }
     }
 
     const company = await getCompanyDetails(invoice.store ? invoice.dealer : null);
@@ -1432,6 +1454,15 @@ exports.updateInvoice = async (req, res, next) => {
       where: { id },
       include: { store: true, dealer: true, items: { include: { product: true } } }
     });
+
+    if (['GENERATED', 'PAID', 'CLOSED'].includes(String(updated?.status || '').toUpperCase()) || req.body.createDispatch) {
+      try {
+        const { ensureDispatchForInvoice } = require('../dispatches/dispatchAutomation.service');
+        await ensureDispatchForInvoice(id, { triggerBy: req.user.id });
+      } catch (dspErr) {
+        console.warn('[AutoDispatch] Billing update dispatch warning:', dspErr.message);
+      }
+    }
 
     res.json({
       success: true,

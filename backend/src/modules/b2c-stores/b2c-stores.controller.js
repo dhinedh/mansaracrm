@@ -629,6 +629,13 @@ exports.createStoreInvoice = async (req, res, next) => {
       await prisma.store.update({ where: { id }, data: { stockConfig } });
     }
 
+    try {
+      const { ensureDispatchForInvoice } = require('../dispatches/dispatchAutomation.service');
+      await ensureDispatchForInvoice(invoice.id, { triggerBy: req.user.id, orderSource: 'ADMIN' });
+    } catch (dspErr) {
+      console.warn('[AutoDispatch] Store invoice dispatch warning:', dspErr.message);
+    }
+
     res.status(201).json({ success: true, message: 'Invoice created successfully.', data: invoice });
   } catch (error) {
     next(error);

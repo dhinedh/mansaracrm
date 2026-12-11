@@ -8,8 +8,13 @@ const validate = require('../../middleware/validator');
 const router = express.Router();
 
 // Public routes
-router.post('/login', validate([
-  body('email').trim().notEmpty().withMessage('Please enter your registered email or phone number'),
+router.post('/login', (req, res, next) => {
+  if (!req.body.email && (req.body.username || req.body.identifier)) {
+    req.body.email = req.body.username || req.body.identifier;
+  }
+  next();
+}, validate([
+  body('email').trim().notEmpty().withMessage('Please enter your User ID, email, or phone number'),
   body('password').notEmpty().withMessage('Password is required')
 ]), authController.login);
 

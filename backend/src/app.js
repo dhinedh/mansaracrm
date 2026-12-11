@@ -39,6 +39,8 @@ const statsRoutes = require('./modules/stats/stats.routes');
 const auditRoutes = require('./modules/audit/audit.routes');
 const marketingRoutes = require('./modules/marketing/marketing.routes');
 const bulkUploadRoutes = require('./modules/bulk-upload/bulk-upload.routes');
+const deliveryPersonsRoutes = require('./modules/delivery-persons/delivery-persons.routes');
+const dispatchesRoutes = require('./modules/dispatches/dispatches.routes');
 const ecomController = require('./modules/ecom/ecom.controller');
 const { checkFeature } = require('./middleware/featureToggle');
 
@@ -168,6 +170,8 @@ app.use('/api/ecom/stats', statsRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/marketing', marketingRoutes);
 app.use('/api/bulk-upload', bulkUploadRoutes);
+app.use('/api/delivery-persons', deliveryPersonsRoutes);
+app.use('/api/dispatches', dispatchesRoutes);
 app.get('/api/orders', (req, res, next) => ecomController.getOrders(req, res, next));
 
 // Base Health Check

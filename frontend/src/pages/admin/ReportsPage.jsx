@@ -98,6 +98,16 @@ export default function ReportsPage() {
   const [returnsList, setReturnsList] = useState([]);
   const [returnsSummary, setReturnsSummary] = useState(null);
   const [returnsLoading, setReturnsLoading] = useState(false);
+  const [workflowReports, setWorkflowReports] = useState({
+    salesLog: [],
+    stockMovementLog: [],
+    deliveryLog: [],
+    purchaseLog: [],
+    returnLog: [],
+    employeeReconciliation: []
+  });
+  const [workflowSubTab, setWorkflowSubTab] = useState('deliveryLog');
+  const [workflowLoading, setWorkflowLoading] = useState(false);
   const [salesSubTab, setSalesSubTab] = useState('product'); // 'product', 'dealer', 'distributor', 'territory'
   const [inventorySubTab, setInventorySubTab] = useState('aging'); // 'aging', 'expiry'
   const [financialSubTab, setFinancialSubTab] = useState('outstanding'); // 'outstanding', 'collection'
@@ -144,12 +154,33 @@ export default function ReportsPage() {
       fetchConsolidatedReport();
     } else if (activeTab === 'returns') {
       fetchReturnsTab();
+    } else if (activeTab === 'workflow') {
+      fetchWorkflowReports();
     } else if (activeTab === 'saved') {
       fetchSavedReports();
     } else if (['sales', 'financial', 'inventory', 'crm'].includes(activeTab) && !detailsLoaded) {
       fetchDetailedDatasets();
     }
   }, [activeTab]);
+
+  const fetchWorkflowReports = async () => {
+    setWorkflowLoading(true);
+    try {
+      const res = await axios.get('/analytics/workflow-reports', {
+        params: {
+          startDate: startDate || undefined,
+          endDate: endDate || undefined
+        }
+      });
+      if (res.data?.success && res.data.data) {
+        setWorkflowReports(res.data.data);
+      }
+    } catch (err) {
+      console.error('Failed to load workflow reports', err);
+    } finally {
+      setWorkflowLoading(false);
+    }
+  };
 
   const fetchReturnsTab = async () => {
     setReturnsLoading(true);
@@ -202,6 +233,8 @@ export default function ReportsPage() {
       await fetchExecutiveSummary(true);
     } else if (activeTab === 'returns') {
       await Promise.all([fetchExecutiveSummary(true), fetchReturnsTab()]);
+    } else if (activeTab === 'workflow') {
+      await fetchWorkflowReports();
     } else if (activeTab === 'consolidated') {
       await fetchConsolidatedReport();
     } else if (activeTab === 'saved') {
@@ -1076,6 +1109,7 @@ export default function ReportsPage() {
       <div className="flex overflow-x-auto snap-x border-b border-slate-200 gap-1 pb-0.5">
         {[
           { id: 'executive', label: 'Executive Hub (MD)', icon: Layers },
+          { id: 'workflow', label: 'Dispatch & Stock Logs', icon: Truck },
           { id: 'returns', label: 'Returns & Stock Log', icon: RotateCcw },
           { id: 'sales', label: 'Sales Report', icon: BarChart3 },
           { id: 'financial', label: 'Financial / Invoices', icon: DollarSign },
@@ -2591,6 +2625,197 @@ export default function ReportsPage() {
               )}
             </div>
           )}
+          {/* 0c. Unified Dispatch, Stock Movement, Delivery, Purchase, Return & Reconciliation Logs */}
+          {activeTab === 'workflow' && (
+            <div className="space-y-4 text-xs animate-fade-in">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-white border border-slate-150 p-4 rounded-2xl shadow-sm">
+                <div>
+                  <h3 className="font-black text-slate-800 text-sm">End-to-End Dispatch, Stock Movement &amp; Custody Reconciliation</h3>
+                  <p className="text-[11px] text-slate-500">Unified Sales Log, Stock Movement Log, Delivery Log, Purchase Log, Return Log &amp; Employee Custody accountability.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchWorkflowReports}
+                  disabled={workflowLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs cursor-pointer self-start sm:self-auto"
+                >
+                  <RefreshCcw className={`w-3.5 h-3.5 ${workflowLoading ? 'animate-spin' : ''}`} />
+                  <span>{workflowLoading ? 'Syncing...' : 'Refresh Logs'}</span>
+                </button>
+              </div>
+
+              {renderSubTabs([
+                { id: 'deliveryLog', label: `Delivery Log (${workflowReports.deliveryLog?.length || 0})` },
+                { id: 'stockMovementLog', label: `Stock Movement (${workflowReports.stockMovementLog?.length || 0})` },
+                { id: 'salesLog', label: `Sales Log (${workflowReports.salesLog?.length || 0})` },
+                { id: 'purchaseLog', label: `Purchase Log (${workflowReports.purchaseLog?.length || 0})` },
+                { id: 'returnLog', label: `Return Log (${workflowReports.returnLog?.length || 0})` },
+                { id: 'reconciliation', label: `Custody Recon (${workflowReports.employeeReconciliation?.length || 0})` }
+              ], workflowSubTab, setWorkflowSubTab)}
+
+              <div className="bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden">
+                {workflowSubTab === 'deliveryLog' && (
+                  <ResponsiveReportTable
+                    rows={workflowReports.deliveryLog || []}
+                    rowKey={(r) => r.dispatchId}
+                    emptyMessage="No delivery dispatches found for selected range"
+                    columns={[
+                      { label: 'Dispatch ID', cellClassName: 'font-mono font-bold text-rose-600', render: (r) => r.dispatchNo },
+                      { label: 'Invoice', cellClassName: 'font-mono font-bold', render: (r) => r.invoiceNo },
+                      { label: 'Customer', cellClassName: 'font-bold text-slate-800', render: (r) => r.customer },
+                      { label: 'Delivery Person', render: (r) => r.deliveryPerson },
+                      { label: 'Scheduled', render: (r) => r.scheduledDate ? new Date(r.scheduledDate).toLocaleDateString('en-IN') : '-' },
+                      { label: 'Delivered', render: (r) => r.actualDeliveryDate ? new Date(r.actualDeliveryDate).toLocaleDateString('en-IN') : '-' },
+                      { label: 'Status', render: (r) => <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-100 text-slate-700">{r.status}</span> }
+                    ]}
+                    renderMobileCard={(r) => (
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="font-mono font-black text-rose-600">{r.dispatchNo} • {r.invoiceNo}</span>
+                          <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-slate-100">{r.status}</span>
+                        </div>
+                        <p className="font-bold text-slate-800">{r.customer}</p>
+                        <p className="text-[10px] text-slate-500">{r.deliveryPerson} • Sched: {r.scheduledDate ? new Date(r.scheduledDate).toLocaleDateString('en-IN') : '-'}</p>
+                      </div>
+                    )}
+                  />
+                )}
+
+                {workflowSubTab === 'stockMovementLog' && (
+                  <ResponsiveReportTable
+                    rows={workflowReports.stockMovementLog || []}
+                    rowKey={(r) => r.transactionId}
+                    emptyMessage="No stock movements recorded"
+                    columns={[
+                      { label: 'Date', render: (r) => new Date(r.date).toLocaleString('en-IN') },
+                      { label: 'Product', cellClassName: 'font-bold text-slate-800', render: (r) => r.product },
+                      { label: 'Type', render: (r) => <span className="px-2 py-0.5 rounded bg-slate-100 font-black text-[9px]">{r.type}</span> },
+                      { label: 'Inward', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-emerald-700', render: (r) => r.inwardQty || 0 },
+                      { label: 'Outward', headerClassName: 'text-center', cellClassName: 'text-center font-bold text-rose-600', render: (r) => r.outwardQty || 0 },
+                      { label: 'Reference / Notes', render: (r) => `${r.referenceId ? `${r.referenceId} — ` : ''}${r.notes}` }
+                    ]}
+                    renderMobileCard={(r) => (
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <strong className="text-slate-800">{r.product}</strong>
+                          <span className="font-black text-[10px]">{r.type} • In {r.inwardQty} / Out {r.outwardQty}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-500">{r.referenceId} {r.notes}</p>
+                      </div>
+                    )}
+                  />
+                )}
+
+                {workflowSubTab === 'salesLog' && (
+                  <ResponsiveReportTable
+                    rows={workflowReports.salesLog || []}
+                    rowKey={(r) => r.invoiceId}
+                    emptyMessage="No invoices in sales log"
+                    columns={[
+                      { label: 'Invoice No', cellClassName: 'font-mono font-bold text-rose-600', render: (r) => r.invoiceNo },
+                      { label: 'Customer', cellClassName: 'font-bold text-slate-800', render: (r) => r.customer },
+                      { label: 'Salesperson', render: (r) => r.salesperson },
+                      { label: 'Products', render: (r) => r.products },
+                      { label: 'Amount', headerClassName: 'text-right', cellClassName: 'text-right font-black', render: (r) => `₹${Number(r.invoiceAmount || 0).toLocaleString('en-IN')}` },
+                      { label: 'Inv Status', render: (r) => r.invoiceStatus },
+                      { label: 'Fulfillment', render: (r) => r.fulfillmentStatus }
+                    ]}
+                    renderMobileCard={(r) => (
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="font-mono font-bold text-rose-600">{r.invoiceNo}</span>
+                          <strong>₹{Number(r.invoiceAmount || 0).toLocaleString('en-IN')}</strong>
+                        </div>
+                        <p className="font-bold text-slate-800">{r.customer} ({r.salesperson})</p>
+                        <p className="text-[10px] text-slate-500">{r.invoiceStatus} • Fulfillment: {r.fulfillmentStatus}</p>
+                      </div>
+                    )}
+                  />
+                )}
+
+                {workflowSubTab === 'purchaseLog' && (
+                  <ResponsiveReportTable
+                    rows={workflowReports.purchaseLog || []}
+                    rowKey={(r, i) => `${r.purchaseRef}_${i}`}
+                    emptyMessage="No purchase logs found"
+                    columns={[
+                      { label: 'Ref', cellClassName: 'font-mono font-bold text-slate-800', render: (r) => r.purchaseRef },
+                      { label: 'Supplier', cellClassName: 'font-bold', render: (r) => r.supplier },
+                      { label: 'Products', render: (r) => r.product },
+                      { label: 'Batch / Status', render: (r) => r.batch },
+                      { label: 'Qty', headerClassName: 'text-center', cellClassName: 'text-center font-bold', render: (r) => r.receivedQty },
+                      { label: 'Date', render: (r) => new Date(r.receivedDate).toLocaleDateString('en-IN') }
+                    ]}
+                    renderMobileCard={(r) => (
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <strong className="font-mono">{r.purchaseRef}</strong>
+                          <span>{r.receivedQty} units</span>
+                        </div>
+                        <p className="text-slate-700 font-semibold">{r.supplier} — {r.product}</p>
+                      </div>
+                    )}
+                  />
+                )}
+
+                {workflowSubTab === 'returnLog' && (
+                  <ResponsiveReportTable
+                    rows={workflowReports.returnLog || []}
+                    rowKey={(r, i) => `${r.returnId}_${i}`}
+                    emptyMessage="No returns logged"
+                    columns={[
+                      { label: 'Return ID', cellClassName: 'font-mono font-bold text-rose-600', render: (r) => r.returnId },
+                      { label: 'Dispatch / Inv', render: (r) => `${r.dispatchNo} / ${r.invoiceNo}` },
+                      { label: 'Product / Batch', render: (r) => `${r.product} (${r.batch})` },
+                      { label: 'Qty', headerClassName: 'text-center', cellClassName: 'text-center font-bold', render: (r) => r.returnQty },
+                      { label: 'Condition', render: (r) => r.condition },
+                      { label: 'Employee', render: (r) => r.employee },
+                      { label: 'Verification', render: (r) => <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-50 text-amber-800">{r.verificationStatus}</span> }
+                    ]}
+                    renderMobileCard={(r) => (
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <strong className="font-mono text-rose-600">{r.returnId}</strong>
+                          <span className="text-[9px] font-black bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full">{r.verificationStatus}</span>
+                        </div>
+                        <p className="font-bold text-slate-800">{r.product} x {r.returnQty} ({r.condition})</p>
+                        <p className="text-[10px] text-slate-500">{r.dispatchNo} • {r.employee}</p>
+                      </div>
+                    )}
+                  />
+                )}
+
+                {workflowSubTab === 'reconciliation' && (
+                  <ResponsiveReportTable
+                    rows={workflowReports.employeeReconciliation || []}
+                    rowKey={(r) => r.id}
+                    emptyMessage="No employee stock custody rows found"
+                    columns={[
+                      { label: 'Employee', cellClassName: 'font-bold text-slate-800', render: (r) => `${r.employeeName} (${r.employeeIdCode})` },
+                      { label: 'Dispatch', cellClassName: 'font-mono font-bold text-rose-600', render: (r) => r.dispatchNo },
+                      { label: 'Product / Batch', render: (r) => `${r.productName} (${r.batchId})` },
+                      { label: 'Taken', headerClassName: 'text-center', cellClassName: 'text-center font-bold', render: (r) => r.takenQty },
+                      { label: 'Delivered', headerClassName: 'text-center', cellClassName: 'text-center text-emerald-700 font-bold', render: (r) => r.deliveredQty },
+                      { label: 'Returned', headerClassName: 'text-center', cellClassName: 'text-center text-amber-700 font-bold', render: (r) => r.returnedQty },
+                      { label: 'Remaining', headerClassName: 'text-center', cellClassName: 'text-center font-black', render: (r) => r.remainingQty },
+                      { label: 'Status', render: (r) => <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-slate-100">{r.status}</span> }
+                    ]}
+                    renderMobileCard={(r) => (
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <strong className="text-slate-800">{r.employeeName} • {r.dispatchNo}</strong>
+                          <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-slate-100">{r.status}</span>
+                        </div>
+                        <p className="text-slate-700">{r.productName} ({r.batchId})</p>
+                        <p className="text-[10px] text-slate-500">Taken {r.takenQty} • Del {r.deliveredQty} • Ret {r.returnedQty} • Rem {r.remainingQty}</p>
+                      </div>
+                    )}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
           {/* 6. Saved Reference Reports Tab */}
           {activeTab === 'saved' && (
             <div className="space-y-6 text-xs animate-fade-in">

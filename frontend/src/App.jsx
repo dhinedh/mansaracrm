@@ -98,6 +98,17 @@ const SalesProfilePage = lazy(() => import('./pages/sales/SalesProfilePage'));
 const SalesStoreVisitPage = lazy(() => import('./pages/sales/SalesStoreVisitPage'));
 const SalesKpiDetailPage = lazy(() => import('./pages/sales/SalesKpiDetailPage'));
 
+// Delivery Person Layout & Pages
+import DeliveryLayout from './layouts/DeliveryLayout';
+const DeliveryLoginPage = lazy(() => import('./pages/auth/DeliveryLoginPage'));
+const DeliveryDashboard = lazy(() => import('./pages/delivery/DeliveryDashboard'));
+const DeliveryDispatchDetailPage = lazy(() => import('./pages/delivery/DeliveryDispatchDetailPage'));
+const DeliveryReturnsPage = lazy(() => import('./pages/delivery/DeliveryReturnsPage'));
+const DeliveryHistoryPage = lazy(() => import('./pages/delivery/DeliveryHistoryPage'));
+const DeliveryPersonsPage = lazy(() => import('./pages/admin/DeliveryPersonsPage'));
+const DispatchesPage = lazy(() => import('./pages/admin/DispatchesPage'));
+const AdminDeliveryDetailsPage = lazy(() => import('./pages/admin/AdminDeliveryDetailsPage'));
+
 // Loading spinner fallback component
 const PageSpinner = () => (
   <div className="min-h-[60vh] flex items-center justify-center">
@@ -119,6 +130,8 @@ const ProtectedRoute = ({ children, allowedRole }) => {
       return <Navigate to="/admin/dashboard" replace />;
     } else if (user.role === 'SALESPERSON') {
       return <Navigate to="/sales/dashboard" replace />;
+    } else if (user.role === 'DELIVERY_PERSON') {
+      return <Navigate to="/delivery/dashboard" replace />;
     } else {
       return <Navigate to="/dealer/dashboard" replace />;
     }
@@ -333,6 +346,21 @@ export default function App() {
           <Route path="users" element={
             <ProtectedRoute allowedStaffRoles={['ADMIN']}>
               <UserManagement />
+            </ProtectedRoute>
+          } />
+          <Route path="delivery-persons" element={
+            <ProtectedRoute allowedStaffRoles={['ADMIN']}>
+              <DeliveryPersonsPage />
+            </ProtectedRoute>
+          } />
+          <Route path="dispatches" element={
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+              <DispatchesPage />
+            </ProtectedRoute>
+          } />
+          <Route path="dispatches/:id" element={
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+              <AdminDeliveryDetailsPage />
             </ProtectedRoute>
           } />
           <Route path="notifications" element={<NotificationsPage />} />
@@ -584,6 +612,27 @@ export default function App() {
           <Route path="profile" element={<SalesProfilePage />} />
           <Route path="help" element={<SalesProfilePage />} />
           <Route path="kpi/:type" element={<SalesKpiDetailPage />} />
+        </Route>
+
+        {/* Separate Delivery Person Login & Mobile Portal */}
+        <Route path="/delivery/login" element={<DeliveryLoginPage />} />
+        <Route path="/delivery-login" element={<Navigate to="/delivery/login" replace />} />
+        <Route
+          path="/delivery"
+          element={
+            <ProtectedRoute allowedRole="DELIVERY_PERSON">
+              <DeliveryLayout />
+            </ProtectedRoute>
+          }
+        >
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<DeliveryDashboard />} />
+          <Route path="dispatches" element={<DeliveryDashboard />} />
+          <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+          <Route path="calendar" element={<MarketingCalendarPage />} />
+          <Route path="returns" element={<DeliveryReturnsPage />} />
+          <Route path="history" element={<DeliveryHistoryPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
         </Route>
 
         {/* Wildcard Fallback redirects to Login */}
