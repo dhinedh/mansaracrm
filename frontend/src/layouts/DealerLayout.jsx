@@ -238,12 +238,12 @@ export default function DealerLayout() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden h-screen">
         {/* Top Header */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 z-10 shrink-0">
-          <div className="flex items-center space-x-4">
+        <header className="h-14 sm:h-16 bg-white border-b border-slate-200 flex items-center justify-between px-3 sm:px-6 z-10 shrink-0">
+          <div className="flex items-center space-x-2.5 sm:space-x-4 min-w-0">
             {isDashboard ? (
-              <div className="flex items-center space-x-2.5">
-                <img src="/logo.png" alt="Mansara Foods" className="h-10 w-auto object-contain" />
-                <span className="font-bold text-slate-800 text-base tracking-wide uppercase">Mansara Partner</span>
+              <div className="flex items-center space-x-2 min-w-0">
+                <img src="/logo.png" alt="Mansara Foods" className="h-8 sm:h-10 w-auto object-contain shrink-0" />
+                <span className="font-bold text-slate-800 text-xs sm:text-base tracking-wide uppercase truncate">Mansara Partner</span>
               </div>
             ) : (
               <div className="flex items-center space-x-3">
@@ -277,35 +277,36 @@ export default function DealerLayout() {
             )}
           </div>
           
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-1.5 sm:space-x-3 shrink-0">
             <Link
               to="/dealer/notifications"
-              className="relative p-2 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-center border border-slate-100/50"
+              className="relative p-1.5 sm:p-2 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-center border border-slate-100/50"
               title="Notifications"
             >
-              <Bell className="w-5 h-5" />
+              <Bell className="w-4.5 h-4.5 sm:w-5 sm:h-5" />
               {unreadNotifications > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 bg-rose-600 text-white text-[9px] font-black w-5 h-5 rounded-full flex items-center justify-center border-2 border-white animate-pulse">
+                <span className="absolute -top-1.5 -right-1.5 bg-rose-600 text-white text-[9px] font-black w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full flex items-center justify-center border-2 border-white animate-pulse">
                   {unreadNotifications}
                 </span>
               )}
             </Link>
 
-            <span className="text-xs bg-rose-100 text-rose-800 px-2.5 py-1 rounded-full font-bold text-[10px] uppercase">
+            <span className="bg-rose-100 text-rose-800 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full font-bold text-[9px] sm:text-[10px] uppercase">
               {user?.dealer?.approvalStatus || 'PENDING'}
             </span>
             <button
               onClick={handleLogout}
-              className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition-all duration-200 cursor-pointer"
+              title="Sign Out"
+              className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition-all duration-200 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </header>
 
         {/* Pages Container */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 pb-24 lg:pb-8">
+        <main className="flex-1 overflow-y-auto p-3.5 sm:p-6 md:p-8 pb-24 lg:pb-8">
           {user?.dealer?.approvalStatus !== 'APPROVED' ? (
             <div className="max-w-2xl mx-auto mt-12 bg-white border border-rose-100 rounded-2xl p-8 text-center shadow-md">
               <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-6 text-rose-600">
