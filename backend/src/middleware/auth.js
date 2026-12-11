@@ -36,7 +36,8 @@ const requireRole = (...roles) => (req, res, next) => {
   const staffRole = (req.user?.staffRole || '').toUpperCase();
   const flatRoles = roles.flat(Infinity);
   const normalizedRoles = flatRoles.map(r => String(r || '').toUpperCase());
-  if (!normalizedRoles.includes(userRole) && !normalizedRoles.includes(staffRole)) {
+  const hasStaffAccess = userRole === 'ADMIN' && normalizedRoles.includes(staffRole);
+  if (!normalizedRoles.includes(userRole) && !hasStaffAccess) {
     return res.status(403).json({ success: false, message: 'Insufficient permissions' });
   }
   next();
