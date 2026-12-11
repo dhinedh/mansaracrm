@@ -5,7 +5,13 @@ const { verifyToken, requireRole } = require('../../middleware/auth');
 
 const router = express.Router();
 
-// All routes are protected and require admin role
+// ======================================================
+// PUBLIC STOREFRONT CATALOG BRIDGE (Demo Website Sync)
+// ======================================================
+router.get('/public/products', ecomController.getPublicProducts);
+router.get('/public/categories', ecomController.getPublicCategories);
+
+// All routes below are protected and require admin role
 router.use(verifyToken);
 router.use(requireRole('ADMIN'));
 

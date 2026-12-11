@@ -710,3 +710,216 @@ exports.getB2CCustomers = async (req, res, next) => {
     next(error);
   }
 };
+
+// ======================================================
+// PUBLIC STOREFRONT CATALOG BRIDGE (Demo Website Sync)
+// ======================================================
+
+const toSlug = (str = '') =>
+  String(str || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+
+const buildPublicBaseUrl = (req) => {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+    .split(',')[0]
+    .trim();
+  const host = req.get('host');
+  return host ? `${forwardedProto}://${host}` : '';
+};
+
+const resolvePublicImageUrl = (raw, baseUrl) => {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:')) return trimmed;
+  if (baseUrl && (trimmed.startsWith('/uploads') || trimmed.startsWith('uploads/'))) {
+    return `${baseUrl}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+  }
+  return trimmed;
+};
+
+exports.getPublicCategories = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const result = await prisma.category.findMany({ orderBy: { name: 'asc' } });
+    const list = Array.isArray(result) ? result : (result?.data || []);
+
+    const allCategories = list.map((c) => {
+      const cid = String(c.id || c._id || '');
+      const slug = c.slug || toSlug(c.name) || cid;
+      return {
+        id: cid,
+        _id: cid,
+        name: c.name,
+        slug,
+        value: slug,
+        description: c.description || '',
+        subCategories: Array.isArray(c.subCategories) ? c.subCategories : [],
+        isActive: c.isActive !== false
+      };
+    });
+
+    res.json({
+      success: true,
+      categories: allCategories.filter((c) => c.isActive),
+      allCategories
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getPublicProducts = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const baseUrl = buildPublicBaseUrl(req);
+
+    const [catRes, prodRes, invRes] = await Promise.all([
+      prisma.category.findMany({ orderBy: { name: 'asc' } }),
+      prisma.product.findMany({
+        include: { category: true, companyStock: true },
+        orderBy: { createdAt: 'desc' }
+      }),
+      prisma.companyInventory.findMany({})
+    ]);
+
+    const categoriesList = Array.isArray(catRes) ? catRes : (catRes?.data || []);
+    const productsList = Array.isArray(prodRes) ? prodRes : (prodRes?.data || []);
+    const allInventory = Array.isArray(invRes) ? invRes : (invRes?.data || []);
+
+    const catById = new Map();
+    const catByKey = new Map();
+    const inactiveCategoryKeys = [];
+    categoriesList.forEach((c) => {
+      const cid = String(c.id || c._id || '');
+      const slug = c.slug || toSlug(c.name) || cid;
+      const entry = {
+        id: cid,
+        _id: cid,
+        name: c.name,
+        slug,
+        isActive: c.isActive !== false
+      };
+      if (cid) catById.set(cid, entry);
+      if (slug) catByKey.set(slug.toLowerCase(), entry);
+      if (c.name) catByKey.set(String(c.name).trim().toLowerCase(), entry);
+      if (entry.isActive === false) {
+        if (cid) inactiveCategoryKeys.push(cid.toLowerCase());
+        if (slug) inactiveCategoryKeys.push(slug.toLowerCase());
+        if (c.name) inactiveCategoryKeys.push(String(c.name).trim().toLowerCase());
+      }
+    });
+
+    const inactiveProductKeys = [];
+    const publicProducts = productsList
+      .map((p) => {
+        const pIdStr = String(p.id || p._id || '');
+        const pSlugCandidate = p.slug || toSlug(p.name) || pIdStr;
+        if (p.isActive === false) {
+          if (pIdStr) inactiveProductKeys.push(pIdStr.toLowerCase());
+          if (pSlugCandidate) inactiveProductKeys.push(pSlugCandidate.toLowerCase());
+          return null;
+        }
+
+        const pNameLower = String(p.name || '').trim().toLowerCase();
+
+        const rawCatId = String(
+          p.categoryId ||
+          p.category?.id ||
+          p.category?._id ||
+          (typeof p.category === 'string' ? p.category : '') ||
+          ''
+        );
+        const catNameCandidate =
+          p.category?.name ||
+          (typeof p.category === 'string' && !mongoose.Types.ObjectId.isValid(p.category) ? p.category : '');
+        const matchedCat =
+          (rawCatId && catById.get(rawCatId)) ||
+          (p.category?.slug && catByKey.get(String(p.category.slug).toLowerCase())) ||
+          (catNameCandidate && catByKey.get(catNameCandidate.trim().toLowerCase())) ||
+          null;
+
+        // Exclude products whose category is explicitly Inactive
+        if ((matchedCat && matchedCat.isActive === false) || (p.category && typeof p.category === 'object' && p.category.isActive === false)) {
+          if (pIdStr) inactiveProductKeys.push(pIdStr.toLowerCase());
+          if (pSlugCandidate) inactiveProductKeys.push(pSlugCandidate.toLowerCase());
+          return null;
+        }
+
+        const matchingInventory = allInventory.filter((inv) => {
+          const invPId = inv.productId ? String(inv.productId) : null;
+          const invNameLower = String(inv.itemName || '').trim().toLowerCase();
+          return (invPId && invPId === pIdStr) || (invNameLower && invNameLower === pNameLower);
+        });
+        const totalQty = matchingInventory.reduce((sum, inv) => sum + (Number(inv.quantity) || 0), 0);
+        const resolvedStock =
+          matchingInventory.length > 0
+            ? totalQty
+            : (p.companyStock?.quantity ?? p.stock ?? 0);
+
+        const resolvedCatSlug = matchedCat?.slug || toSlug(catNameCandidate) || 'general';
+        const resolvedCatId = matchedCat?.id || rawCatId || resolvedCatSlug;
+        const prodSlug = p.slug || toSlug(p.name) || pIdStr;
+
+        let primaryImage = resolvePublicImageUrl(p.image || p.imageUrl, baseUrl);
+        let gallery = (Array.isArray(p.images) ? p.images : [])
+          .map((img) => resolvePublicImageUrl(img, baseUrl))
+          .filter(Boolean);
+        if (!primaryImage && gallery.length > 0) {
+          primaryImage = gallery[0];
+        }
+        if (primaryImage && !gallery.includes(primaryImage)) {
+          gallery = [primaryImage, ...gallery];
+        }
+
+        const price = Number(p.price || 0);
+        const originalPrice = Number(p.originalPrice || p.mrp || price);
+        const offerPrice = p.offerPrice !== null && p.offerPrice !== undefined ? Number(p.offerPrice) : undefined;
+
+        return {
+          id: pIdStr,
+          _id: pIdStr,
+          slug: prodSlug,
+          name: p.name,
+          sku: p.sku || '',
+          category: resolvedCatSlug,
+          categoryId: resolvedCatId,
+          categoryName: matchedCat?.name || catNameCandidate || 'General',
+          price,
+          originalPrice,
+          offerPrice,
+          image: primaryImage,
+          images: gallery,
+          description: p.description || '',
+          ingredients: p.ingredients || '',
+          howToUse: p.howToUse || '',
+          storage: p.storage || '',
+          weight: p.weight || p.unit || '1 Unit',
+          unit: p.unit || 'PCS',
+          stock: Number(resolvedStock) || 0,
+          isActive: true,
+          isOffer: Boolean(p.isOffer),
+          isFeatured: Boolean(p.isFeatured),
+          isNewArrival: Boolean(p.isNewArrival),
+          highlights: Array.isArray(p.highlights) ? p.highlights : [],
+          short_description: p.short_description || p.description || '',
+          variants: Array.isArray(p.variants) ? p.variants : [],
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt
+        };
+      })
+      .filter(Boolean);
+
+    res.json({
+      success: true,
+      products: publicProducts,
+      inactiveProductKeys: Array.from(new Set(inactiveProductKeys)),
+      inactiveCategoryKeys: Array.from(new Set(inactiveCategoryKeys))
+    });
+  } catch (error) {
+    next(error);
+  }
+};
