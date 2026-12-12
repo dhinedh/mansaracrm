@@ -4,6 +4,12 @@ const mongoose = require('mongoose');
 const { sendStoreWhatsAppRegistration } = require('../../utils/whatsappService');
 const { logAudit } = require('../../utils/auditLogger');
 
+const invalidateFieldShopsCache = () => {
+  try {
+    require('../field-sales/field-sales.controller').clearShopsCache?.();
+  } catch (_) {}
+};
+
 /**
  * GET /api/stores
  * Fetches stores with accurate dealer mapping, zone, and margin rule enrichment
@@ -254,6 +260,7 @@ exports.createStore = async (req, res, next) => {
         whatsappNotificationSent: whatsappResult.success
       }
     });
+    invalidateFieldShopsCache();
   } catch (error) {
     if (error.code === 11000) {
       const field = Object.keys(error.keyPattern || error.keyValue || {})[0] || 'field';
@@ -394,6 +401,8 @@ exports.updateStore = async (req, res, next) => {
       newValues: store.toObject(),
       req
     });
+
+    invalidateFieldShopsCache();
 
     res.json({
       success: true,
@@ -870,6 +879,8 @@ exports.deleteStore = async (req, res, next) => {
       details: `Soft-deleted shop "${store.name}"`,
       req
     });
+
+    invalidateFieldShopsCache();
 
     res.json({
       success: true,

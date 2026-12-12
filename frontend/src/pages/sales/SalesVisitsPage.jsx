@@ -906,6 +906,7 @@ export default function SalesVisitsPage() {
         phone: newShopPhone,
         address: newShopAddress,
         city: newShopCity,
+        state: (geoAddress?.state || newShopGstState || '').trim() || undefined,
         pincode: newShopPincode,
         gstNumber: cleanGst || undefined,
         gstLegalName: newShopGstLegalName.trim() || undefined,
@@ -1782,6 +1783,12 @@ export default function SalesVisitsPage() {
                       <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       <span>{shop.phone}</span>
                     </p>
+                    {shop.dealer?.companyName && (
+                      <p className="text-[11px] font-bold text-rose-700 mt-1 flex items-center gap-1">
+                        <Building className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Distributor: {shop.dealer.companyName}</span>
+                      </p>
+                    )}
 
                     {/* SCHEDULE ON THAT DAY & PURPOSE OF VISIT SECTION */}
                     <div className="mt-3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">

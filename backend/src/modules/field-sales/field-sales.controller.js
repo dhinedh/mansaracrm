@@ -208,7 +208,7 @@ exports.getActiveVisit = async (req, res, next) => {
       if (!store) {
         try {
           store = await prisma.lead.findUnique({ where: { id: activeVisit.storeId } });
-        } catch (e) {}
+        } catch (e) { }
       }
     } else if (activeVisit.leadId) {
       store = await prisma.lead.findUnique({ where: { id: activeVisit.leadId } });
@@ -597,7 +597,7 @@ exports.checkInVisit = async (req, res, next) => {
         salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
         store: { id: storeDoc?._id || storeId, name: storeDoc?.name, phone: storeDoc?.phone, address: storeDoc?.address, city: storeDoc?.city },
         details:
-`• *Action:* GPS Store Check-In
+          `• *Action:* GPS Store Check-In
 • *Store / Counter:* ${storeDoc?.name || 'Retail Outlet'} (${storeDoc?.phone || 'No phone'})
 • *Location:* ${storeDoc?.city || storeDoc?.address || 'Tamil Nadu'}
 • *Purpose:* ${resolvedPurpose}
@@ -729,7 +729,7 @@ exports.recordBeatVisit = async (req, res, next) => {
         salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
         store: { id: beatStore?._id || storeId, name: beatStore?.name, phone: beatStore?.phone, address: beatStore?.address, city: beatStore?.city },
         details:
-`• *Visit Type:* ${visitType || 'Standard Scheduled Route Visit'}
+          `• *Visit Type:* ${visitType || 'Standard Scheduled Route Visit'}
 • *Store:* ${beatStore?.name || 'Retail Store'}
 • *Feedback:* ${feedback || 'Routine visit'}
 ${competitorNotes ? `• *Competitor Presence:* ${competitorNotes}\n` : ''}${nextBeatDate ? `• *Next Revisit:* ${new Date(nextBeatDate).toLocaleDateString('en-IN')}\n` : ''}`,
@@ -863,25 +863,25 @@ exports.checkOutVisit = async (req, res, next) => {
           where: { storeId, status: 'OPEN' },
           orderBy: { createdAt: 'asc' }
         });
-        
+
         for (const inv of openInvoices) {
           if (remainingPayment <= 0) break;
-          
+
           if (remainingPayment >= inv.totalAmount) {
             remainingPayment -= inv.totalAmount;
             await prisma.invoice.update({
               where: { id: inv.id },
-              data: { 
-                status: 'CLOSED', 
+              data: {
+                status: 'CLOSED',
                 paidAt: new Date(),
-                totalAmount: 0 
+                totalAmount: 0
               }
             });
           } else {
             await prisma.invoice.update({
               where: { id: inv.id },
-              data: { 
-                totalAmount: inv.totalAmount - remainingPayment 
+              data: {
+                totalAmount: inv.totalAmount - remainingPayment
               }
             });
             remainingPayment = 0;
@@ -903,7 +903,7 @@ exports.checkOutVisit = async (req, res, next) => {
         salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
         store: { id: storeDoc?._id || storeId, name: storeDoc?.name, phone: storeDoc?.phone, address: storeDoc?.address, city: storeDoc?.city },
         details:
-`• *Action:* Visit Completed & Checked Out
+          `• *Action:* Visit Completed & Checked Out
 • *Store:* ${storeDoc?.name || 'Retail Outlet'} (${storeDoc?.phone || 'N/A'})
 • *Outcome:* ${outcome || 'Visit completed'}
 • *Orders Booked:* ₹${parseFloat(orderValue || 0).toFixed(2)}
@@ -968,7 +968,7 @@ exports.checkOutActiveVisit = async (req, res, next) => {
         salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
         store: { id: storeDoc?._id || activeVisit.storeId, name: storeDoc?.name, phone: storeDoc?.phone, address: storeDoc?.address, city: storeDoc?.city },
         details:
-`• *Action:* Visit Completed & Checked Out
+          `• *Action:* Visit Completed & Checked Out
 • *Store:* ${storeDoc?.name || 'Retail Outlet'}
 • *Outcome:* ${outcome}
 • *Remarks:* ${remarks || 'None'}`,
@@ -998,8 +998,28 @@ exports.getVisits = async (req, res, next) => {
     const where = {};
     if (req.user.role === 'SALESPERSON') {
       where.salespersonId = req.user.id;
+    } else if (req.user.role === 'DEALER' && req.user.dealer?.id) {
+      const dealerStores = await mongoose.model('Store').find({ dealerId: req.user.dealer.id }).select('_id').lean();
+      const dealerStoreIds = dealerStores.map(s => String(s._id));
+      if (req.query.storeId) {
+        if (!dealerStoreIds.includes(String(req.query.storeId))) {
+          return res.json({ success: true, data: [], total: 0, page, limit });
+        }
+        where.storeId = String(req.query.storeId);
+      } else if (dealerStoreIds.length > 0) {
+        where.$or = [
+          { dealerId: String(req.user.dealer.id) },
+          { storeId: { $in: dealerStoreIds } }
+        ];
+      } else {
+        where.dealerId = String(req.user.dealer.id);
+      }
     } else if (req.query.salespersonId && req.query.salespersonId !== 'ALL') {
       where.salespersonId = req.query.salespersonId;
+    }
+
+    if (req.query.storeId && !where.storeId && req.user.role !== 'DEALER') {
+      where.storeId = req.query.storeId;
     }
 
     const { data: visits, total } = await prisma.visit.findMany({
@@ -1219,7 +1239,7 @@ exports.adjustInvoice = async (req, res, next) => {
       const mrp = parseFloat(product.mrp || product.price || 0);
       const sellingPrice = mrp * (1 - marginPct / 100);
       const gstPct = parseFloat(product.gstPercent || 0);
-      
+
       const lineSubtotal = sellingPrice * qtyInPieces;
       const lineGst = invoice.isGstEnabled ? (lineSubtotal * (gstPct / 100)) : 0;
       const lineTotal = lineSubtotal + lineGst;
@@ -1564,8 +1584,8 @@ exports.getShops = async (req, res, next) => {
 
     const StoreModel = mongoose.model('Store');
     const rawStores = await StoreModel.find(query)
-      .select('name ownerName phone address city state pincode gstNumber gstLegalName gstAddress gstCity gstState gstPincode category latitude longitude isLocationVerified locationStatus dealer')
-      .populate('dealer', 'companyName phone')
+      .select('name ownerName phone address city state pincode gstNumber gstLegalName gstAddress gstCity gstState gstPincode category latitude longitude isLocationVerified locationStatus dealerId')
+      .populate('dealerId', 'companyName name phone city zone')
       .sort({ updatedAt: -1 })
       .limit(500)
       .lean();
@@ -1681,6 +1701,25 @@ exports.getShops = async (req, res, next) => {
       });
     }
 
+    stores = stores.map((store) => {
+      const sObj = { ...store };
+      const rawDealer = (sObj.dealerId && typeof sObj.dealerId === 'object') ? sObj.dealerId : null;
+      if (rawDealer) {
+        sObj.dealer = {
+          id: String(rawDealer._id || rawDealer.id),
+          _id: rawDealer._id || rawDealer.id,
+          companyName: rawDealer.companyName || rawDealer.name || '',
+          phone: rawDealer.phone || '',
+          city: rawDealer.city || '',
+          zone: rawDealer.zone || ''
+        };
+        sObj.dealerId = String(rawDealer._id || rawDealer.id);
+      } else {
+        sObj.dealer = null;
+      }
+      return sObj;
+    });
+
     // Save in cache (cap at 100 entries)
     shopsCache.set(cacheKey, { timestamp: Date.now(), data: stores });
     if (shopsCache.size > 100) {
@@ -1701,18 +1740,18 @@ exports.getShopById = async (req, res, next) => {
     let store = null;
     try {
       store = await StoreModel.findById(id).populate('dealer', 'companyName phone');
-    } catch (e) {}
+    } catch (e) { }
 
     if (!store) {
       try {
         store = await prisma.store.findUnique({ where: { id } });
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (!store) {
       try {
         store = await prisma.lead.findUnique({ where: { id } });
-      } catch (e) {}
+      } catch (e) { }
     }
 
     if (!store) {
@@ -1728,7 +1767,7 @@ exports.getShopById = async (req, res, next) => {
 exports.registerShopLead = async (req, res, next) => {
   try {
     const {
-      name, ownerName, phone, address, city, pincode,
+      name, ownerName, phone, address, city, state, pincode,
       gstNumber, gstLegalName, gstAddress, gstCity, gstState, gstPincode,
       dealerId, category = 'RETAIL', latitude, longitude, locationName, googlePlaceId
     } = req.body;
@@ -1774,6 +1813,7 @@ exports.registerShopLead = async (req, res, next) => {
       phone,
       address,
       city: city || undefined,
+      state: state ? String(state).trim() : (gstState ? String(gstState).trim() : undefined),
       pincode: pincode || undefined,
       gstNumber: gstNumber ? String(gstNumber).trim().toUpperCase() : undefined,
       gstLegalName: gstLegalName ? String(gstLegalName).trim() : undefined,
@@ -1816,7 +1856,7 @@ exports.registerShopLead = async (req, res, next) => {
       salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
       store: { id: newStore._id, name, phone, address, city },
       details:
-`• *Store Name:* ${name}
+        `• *Store Name:* ${name}
 • *Contact / Owner:* ${ownerName || name} (${phone})
 • *Address:* ${address}${city ? `, ${city}` : ''}
 • *Category:* ${category || 'RETAIL'}
@@ -1862,7 +1902,7 @@ exports.getCustomer360 = async (req, res, next) => {
       if (mongoose.Types.ObjectId.isValid(id)) {
         storeObjectId = new mongoose.Types.ObjectId(id);
       }
-    } catch (e) {}
+    } catch (e) { }
 
     const storeQuery = { $or: [{ storeId: id }, { storeId: storeObjectId }] };
 
@@ -2178,7 +2218,7 @@ exports.recordCompetitorIntel = async (req, res, next) => {
         salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
         store: { id: storeId, name: storeName },
         details:
-`• *Competitor Brand:* ${competitorBrand}
+          `• *Competitor Brand:* ${competitorBrand}
 • *Product:* ${productName} (${packSize || 'Standard pack'})
 • *Competitor MRP:* ₹${mrp || 0} (Retailer Price: ₹${retailerPrice || 0})
 • *Store:* ${storeName || 'Field Store'}
@@ -2302,7 +2342,7 @@ exports.requestMarginApproval = async (req, res, next) => {
         salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
         store: { id: storeDoc?._id || storeId, name: storeDoc?.name, phone: storeDoc?.phone, address: storeDoc?.address, city: storeDoc?.city },
         details:
-`• *Requested Margin:* ${proposedMarginPercent}%
+          `• *Requested Margin:* ${proposedMarginPercent}%
 • *Store:* ${storeDoc?.name || 'Store'} (${storeDoc?.phone || 'N/A'})
 • *Remarks / Justification:* ${remarks || 'Competitive pricing / bulk deal'}
 • *Status:* PENDING ADMIN APPROVAL`,
@@ -2422,8 +2462,8 @@ exports.createSalesOrder = async (req, res, next) => {
       });
     }
 
-    const averageMarginPct = subtotal > 0 && totalMarginSavings > 0 
-      ? Math.round((totalMarginSavings / (subtotal + totalMarginSavings)) * 100 * 10) / 10 
+    const averageMarginPct = subtotal > 0 && totalMarginSavings > 0
+      ? Math.round((totalMarginSavings / (subtotal + totalMarginSavings)) * 100 * 10) / 10
       : 0;
 
     const orderNo = 'FSO-' + Date.now().toString().slice(-6);
@@ -2456,12 +2496,12 @@ exports.createSalesOrder = async (req, res, next) => {
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
       await VisitModel.findOneAndUpdate(
-        { 
-          storeId: store?._id || storeId, 
+        {
+          storeId: store?._id || storeId,
           salespersonId: userId,
           checkInTime: { $gte: todayStart }
         },
-        { 
+        {
           $inc: { orderValue: subtotal },
           $set: { outcome: `Order request ${orderNo} submitted (₹${subtotal.toFixed(2)})` }
         }
@@ -2478,8 +2518,8 @@ exports.createSalesOrder = async (req, res, next) => {
       message: `${user?.name || 'Sales Officer'} requested an order for ${store?.name || 'Retail Store'} worth ₹${subtotal.toFixed(2)} (${orderItems.length} SKUs, ₹${totalMarginSavings.toFixed(2)} retailer margin).`,
       salesperson: { id: userId, name: user?.name, phone: user?.phone },
       store: { id: store?._id || storeId, name: store?.name, phone: store?.phone, address: store?.address, city: store?.city },
-      details: 
-`• *Order No:* #${orderNo}
+      details:
+        `• *Order No:* #${orderNo}
 • *Store:* ${store?.name || 'Retail Store'} (${store?.phone || 'No phone'})
 • *Items:* ${orderItems.length} SKUs (${orderItems.reduce((acc, i) => acc + (i.quantity || 1), 0)} total units)
 ${itemsPreview}
@@ -2536,10 +2576,10 @@ exports.issueFieldBill = async (req, res, next) => {
       billingItems = items;
     } else {
       // Find all unbilled orders for this store
-      linkedOrders = await FieldOrderModel.find({ 
-        storeId, 
-        status: { $ne: 'CANCELLED' }, 
-        $or: [{ invoiceId: null }, { invoiceId: { $exists: false } }] 
+      linkedOrders = await FieldOrderModel.find({
+        storeId,
+        status: { $ne: 'CANCELLED' },
+        $or: [{ invoiceId: null }, { invoiceId: { $exists: false } }]
       });
     }
 
@@ -2741,7 +2781,7 @@ exports.issueFieldBill = async (req, res, next) => {
       salesperson: { id: userId, name: req.user.name, phone: req.user.phone },
       store: { id: store._id, name: store.name, phone: store.phone, address: store.address, city: store.city },
       details:
-`• *Invoice No:* #${invoiceNo}
+        `• *Invoice No:* #${invoiceNo}
 • *Store:* ${store.name} (${store.phone || 'N/A'})
 • *Total Bill Amount:* ₹${grandTotal.toFixed(2)} (Subtotal: ₹${taxableSubtotal.toFixed(2)} + GST: ₹${totalGst.toFixed(2)})
 • *Payment Mode:* ${paymentMethod} (${isCredit ? 'Pending Payment / Due 15 days' : 'Collected / Paid'})
@@ -2784,17 +2824,17 @@ exports.getSalesOrders = async (req, res, next) => {
 exports.createQuotation = async (req, res, next) => {
   try {
     const userId = req.user?.id || req.user?._id;
-    const { 
-      customerId, 
-      customerName, 
-      customerPhone, 
+    const {
+      customerId,
+      customerName,
+      customerPhone,
       customerAddress,
       customerGstAddress,
       customerGst,
       customerType,
-      dealerId, 
-      items, 
-      specialTerms, 
+      dealerId,
+      items,
+      specialTerms,
       validUntil,
       quotationNo: requestedQuotationNo,
       status = 'PENDING_APPROVAL',
@@ -2821,7 +2861,7 @@ exports.createQuotation = async (req, res, next) => {
           if (!resolvedCustomerPhone) resolvedCustomerPhone = cleanVal(store.phone);
           if (!resolvedCustomerGst) resolvedCustomerGst = cleanVal(store.gstNumber);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (dealerId && (!resolvedCustomerName || !resolvedCustomerAddress || !resolvedCustomerPhone || !resolvedCustomerGst)) {
       try {
@@ -2833,7 +2873,7 @@ exports.createQuotation = async (req, res, next) => {
           if (!resolvedCustomerPhone) resolvedCustomerPhone = cleanVal(dealer.phone);
           if (!resolvedCustomerGst) resolvedCustomerGst = cleanVal(dealer.gstNumber);
         }
-      } catch (e) {}
+      } catch (e) { }
     }
     if (!resolvedCustomerGstAddress) resolvedCustomerGstAddress = resolvedCustomerAddress;
     if (!resolvedCustomerName) resolvedCustomerName = 'Valued Trade Partner';
@@ -2869,8 +2909,8 @@ exports.createQuotation = async (req, res, next) => {
     const calcDiscountTotal = req.body.discountTotal !== undefined ? parseFloat(req.body.discountTotal) : 0;
     const calcTaxTotal = req.body.taxTotal !== undefined ? parseFloat(req.body.taxTotal) : (calcSubtotal * 0.05);
     const parsedShipping = parseFloat(shippingCharges || 0);
-    const calcGrandTotal = req.body.grandTotal !== undefined 
-      ? parseFloat(req.body.grandTotal) 
+    const calcGrandTotal = req.body.grandTotal !== undefined
+      ? parseFloat(req.body.grandTotal)
       : (calcSubtotal + calcTaxTotal + parsedShipping);
 
     const QuotationModel = mongoose.model('Quotation');
@@ -2905,9 +2945,9 @@ exports.createQuotation = async (req, res, next) => {
 
       const nextQ = await getNextQuotationNumber({ commit: false });
 
-      return res.json({ 
-        success: true, 
-        message: 'Quotation updated and submitted to Admin for approval', 
+      return res.json({
+        success: true,
+        message: 'Quotation updated and submitted to Admin for approval',
         data: existingQuote,
         nextQuotationNo: nextQ.quotationNo,
         nextQuotationNumber: nextQ.number
@@ -2949,9 +2989,9 @@ exports.createQuotation = async (req, res, next) => {
           }
           const nextQInfo = await getNextQuotationNumber({ commit: false });
 
-          return res.json({ 
-            success: true, 
-            message: 'Quotation updated and submitted to Admin for approval', 
+          return res.json({
+            success: true,
+            message: 'Quotation updated and submitted to Admin for approval',
             data: collision,
             nextQuotationNo: nextQInfo.quotationNo,
             nextQuotationNumber: nextQInfo.number
@@ -3019,7 +3059,7 @@ exports.createQuotation = async (req, res, next) => {
         salesperson: req.user ? { id: req.user.id || req.user._id, name: req.user.name, phone: req.user.phone } : undefined,
         store: { id: customerId, name: resolvedCustomerName, phone: resolvedCustomerPhone, address: resolvedCustomerAddress },
         details:
-`• *Quotation #:* ${finalQuotationNo}
+          `• *Quotation #:* ${finalQuotationNo}
 • *Customer:* ${resolvedCustomerName} (${resolvedCustomerPhone || 'N/A'})
 • *Total Payable:* ₹${calcGrandTotal.toLocaleString('en-IN')}
 • *Total Items:* ${quoteItems.length} products
@@ -3033,11 +3073,11 @@ exports.createQuotation = async (req, res, next) => {
         },
         targetUrl: 'https://crm.mansarafoods.com/admin/approvals'
       }).catch(err => console.warn('Quotation notification failed:', err.message));
-    } catch (notifErr) {}
+    } catch (notifErr) { }
 
-    res.status(201).json({ 
-      success: true, 
-      message: 'Quotation submitted to Admin for approval', 
+    res.status(201).json({
+      success: true,
+      message: 'Quotation submitted to Admin for approval',
       data: newQuote,
       nextQuotationNo: nextQInfo.quotationNo,
       nextQuotationNumber: nextQInfo.number
@@ -3184,7 +3224,7 @@ exports.recordPaymentCollection = async (req, res, next) => {
         salesperson: { id: req.user.id, name: req.user.name, phone: req.user.phone },
         store: { id: storeDoc?._id || storeId, name: storeDoc?.name, phone: storeDoc?.phone, address: storeDoc?.address, city: storeDoc?.city },
         details:
-`• *Amount Collected:* ₹${colAmount.toFixed(2)}
+          `• *Amount Collected:* ₹${colAmount.toFixed(2)}
 • *Store:* ${storeDoc?.name || 'Store'} (${storeDoc?.phone || 'N/A'})
 • *Payment Mode:* ${paymentMethod}
 ${paymentReference ? `• *Reference / Cheque No:* ${paymentReference}\n` : ''}${remarks ? `• *Remarks:* ${remarks}\n` : ''}`,
@@ -3367,9 +3407,9 @@ exports.getDailyActivityReport = async (req, res, next) => {
         salespersonId: userId,
         createdAt: { $gte: startDate, $lte: endDate }
       })
-      .populate('storeId', 'name address phone city')
-      .populate('dealerId', 'companyName phone')
-      .sort({ createdAt: -1 });
+        .populate('storeId', 'name address phone city')
+        .populate('dealerId', 'companyName phone')
+        .sort({ createdAt: -1 });
     } catch (err) {
       console.warn('Could not query FieldSalesOrder:', err.message);
     }
@@ -3385,9 +3425,9 @@ exports.getDailyActivityReport = async (req, res, next) => {
         ],
         createdAt: { $gte: startDate, $lte: endDate }
       })
-      .populate('storeId', 'name address phone city')
-      .populate('dealerId', 'companyName phone')
-      .sort({ createdAt: -1 });
+        .populate('storeId', 'name address phone city')
+        .populate('dealerId', 'companyName phone')
+        .sort({ createdAt: -1 });
 
       generatedBills = invoiceDocs.map(inv => ({
         id: inv._id,
@@ -3500,10 +3540,9 @@ exports.getDailyActivityReport = async (req, res, next) => {
       }
     }
 
-    // Strike rate (unique store visits; revisits do not inflate total visit count)
-    const revisitsCount = visits.filter(v => v.isRevisit).length;
-    const strikeRate = uniqueVisits.length > 0 
-      ? Math.round((productiveVisits.length / uniqueVisits.length) * 100) 
+    // Strike rate
+    const strikeRate = visits.length > 0
+      ? Math.round((productiveVisits.length / visits.length) * 100)
       : 0;
 
     const ordersCount = orders.length > 0 ? orders.length : productiveVisits.length;
@@ -3525,28 +3564,27 @@ exports.getDailyActivityReport = async (req, res, next) => {
           salesValue: totalSalesValue,
           achievementPercent,
           remainingTarget: Math.max(0, targetOrderValue - totalSalesValue),
-          
+
           targetVisits,
-          totalVisits: uniqueVisits.length,
-          revisitsCount,
+          totalVisits: visits.length,
           visitsCompleted: completedVisits.length,
           gpsVerifiedVisits: gpsVerifiedVisits.length,
           productiveVisits: productiveVisits.length,
           strikeRate,
-          
+
           ordersBookedCount: ordersCount,
           totalItemsSold,
           averageOrderValue: aov,
-          
+
           totalCollections,
           cashCollected: totalCashCollected,
           upiCollected: totalUpiCollected,
           chequeCollected: totalChequeCollected,
-          
+
           dutyMinutes: dutyDurationMinutes,
           firstCheckIn,
           lastCheckOut,
-          
+
           followUpsScheduled: followUps.length,
           followUpsCompleted: followUps.filter(f => f.status === 'COMPLETED').length,
           billsGeneratedCount: generatedBills.length,
@@ -3995,7 +4033,7 @@ exports.getAdminSalespersonDetails = async (req, res, next) => {
 
     // Scheduled visits
     scheduledVisits.forEach(sv => {
-      const isVisited = allVisits.some(v => 
+      const isVisited = allVisits.some(v =>
         String(v.storeId?._id || v.storeId) === String(sv.storeId?._id || sv.storeId) &&
         new Date(v.checkInTime || v.date || v.createdAt) >= todayStart &&
         v.checkOutTime != null
@@ -4316,7 +4354,7 @@ exports.reviewQuotationApproval = async (req, res, next) => {
         }
         const num = extractTrailingNumber(finalInvoiceNo);
         if (num > 0) {
-          await advanceSequenceNumber({ minTarget: num, isInvoice: true, category: invCategory }).catch(() => {});
+          await advanceSequenceNumber({ minTarget: num, isInvoice: true, category: invCategory }).catch(() => { });
         }
       } else {
         const nextInvInfo = await getNextInvoiceNumber({ commit: true, category: invCategory });
@@ -4440,9 +4478,9 @@ exports.reviewQuotationApproval = async (req, res, next) => {
         console.warn('[AutoDispatch] Quotation approval dispatch warning:', dspErr.message);
       }
 
-      return res.json({ 
-        success: true, 
-        message: `Quotation approved and official Invoice ${finalInvoiceNo} generated successfully!`, 
+      return res.json({
+        success: true,
+        message: `Quotation approved and official Invoice ${finalInvoiceNo} generated successfully!`,
         data: quotation,
         dispatch: autoDispatch
       });
@@ -4455,10 +4493,10 @@ exports.reviewQuotationApproval = async (req, res, next) => {
       quotation.adminRemarks = adminRemarks || '';
       await quotation.save();
 
-      return res.json({ 
-        success: true, 
-        message: 'Quotation rejected with reason noted', 
-        data: quotation 
+      return res.json({
+        success: true,
+        message: 'Quotation rejected with reason noted',
+        data: quotation
       });
     }
 
@@ -4471,13 +4509,13 @@ exports.reviewQuotationApproval = async (req, res, next) => {
 exports.editQuotationApproval = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { 
-      items, 
-      subtotal, 
-      discountTotal, 
-      taxTotal, 
-      shippingCharges, 
-      grandTotal, 
+    const {
+      items,
+      subtotal,
+      discountTotal,
+      taxTotal,
+      shippingCharges,
+      grandTotal,
       adminRemarks,
       customerName,
       customerPhone,
@@ -4547,10 +4585,10 @@ exports.editQuotationApproval = async (req, res, next) => {
       ).catch(() => null);
     }
 
-    res.json({ 
-      success: true, 
-      message: 'Quotation updated and edit reason recorded successfully', 
-      data: quotation 
+    res.json({
+      success: true,
+      message: 'Quotation updated and edit reason recorded successfully',
+      data: quotation
     });
   } catch (error) {
     next(error);
@@ -4837,11 +4875,11 @@ exports.updateAdminOrderStatus = async (req, res, next) => {
       if (salesRepId) {
         const NotificationModel = mongoose.model('Notification');
         const storeDisplayName = updated.storeName || updated.storeId?.name || 'Retail Store';
-        const actionLabel = 
+        const actionLabel =
           status === 'APPROVED' ? 'Approved' :
-          status === 'DISPATCHED' ? 'Dispatched' :
-          status === 'DELIVERED' ? 'Marked Delivered' :
-          status === 'CANCELLED' ? 'Rejected/Cancelled' : status;
+            status === 'DISPATCHED' ? 'Dispatched' :
+              status === 'DELIVERED' ? 'Marked Delivered' :
+                status === 'CANCELLED' ? 'Rejected/Cancelled' : status;
 
         await NotificationModel.create({
           userId: salesRepId,
@@ -5246,7 +5284,7 @@ exports.recordStockAudit = async (req, res, next) => {
       salesperson: { id: userId, name: req.user.name, phone: req.user.phone },
       store: { id: store?._id || storeId, name: store?.name, phone: store?.phone, address: store?.address, city: store?.city },
       details:
-`• *Store:* ${store?.name || 'Retail Counter'} (${store?.phone || 'N/A'})
+        `• *Store:* ${store?.name || 'Retail Counter'} (${store?.phone || 'N/A'})
 • *Shelf Condition:* ${condition || 'Stock Sufficient & Good'}
 • *Shelf Facing Units:* ${shelfFacingUnits} units
 • *Damaged / Near Expiry Units:* ${damagedUnits} units
@@ -5308,7 +5346,7 @@ exports.recordStockAdjustment = async (req, res, next) => {
           });
           await ss.save();
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     notifyAdminOfSalesAction({
@@ -5318,7 +5356,7 @@ exports.recordStockAdjustment = async (req, res, next) => {
       salesperson: { id: userId, name: req.user.name, phone: req.user.phone },
       store: { id: store?._id || storeId, name: store?.name, phone: store?.phone, address: store?.address, city: store?.city },
       details:
-`• *Action Type:* Stock ${actionType}
+        `• *Action Type:* Stock ${actionType}
 • *Store:* ${store?.name || 'Retail Counter'} (${store?.phone || 'N/A'})
 • *Product:* ${productName || 'Product'}
 • *Quantity:* ${quantity} unit(s)

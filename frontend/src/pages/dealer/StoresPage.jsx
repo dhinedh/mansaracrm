@@ -164,13 +164,22 @@ export default function StoresPage() {
     setHistoryStore(s);
     setShowHistoryModal(true);
     setHistoryLoading(true);
+    const targetStoreId = String(s.id || s._id || '');
     try {
-      const visitsRes = await axios.get('/field-sales/visits');
-      const filteredVisits = (visitsRes.data.data || []).filter(v => v.storeId?.toString() === s.id?.toString());
+      const visitsRes = await axios.get('/field-sales/visits', {
+        params: { storeId: targetStoreId, limit: 100 }
+      });
+      const filteredVisits = (visitsRes.data.data || []).filter(v => {
+        const vid = String(v.storeId?._id || v.storeId?.id || v.storeId || v.store?._id || v.store?.id || '');
+        return vid && vid === targetStoreId;
+      });
       setHistoryVisits(filteredVisits);
 
       const invoicesRes = await axios.get('/billing');
-      const filteredInvoices = (invoicesRes.data.data || []).filter(i => i.storeId?.toString() === s.id?.toString());
+      const filteredInvoices = (invoicesRes.data.data || []).filter(i => {
+        const iid = String(i.storeId?._id || i.storeId?.id || i.storeId || '');
+        return iid && iid === targetStoreId;
+      });
       setHistoryInvoices(filteredInvoices);
     } catch (err) {
       console.error('Failed to load history', err);
@@ -180,8 +189,9 @@ export default function StoresPage() {
   };
 
   const resetForm = () => {
-    setName(''); setGstNumber(''); setAddress(''); setCity(''); setState('');
-    setPincode(''); setZone(''); setPhone(''); setMarginPercent(''); 
+    setName(''); setGstNumber(''); setGstAddress(''); setGstLookupStatus('');
+    setAddress(''); setCity(''); setState('');
+    setPincode(''); setZone(''); setPhone(''); setMarginPercent('');
     setClassification('RETAIL'); setRevisitDate(''); setCurrentStore(null);
     setPincodeSuggestions([]);
   };

@@ -634,6 +634,7 @@ export default function SalesGpsCheckInPage() {
         phone: newShopPhone,
         address: newShopAddress,
         city: newShopCity,
+        state: (geoAddress?.state || newShopGstState || '').trim() || undefined,
         pincode: newShopPincode,
         gstNumber: cleanGst || undefined,
         gstLegalName: newShopGstLegalName.trim() || undefined,
