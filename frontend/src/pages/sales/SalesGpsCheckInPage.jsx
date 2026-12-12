@@ -584,9 +584,19 @@ export default function SalesGpsCheckInPage() {
     if (d.gstPincode) setNewShopGstPincode(d.gstPincode);
     if (d.gstAddress) {
       setNewShopGstAddress(d.gstAddress);
-      setGstLookupStatus(`Fetched GST billing address (${d.state}, PAN: ${d.pan}).`);
+      const biz = d.tradeName || d.legalName;
+      setGstLookupStatus(
+        biz
+          ? `Found ${biz} — Fetched GST billing address (${d.state}${d.gstPincode ? `, ${d.gstPincode}` : ''}).`
+          : `Fetched GST billing address (${d.state}, PAN: ${d.pan}).`
+      );
     } else {
-      setGstLookupStatus(`Valid GSTIN (${d.state}, PAN: ${d.pan}). Use "Search Google" to copy exact GST portal address for billing.`);
+      const biz = d.tradeName || d.legalName;
+      setGstLookupStatus(
+        biz
+          ? `Verified ${biz} (${d.state}, PAN: ${d.pan}). Use "Google" link to copy exact GST portal address.`
+          : `Valid GSTIN (${d.state}, PAN: ${d.pan}). Use "Google" link to copy exact GST portal address for billing.`
+      );
     }
   };
 

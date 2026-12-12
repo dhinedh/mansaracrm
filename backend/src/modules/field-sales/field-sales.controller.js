@@ -5357,6 +5357,16 @@ const formatPradrAddress = (pradr) => {
     .join(', ');
 };
 
+const decodeHtmlEntities = (str) => String(str || '')
+  .replace(/&amp;/g, '&')
+  .replace(/&lt;/g, '<')
+  .replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"')
+  .replace(/&#x27;|&#39;/g, "'")
+  .replace(/,\s*,+/g, ', ')
+  .replace(/\s+/g, ' ')
+  .trim();
+
 exports.lookupGstin = async (req, res) => {
   const gstin = String(req.params.gstin || '').trim().toUpperCase();
   if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) {
@@ -5383,6 +5393,39 @@ exports.lookupGstin = async (req, res) => {
   let gstState = state;
   let gstPincode = '';
   let source = 'format_verified';
+
+  // 0. Check existing CRM Store / Dealer records first (instant cache hit)
+  try {
+    const StoreModel = mongoose.model('Store');
+    const DealerModel = mongoose.model('Dealer');
+    const [existingStore, existingDealer] = await Promise.all([
+      StoreModel.findOne({ gstNumber: gstin, $or: [{ gstAddress: { $nin: [null, ''] } }, { address: { $nin: [null, ''] } }] })
+        .select('name gstLegalName gstAddress gstCity gstState gstPincode address city state pincode')
+        .lean(),
+      DealerModel.findOne({ gstNumber: gstin, $or: [{ gstAddress: { $nin: [null, ''] } }, { address: { $nin: [null, ''] } }] })
+        .select('companyName gstAddress address city state pincode')
+        .lean()
+    ]);
+    if (existingStore && (existingStore.gstAddress || existingStore.address)) {
+      legalName = existingStore.gstLegalName || existingStore.name || '';
+      tradeName = existingStore.name || '';
+      gstAddress = existingStore.gstAddress || existingStore.address || '';
+      gstCity = existingStore.gstCity || existingStore.city || '';
+      gstState = existingStore.gstState || existingStore.state || state;
+      gstPincode = existingStore.gstPincode || existingStore.pincode || '';
+      if (gstAddress) source = 'crm_cache';
+    } else if (existingDealer && (existingDealer.gstAddress || existingDealer.address)) {
+      legalName = existingDealer.companyName || '';
+      tradeName = existingDealer.companyName || '';
+      gstAddress = existingDealer.gstAddress || existingDealer.address || '';
+      gstCity = existingDealer.city || '';
+      gstState = existingDealer.state || state;
+      gstPincode = existingDealer.pincode || '';
+      if (gstAddress) source = 'crm_cache';
+    }
+  } catch (e) {
+    // non-fatal
+  }
 
   // 1. Official GSTIN Check API (if GSTIN_CHECK_API_KEY is configured)
   const gstinCheckKey = process.env.GSTIN_CHECK_API_KEY;
@@ -5456,10 +5499,70 @@ exports.lookupGstin = async (req, res) => {
     }
   }
 
-  // 4. Optional Google Places Text Search enrichment ONLY when tradeName/storeName is available & GOOGLE_MAPS_API_KEY is set
+  // 4. Public Indian GST Directory Lookup (no CAPTCHA, no API key required)
+  if (!gstAddress) {
+    try {
+      const piceRes = await axios.get(`https://piceapp.com/gst-number-search/${gstin}/`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml'
+        },
+        timeout: 7000
+      });
+      const html = String(piceRes.data || '');
+      const legalMatch = html.match(/Legal Name Of Business<\/h2><h3[^>]*>([^<]+)<\/h3>/i);
+      const tradeMatch = html.match(/Trade Name<\/h2><h3[^>]*>([^<]+)<\/h3>/i);
+      const addrMatch = html.match(/Principal place of Business<\/h2><h3[^>]*>([^<]+)<\/h3>/i);
+
+      if (legalMatch?.[1] && !legalName) legalName = decodeHtmlEntities(legalMatch[1]);
+      if (tradeMatch?.[1] && !tradeName) tradeName = decodeHtmlEntities(tradeMatch[1]);
+      if (addrMatch?.[1]) {
+        const rawAddr = decodeHtmlEntities(addrMatch[1]);
+        if (rawAddr && !/^[-n/a\s]+$/i.test(rawAddr)) {
+          gstAddress = rawAddr;
+          const pinMatch = rawAddr.match(/\b([1-9][0-9]{5})\b/);
+          if (pinMatch && !gstPincode) gstPincode = pinMatch[1];
+          const parts = rawAddr.split(',').map(p => p.trim()).filter(Boolean);
+          if (parts.length >= 3 && !gstCity) {
+            const candidate = parts[parts.length - 3];
+            if (candidate && !/^[0-9]{6}$/.test(candidate)) gstCity = candidate;
+          }
+          source = 'gst_directory';
+        }
+      }
+    } catch (e) {
+      // Fall through cleanly to next source
+    }
+  }
+
+  // 5. Public GSTIN Metadata API (Razorpay public GST endpoint)
+  if (!gstAddress || !legalName) {
+    try {
+      const rpRes = await axios.get(`https://razorpay.com/api/gstin/${gstin}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        timeout: 6000
+      });
+      const details = rpRes.data?.enrichment_details?.online_provider?.details;
+      if (details) {
+        if (!legalName && details.legal_name?.value) legalName = decodeHtmlEntities(details.legal_name.value);
+        if (!tradeName && details.trade_name?.value) tradeName = decodeHtmlEntities(details.trade_name.value);
+        if (!gstCity && details.state_jurisdiction?.value) gstCity = decodeHtmlEntities(details.state_jurisdiction.value);
+        if (!gstAddress && details.primary_address?.value) {
+          gstAddress = decodeHtmlEntities(details.primary_address.value);
+          const pinMatch = gstAddress.match(/\b([1-9][0-9]{5})\b/);
+          if (pinMatch && !gstPincode) gstPincode = pinMatch[1];
+          source = 'razorpay_gst';
+        }
+      }
+    } catch (e) {
+      // Non-fatal
+    }
+  }
+
+  // 6. Optional Google Places Text Search enrichment ONLY when tradeName/storeName is available & GOOGLE_MAPS_API_KEY is set
   const mapsKey = process.env.GOOGLE_MAPS_API_KEY;
   const queryName = String(req.query?.storeName || tradeName || legalName || '').trim();
-  const queryCity = String(req.query?.city || '').trim();
+  const queryCity = String(req.query?.city || gstCity || '').trim();
   if (mapsKey && !gstAddress && queryName) {
     try {
       const textQuery = [queryName, queryCity || state, 'India'].filter(Boolean).join(' ');

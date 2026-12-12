@@ -2613,9 +2613,19 @@ export default function SalesVisitsPage() {
                           if (d.gstPincode) setNewShopGstPincode(d.gstPincode);
                           if (d.gstAddress) {
                             setNewShopGstAddress(d.gstAddress);
-                            setGstLookupStatus(`Fetched GST billing address (${d.state}, PAN: ${d.pan}).`);
+                            const biz = d.tradeName || d.legalName;
+                            setGstLookupStatus(
+                              biz
+                                ? `Found ${biz} — Fetched GST billing address (${d.state}${d.gstPincode ? `, ${d.gstPincode}` : ''}).`
+                                : `Fetched GST billing address (${d.state}, PAN: ${d.pan}).`
+                            );
                           } else {
-                            setGstLookupStatus(`Valid GSTIN (${d.state}, PAN: ${d.pan}). Use "Google" link to copy exact GST portal address for billing.`);
+                            const biz = d.tradeName || d.legalName;
+                            setGstLookupStatus(
+                              biz
+                                ? `Verified ${biz} (${d.state}, PAN: ${d.pan}). Use "Google" link to copy exact GST portal address.`
+                                : `Valid GSTIN (${d.state}, PAN: ${d.pan}). Use "Google" link to copy exact GST portal address for billing.`
+                            );
                           }
                         }}
                         className={`flex-1 sm:flex-initial px-3 py-2 rounded-xl font-black text-xs whitespace-nowrap transition-colors ${
