@@ -1,12 +1,13 @@
 // src/pages/admin/ZoneMapPage.jsx
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   MapPin, Users, Search, RefreshCw, Layers, AlertTriangle,
-  TrendingUp, ChevronRight, X, Building2, Phone, Eye,
-  CheckCircle2, XCircle, BarChart3, Map
+  TrendingUp, ChevronRight, X, Phone, Eye,
+  CheckCircle2, XCircle, BarChart3, Map, ExternalLink, Settings
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { loadGoogleMapsSdk } from '../../utils/googleMapsLoader';
 
 const TN_DISTRICTS = [
   { name: 'Chennai', coords: [13.0827, 80.2707], region: 'North' },
@@ -57,72 +58,24 @@ const REGION_COLORS = {
   South:   { fill: '#fce7f3', border: '#ec4899', text: '#9d174d', label: 'South TN' },
 };
 
-const GOOGLE_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
-
-function loadGoogleMaps(apiKey) {
-  return new Promise((resolve, reject) => {
-    if (!apiKey) return reject(new Error('Missing VITE_GOOGLE_MAPS_API_KEY'));
-    if (window.google?.maps?.Map) { resolve(window.google.maps); return; }
-    const existing = document.getElementById('google-maps-sdk');
-    if (existing) {
-      existing.addEventListener('load', () => resolve(window.google.maps));
-      existing.addEventListener('error', reject);
-      return;
-    }
-    const script = document.createElement('script');
-    script.id = 'google-maps-sdk';
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => {
-      if (window.google?.maps?.Map) resolve(window.google.maps);
-      else reject(new Error('Google Maps failed to initialize'));
-    };
-    script.onerror = reject;
-    document.head.appendChild(script);
-  });
-}
-
-function loadLeaflet() {
-  return new Promise((resolve) => {
-    if (window.L) { resolve(); return; }
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-    link.crossOrigin = '';
-    document.head.appendChild(link);
-    const script = document.createElement('script');
-    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-    script.crossOrigin = '';
-    script.onload = resolve;
-    document.head.appendChild(script);
-  });
-}
-
 export default function ZoneMapPage() {
   const navigate = useNavigate();
   const mapRef = useRef(null);
-  const mapInstanceRef = useRef(null);
-  const markersRef = useRef(null);
-
   const googleMapRef = useRef(null);
   const googleOverlaysRef = useRef([]);
 
-  const [leafletLoaded, setLeafletLoaded] = useState(false);
-  const [mapEngine, setMapEngine] = useState(GOOGLE_MAPS_KEY ? 'google' : 'leaflet');
-  const [googleLoaded, setGoogleLoaded] = useState(false);
+  const [mapEngine, setMapEngine] = useState('loading'); // 'loading' | 'google' | 'grid'
+  const [mapError, setMapError] = useState('');
   const [dealers, setDealers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedDistrict, setSelectedDistrict] = useState(null);
   const [selectedRegion, setSelectedRegion] = useState('All');
-  const [hoveredDistrict, setHoveredDistrict] = useState(null);
 
-  // Derived data
   const zoneMap = React.useMemo(() => {
     const map = {};
     dealers.forEach((d) => {
-      if (d.approvalStatus === 'APPROVED' && d.user?.isActive) {
+      if (d.approvalStatus === 'APPROVED' && d.user?.isActive !== false) {
         (d.zones || []).forEach((z) => {
           if (!map[z]) map[z] = [];
           map[z].push(d);
@@ -144,18 +97,20 @@ export default function ZoneMapPage() {
   }, [zoneMap]);
 
   useEffect(() => {
-    if (GOOGLE_MAPS_KEY) {
-      loadGoogleMaps(GOOGLE_MAPS_KEY)
-        .then(() => { setMapEngine('google'); setGoogleLoaded(true); })
-        .catch(() => {
-          setMapEngine('leaflet');
-          loadLeaflet().then(() => setLeafletLoaded(true));
-        });
-    } else {
-      setMapEngine('leaflet');
-      loadLeaflet().then(() => setLeafletLoaded(true));
-    }
+    let active = true;
+    loadGoogleMapsSdk()
+      .then(() => {
+        if (!active) return;
+        setMapEngine('google');
+        setMapError('');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setMapEngine('grid');
+        setMapError(err?.message || 'NO_GOOGLE_MAPS_KEY');
+      });
     fetchDealers();
+    return () => { active = false; };
   }, []);
 
   const fetchDealers = async () => {
@@ -170,167 +125,96 @@ export default function ZoneMapPage() {
     }
   };
 
-  // Init map (Google Maps primary when key configured, Leaflet fallback otherwise)
+  // Init Google Map when SDK is ready
   useEffect(() => {
-    if (mapEngine === 'google') {
-      if (!googleLoaded || !mapRef.current || !window.google?.maps?.Map) return;
-      const gMap = new window.google.maps.Map(mapRef.current, {
-        center: { lat: 11.1271, lng: 78.6569 },
-        zoom: 7,
-        mapTypeControl: true,
-        streetViewControl: false
-      });
-      googleMapRef.current = gMap;
-      return () => {
-        googleOverlaysRef.current.forEach(ov => ov.setMap(null));
-        googleOverlaysRef.current = [];
-        googleMapRef.current = null;
-      };
-    }
-
-    if (!leafletLoaded || !mapRef.current) return;
-    const L = window.L;
-
-    const map = L.map(mapRef.current, {
-      center: [11.1271, 78.6569],
+    if (mapEngine !== 'google' || !mapRef.current || !window.google?.maps?.Map) return;
+    const gMap = new window.google.maps.Map(mapRef.current, {
+      center: { lat: 11.1271, lng: 78.6569 },
       zoom: 7,
-      zoomControl: true,
-      scrollWheelZoom: true,
+      mapTypeControl: true,
+      streetViewControl: false,
+      fullscreenControl: true,
     });
-    mapInstanceRef.current = map;
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
-    markersRef.current = L.featureGroup().addTo(map);
-
+    googleMapRef.current = gMap;
     return () => {
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-      }
-    };
-  }, [mapEngine, googleLoaded, leafletLoaded]);
-
-  // Draw districts whenever dealers load
-  useEffect(() => {
-    if (mapEngine === 'google') {
-      if (!googleLoaded || !googleMapRef.current || !window.google?.maps) return;
-      const gmaps = window.google.maps;
       googleOverlaysRef.current.forEach(ov => ov.setMap(null));
       googleOverlaysRef.current = [];
-      const infoWin = new gmaps.InfoWindow();
+      googleMapRef.current = null;
+    };
+  }, [mapEngine]);
 
-      TN_DISTRICTS.forEach((district) => {
-        const assigned = zoneMap[district.name] || [];
-        const isAssigned = assigned.length > 0;
-        const hasConflict = assigned.length > 1;
-        const regionColor = REGION_COLORS[district.region];
-        const fillColor = hasConflict ? '#fde68a' : isAssigned ? '#bbf7d0' : regionColor.fill;
-        const strokeColor = hasConflict ? '#d97706' : isAssigned ? '#16a34a' : regionColor.border;
-        const circle = new gmaps.Circle({
-          map: googleMapRef.current,
-          center: { lat: district.coords[0], lng: district.coords[1] },
-          radius: district.name === 'Chennai' ? 15000 : 20000,
-          fillColor,
-          fillOpacity: hasConflict ? 0.72 : isAssigned ? 0.65 : 0.35,
-          strokeColor,
-          strokeWeight: hasConflict ? 3 : isAssigned ? 2 : 1.5
-        });
-        circle.addListener('click', () => {
-          setSelectedDistrict(district.name);
-          infoWin.setContent(`<strong>${district.name}</strong><br/>${assigned.length} dealer(s)`);
-          infoWin.setPosition({ lat: district.coords[0], lng: district.coords[1] });
-          infoWin.open(googleMapRef.current);
-        });
-        googleOverlaysRef.current.push(circle);
-      });
-      return;
-    }
-
-    if (!leafletLoaded || !mapInstanceRef.current || !markersRef.current) return;
-    const L = window.L;
-    markersRef.current.clearLayers();
+  // Draw Google Map territories + labeled markers + rich InfoWindow
+  useEffect(() => {
+    if (mapEngine !== 'google' || !googleMapRef.current || !window.google?.maps) return;
+    const gmaps = window.google.maps;
+    googleOverlaysRef.current.forEach(ov => ov.setMap(null));
+    googleOverlaysRef.current = [];
+    const infoWin = new gmaps.InfoWindow();
 
     TN_DISTRICTS.forEach((district) => {
       const assigned = zoneMap[district.name] || [];
       const isAssigned = assigned.length > 0;
       const hasConflict = assigned.length > 1;
       const regionColor = REGION_COLORS[district.region];
+      const fillColor = hasConflict ? '#fde68a' : isAssigned ? '#bbf7d0' : regionColor.fill;
+      const strokeColor = hasConflict ? '#d97706' : isAssigned ? '#16a34a' : regionColor.border;
 
-      let fillColor, borderColor, fillOpacity, weight;
-      if (hasConflict) {
-        fillColor = '#fde68a'; borderColor = '#d97706'; fillOpacity = 0.75; weight = 3;
-      } else if (isAssigned) {
-        fillColor = '#bbf7d0'; borderColor = '#16a34a'; fillOpacity = 0.7; weight = 2.5;
-      } else {
-        fillColor = regionColor.fill; borderColor = regionColor.border; fillOpacity = 0.4; weight = 1.5;
-      }
-
-      const radius = district.name === 'Chennai' ? 15000 : 20000;
-
-      const circle = L.circle(district.coords, {
-        color: borderColor,
+      const circle = new gmaps.Circle({
+        map: googleMapRef.current,
+        center: { lat: district.coords[0], lng: district.coords[1] },
+        radius: district.name === 'Chennai' ? 15000 : 20000,
         fillColor,
-        fillOpacity,
-        weight,
-        radius,
+        fillOpacity: hasConflict ? 0.72 : isAssigned ? 0.65 : 0.35,
+        strokeColor,
+        strokeWeight: hasConflict ? 3 : isAssigned ? 2 : 1.5,
       });
 
-      // Centered Label Badge
-      const labelIcon = L.divIcon({
-        className: 'zone-admin-badge',
-        html: `<div style="
-          transform: translate(-50%, -50%);
-          display: inline-flex;
-          align-items: center;
-          gap: 3px;
-          padding: 2px 7px;
-          border-radius: 9999px;
-          font-size: 10px;
-          font-weight: 800;
-          white-space: nowrap;
-          background: ${isAssigned ? (hasConflict ? '#d97706' : '#16a34a') : 'rgba(255,255,255,0.92)'};
-          color: ${isAssigned ? '#ffffff' : '#0f172a'};
-          border: 1px solid ${isAssigned ? (hasConflict ? '#b45309' : '#15803d') : '#cbd5e1'};
-          box-shadow: 0 1px 4px rgba(0,0,0,0.18);
-          pointer-events: none;
-        ">${district.name}${isAssigned ? (hasConflict ? ' ⚠️' : ' ✓') : ''}</div>`,
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
+      const marker = new gmaps.Marker({
+        map: googleMapRef.current,
+        position: { lat: district.coords[0], lng: district.coords[1] },
+        title: district.name,
+        icon: {
+          path: gmaps.SymbolPath.CIRCLE,
+          scale: hasConflict ? 9 : isAssigned ? 8 : 5,
+          fillColor: hasConflict ? '#d97706' : isAssigned ? '#16a34a' : '#ffffff',
+          fillOpacity: 1,
+          strokeColor: hasConflict ? '#92400e' : isAssigned ? '#166534' : '#475569',
+          strokeWeight: 2,
+        },
+        label: {
+          text: `${district.name}${isAssigned ? (hasConflict ? ' !' : ' ✓') : ''}`,
+          color: '#0f172a',
+          fontSize: '10px',
+          fontWeight: '700',
+        },
       });
-      L.marker(district.coords, { icon: labelIcon, interactive: false }).addTo(markersRef.current);
 
-      // Popup
-      const dealerList = assigned
-        .slice(0, 3)
-        .map((d) => `<div style="display:flex;align-items:center;gap:4px;margin-top:4px;"><span style="width:6px;height:6px;background:#16a34a;border-radius:50%;display:inline-block;flex-shrink:0;"></span><span style="font-weight:700">${d.companyName}</span></div>`)
+      const dealerRows = assigned
+        .slice(0, 4)
+        .map(d => `<div style="margin-top:3px;font-weight:700;color:#0f172a;">• ${d.companyName}</div>`)
         .join('');
 
-      const moreCount = assigned.length - 3;
-      const popup = `
-        <div style="font-family:system-ui,sans-serif;font-size:11px;line-height:1.5;min-width:150px;max-width:200px;">
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
-            <strong style="font-size:13px;color:#1e293b;">${district.name}</strong>
-            <span style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;padding:1px 6px;border-radius:999px;background:${regionColor.fill};color:${regionColor.text};border:1px solid ${regionColor.border};">${district.region}</span>
+      const openPopup = () => {
+        setSelectedDistrict(district.name);
+        infoWin.setContent(`
+          <div style="font-family:system-ui,sans-serif;font-size:12px;min-width:160px;padding:2px;">
+            <strong style="font-size:13px;color:#0f172a;">${district.name}</strong>
+            <div style="font-size:10px;color:#64748b;margin-bottom:4px;">${regionColor.label}</div>
+            ${isAssigned
+              ? `<div style="color:${hasConflict ? '#d97706' : '#16a34a'};font-weight:800;font-size:11px;">${assigned.length} Dealer${assigned.length > 1 ? 's' : ''} Assigned${hasConflict ? ' (Overlap)' : ''}</div>${dealerRows}`
+              : `<div style="color:#94a3b8;font-size:11px;">No dealer assigned</div>`
+            }
           </div>
-          ${isAssigned
-            ? `<div style="color:#16a34a;font-weight:bold;font-size:10px;margin-bottom:4px;">✔ ${assigned.length} Dealer${assigned.length > 1 ? 's' : ''} Assigned${hasConflict ? ' ⚠️ Overlap' : ''}</div>${dealerList}${moreCount > 0 ? `<div style="color:#94a3b8;font-size:10px;margin-top:4px;">+ ${moreCount} more...</div>` : ''}`
-            : `<div style="color:#94a3b8;font-weight:600;font-size:10px;">No dealer assigned</div>`
-          }
-          <div style="margin-top:8px;font-size:10px;color:#64748b;border-top:1px solid #f1f5f9;padding-top:6px;">Click to view details</div>
-        </div>`;
+        `);
+        infoWin.setPosition({ lat: district.coords[0], lng: district.coords[1] });
+        infoWin.open(googleMapRef.current);
+      };
 
-      circle.bindPopup(popup);
-      circle.on('click', () => setSelectedDistrict(district.name));
-      circle.on('mouseover', function () { this.openPopup(); setHoveredDistrict(district.name); });
-      circle.on('mouseout', () => setHoveredDistrict(null));
-
-      circle.addTo(markersRef.current);
+      circle.addListener('click', openPopup);
+      marker.addListener('click', openPopup);
+      googleOverlaysRef.current.push(circle, marker);
     });
-  }, [mapEngine, googleLoaded, leafletLoaded, zoneMap]);
+  }, [mapEngine, zoneMap]);
 
   const filteredDistricts = React.useMemo(() => {
     return TN_DISTRICTS.filter((d) => {
@@ -342,17 +226,15 @@ export default function ZoneMapPage() {
 
   const selectedDealers = selectedDistrict ? (zoneMap[selectedDistrict] || []) : [];
 
-  const flyTo = (district) => {
-    const d = TN_DISTRICTS.find((x) => x.name === district);
+  const flyTo = (districtName) => {
+    const d = TN_DISTRICTS.find((x) => x.name === districtName);
     if (d) {
       if (mapEngine === 'google' && googleMapRef.current) {
         googleMapRef.current.panTo({ lat: d.coords[0], lng: d.coords[1] });
         googleMapRef.current.setZoom(10);
-      } else if (mapInstanceRef.current) {
-        mapInstanceRef.current.setView(d.coords, 10, { animate: true });
       }
+      setSelectedDistrict(districtName);
     }
-    setSelectedDistrict(district);
   };
 
   return (
@@ -362,10 +244,10 @@ export default function ZoneMapPage() {
         <div>
           <h2 className="text-xl font-black text-slate-800 flex items-center gap-2">
             <Map className="w-5 h-5 text-rose-600" />
-            Territory Zone Map
+            Dealer &amp; Distributor Territory Zone Map
           </h2>
           <p className="text-slate-500 text-xs mt-0.5">
-            Interactive map of Tamil Nadu dealer territory allocations across all {TN_DISTRICTS.length} districts.
+            Google Maps territory coverage across all {TN_DISTRICTS.length} Tamil Nadu districts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
@@ -374,7 +256,11 @@ export default function ZoneMapPage() {
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
               : 'bg-amber-50 text-amber-800 border-amber-200'
           }`}>
-            {mapEngine === 'google' ? 'Google Maps API' : 'Fallback Map (Set VITE_GOOGLE_MAPS_API_KEY)'}
+            {mapEngine === 'google'
+              ? 'Google Maps API Active'
+              : mapEngine === 'loading'
+                ? 'Initializing Google Maps...'
+                : 'Territory Board (Add Google Maps Key)'}
           </span>
           <button
             onClick={() => navigate('/admin/dealers')}
@@ -397,10 +283,10 @@ export default function ZoneMapPage() {
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: 'Total Districts', value: stats.total, icon: Layers, color: 'slate', bg: 'bg-slate-50', text: 'text-slate-600' },
-          { label: 'Zones Covered', value: stats.covered, icon: CheckCircle2, color: 'emerald', bg: 'bg-emerald-50', text: 'text-emerald-600' },
-          { label: 'Uncovered Zones', value: stats.uncovered, icon: XCircle, color: 'rose', bg: 'bg-rose-50', text: 'text-rose-600' },
-          { label: 'Zone Conflicts', value: stats.conflicts, icon: AlertTriangle, color: 'amber', bg: 'bg-amber-50', text: 'text-amber-600' },
+          { label: 'Total Districts', value: stats.total, icon: Layers, bg: 'bg-slate-50', text: 'text-slate-600' },
+          { label: 'Zones Covered', value: stats.covered, icon: CheckCircle2, bg: 'bg-emerald-50', text: 'text-emerald-600' },
+          { label: 'Uncovered Zones', value: stats.uncovered, icon: XCircle, bg: 'bg-rose-50', text: 'text-rose-600' },
+          { label: 'Zone Conflicts', value: stats.conflicts, icon: AlertTriangle, bg: 'bg-amber-50', text: 'text-amber-600' },
         ].map(({ label, value, icon: Icon, bg, text }) => (
           <div key={label} className="bg-white border border-slate-150 rounded-2xl p-4 flex items-center gap-3 shadow-sm">
             <div className={`p-2.5 rounded-xl ${bg} shrink-0`}>
@@ -415,9 +301,9 @@ export default function ZoneMapPage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Left Panel — Map */}
+        {/* Left Panel — Google Map or Interactive District Board */}
         <div className="xl:col-span-2 bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
             <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-rose-600" />
               Interactive Territory Map
@@ -429,13 +315,79 @@ export default function ZoneMapPage() {
             </div>
           </div>
 
-          {!(mapEngine === 'google' ? googleLoaded : leafletLoaded) ? (
+          {mapEngine === 'loading' ? (
             <div className="h-[500px] flex items-center justify-center text-slate-400 space-y-2 flex-col">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-600" />
-              <p className="text-xs font-semibold">Loading map engine...</p>
+              <p className="text-xs font-semibold">Initializing Google Maps...</p>
             </div>
-          ) : (
+          ) : mapEngine === 'google' ? (
             <div ref={mapRef} style={{ height: '500px', width: '100%' }} />
+          ) : (
+            <div className="p-4 space-y-4 bg-slate-50/60 min-h-[500px]">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
+                <div>
+                  <span className="font-black">Google Maps API Key Not Configured</span>
+                  <span className="text-[11px] block text-amber-700">
+                    {mapError === 'GOOGLE_MAPS_AUTH_FAILED'
+                      ? 'The configured Google Maps API key failed billing/domain validation.'
+                      : 'Add your Google Maps JavaScript API key in Store Settings (or VITE_GOOGLE_MAPS_API_KEY) to enable live satellite/street tiles.'}
+                  </span>
+                </div>
+                <button
+                  onClick={() => navigate('/admin/ecom/settings')}
+                  className="inline-flex items-center gap-1.5 bg-white border border-amber-300 text-amber-900 px-3 py-1.5 rounded-lg font-bold text-[11px] hover:bg-amber-100 shrink-0 cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5" /> Configure Key
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                {filteredDistricts.map((district) => {
+                  const assigned = zoneMap[district.name] || [];
+                  const isAssigned = assigned.length > 0;
+                  const hasConflict = assigned.length > 1;
+                  const isSelected = selectedDistrict === district.name;
+                  return (
+                    <div
+                      key={district.name}
+                      onClick={() => setSelectedDistrict(district.name)}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
+                        isSelected
+                          ? 'ring-2 ring-rose-500 border-rose-300 bg-white'
+                          : hasConflict
+                            ? 'bg-amber-50/70 border-amber-200 hover:border-amber-300'
+                            : isAssigned
+                              ? 'bg-emerald-50/70 border-emerald-200 hover:border-emerald-300'
+                              : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold text-slate-800 text-xs truncate">{district.name}</span>
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${district.coords[0]},${district.coords[1]}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          title="Open in Google Maps"
+                          className="text-slate-400 hover:text-rose-600"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                      <div className="text-[10px] font-bold">
+                        {hasConflict ? (
+                          <span className="text-amber-700">{assigned.length} Dealers (Overlap)</span>
+                        ) : isAssigned ? (
+                          <span className="text-emerald-700 truncate block">{assigned[0].companyName}</span>
+                        ) : (
+                          <span className="text-slate-400">Open Territory</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           {/* Region color key */}
@@ -455,7 +407,6 @@ export default function ZoneMapPage() {
               <BarChart3 className="w-4 h-4 text-rose-600" />
               District Directory
             </h3>
-            {/* Search */}
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -466,7 +417,6 @@ export default function ZoneMapPage() {
                 className="w-full pl-8 pr-3 py-1.5 text-[11px] bg-slate-50 border border-slate-200 focus:border-rose-400 rounded-lg focus:outline-none transition-all"
               />
             </div>
-            {/* Region filter */}
             <div className="flex flex-wrap gap-1">
               {['All', ...Object.keys(REGION_COLORS)].map((r) => (
                 <button
@@ -484,7 +434,6 @@ export default function ZoneMapPage() {
             </div>
           </div>
 
-          {/* District list */}
           <div className="overflow-y-auto flex-1 divide-y divide-slate-50">
             {filteredDistricts.map((district) => {
               const assigned = zoneMap[district.name] || [];
@@ -546,9 +495,24 @@ export default function ZoneMapPage() {
                 </p>
               </div>
             </div>
-            <button onClick={() => setSelectedDistrict(null)} className="text-slate-400 hover:text-slate-600 p-1 hover:bg-slate-100 rounded-lg transition-all cursor-pointer">
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2">
+              {(() => {
+                const distObj = TN_DISTRICTS.find(d => d.name === selectedDistrict);
+                return distObj ? (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${distObj.coords[0]},${distObj.coords[1]}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline px-2.5 py-1 rounded-lg bg-indigo-50"
+                  >
+                    <ExternalLink className="w-3 h-3" /> Google Maps
+                  </a>
+                ) : null;
+              })()}
+              <button onClick={() => setSelectedDistrict(null)} className="text-slate-400 hover:text-slate-600 p-1 hover:bg-slate-100 rounded-lg transition-all cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {selectedDealers.length === 0 ? (

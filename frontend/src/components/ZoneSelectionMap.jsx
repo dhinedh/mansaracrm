@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MapPin, ArrowLeft, Loader2, HelpCircle, Layers } from 'lucide-react';
+import { ArrowLeft, Loader2, HelpCircle, Layers, ExternalLink } from 'lucide-react';
+import { loadGoogleMapsSdk } from '../utils/googleMapsLoader';
 
 const TAMIL_NADU_DISTRICTS = [
   { name: 'Chennai', coords: [13.0827, 80.2707], isCity: true },
@@ -96,21 +97,13 @@ const SALEM_ZONES = [
   { name: 'Attur', coords: [11.5900, 78.6000] },
 ];
 
-function loadLeaflet() {
-  return new Promise((resolve) => {
-    if (window.L) { resolve(); return; }
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-    link.crossOrigin = '';
-    document.head.appendChild(link);
-    const script = document.createElement('script');
-    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-    script.crossOrigin = '';
-    script.onload = resolve;
-    document.head.appendChild(script);
-  });
-}
+const CITY_VIEWS = {
+  CHENNAI: { center: { lat: 13.04, lng: 80.22 }, zoom: 11, items: CHENNAI_ZONES },
+  COIMBATORE: { center: { lat: 11.0168, lng: 76.9558 }, zoom: 11, items: COIMBATORE_ZONES },
+  MADURAI: { center: { lat: 9.9252, lng: 78.1198 }, zoom: 11, items: MADURAI_ZONES },
+  TRICHY: { center: { lat: 10.7905, lng: 78.7047 }, zoom: 11, items: TRICHY_ZONES },
+  SALEM: { center: { lat: 11.6643, lng: 78.1460 }, zoom: 11, items: SALEM_ZONES },
+};
 
 export default function ZoneSelectionMap({
   selectedZones = [],
@@ -120,182 +113,166 @@ export default function ZoneSelectionMap({
   height = '400px',
 }) {
   const mapContainerRef = useRef(null);
-  const mapInstance = useRef(null);
-  const layerGroupRef = useRef(null);
-  const [leafletLoaded, setLeafletLoaded] = useState(false);
+  const googleMapRef = useRef(null);
+  const overlaysRef = useRef([]);
+  const [mapEngine, setMapEngine] = useState('loading'); // 'loading' | 'google' | 'grid'
   const [viewState, setViewState] = useState('TN');
+  const [filterText, setFilterText] = useState('');
 
   useEffect(() => {
-    loadLeaflet().then(() => setLeafletLoaded(true));
+    let active = true;
+    loadGoogleMapsSdk()
+      .then(() => { if (active) setMapEngine('google'); })
+      .catch(() => { if (active) setMapEngine('grid'); });
+    return () => { active = false; };
   }, []);
 
-  // Init map
+  // Init Google Map
   useEffect(() => {
-    if (!leafletLoaded || !mapContainerRef.current) return;
-    const L = window.L;
-    const map = L.map(mapContainerRef.current, {
-      center: [11.1271, 78.6569],
+    if (mapEngine !== 'google' || !mapContainerRef.current || !window.google?.maps?.Map) return;
+    const gMap = new window.google.maps.Map(mapContainerRef.current, {
+      center: { lat: 11.1271, lng: 78.6569 },
       zoom: 7,
-      zoomControl: true,
+      mapTypeControl: false,
+      streetViewControl: false,
+      fullscreenControl: true,
     });
-    mapInstance.current = map;
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
-    const layerGroup = L.featureGroup().addTo(map);
-    layerGroupRef.current = layerGroup;
-
+    googleMapRef.current = gMap;
     return () => {
-      if (mapInstance.current) {
-        mapInstance.current.remove();
-        mapInstance.current = null;
-      }
+      overlaysRef.current.forEach(ov => ov.setMap(null));
+      overlaysRef.current = [];
+      googleMapRef.current = null;
     };
-  }, [leafletLoaded]);
+  }, [mapEngine]);
 
-  // Render circles/markers
-  useEffect(() => {
-    if (!leafletLoaded || !mapInstance.current || !layerGroupRef.current) return;
-    const L = window.L;
-    const layerGroup = layerGroupRef.current;
-    layerGroup.clearLayers();
+  const currentItems = viewState === 'TN'
+    ? TAMIL_NADU_DISTRICTS
+    : (CITY_VIEWS[viewState]?.items || TAMIL_NADU_DISTRICTS);
 
-    let items = TAMIL_NADU_DISTRICTS;
-    if (viewState === 'CHENNAI') items = CHENNAI_ZONES;
-    else if (viewState === 'COIMBATORE') items = COIMBATORE_ZONES;
-    else if (viewState === 'MADURAI') items = MADURAI_ZONES;
-    else if (viewState === 'TRICHY') items = TRICHY_ZONES;
-    else if (viewState === 'SALEM') items = SALEM_ZONES;
-
-    const handleItemClick = (item) => {
-      if (viewState === 'TN' && item.isCity) {
-        if (item.name === 'Chennai') {
-          mapInstance.current.setView([13.04, 80.22], 11);
-          setViewState('CHENNAI');
-        } else if (item.name === 'Coimbatore') {
-          mapInstance.current.setView([11.0168, 76.9558], 11);
-          setViewState('COIMBATORE');
-        } else if (item.name === 'Madurai') {
-          mapInstance.current.setView([9.9252, 78.1198], 11);
-          setViewState('MADURAI');
-        } else if (item.name === 'Tiruchirappalli') {
-          mapInstance.current.setView([10.7905, 78.7047], 11);
-          setViewState('TRICHY');
-        } else if (item.name === 'Salem') {
-          mapInstance.current.setView([11.6643, 78.1460], 11);
-          setViewState('SALEM');
+  const handleItemClick = (item) => {
+    if (viewState === 'TN' && item.isCity) {
+      const targetKey = item.name === 'Tiruchirappalli' ? 'TRICHY' : item.name.toUpperCase();
+      if (CITY_VIEWS[targetKey]) {
+        if (mapEngine === 'google' && googleMapRef.current) {
+          googleMapRef.current.panTo(CITY_VIEWS[targetKey].center);
+          googleMapRef.current.setZoom(CITY_VIEWS[targetKey].zoom);
         }
-      } else {
-        onToggleZone(item.name);
+        setViewState(targetKey);
+        return;
       }
-    };
+    }
+    onToggleZone?.(item.name);
+  };
 
-    items.forEach((item) => {
+  // Render Google Map overlays
+  useEffect(() => {
+    if (mapEngine !== 'google' || !googleMapRef.current || !window.google?.maps) return;
+    const gmaps = window.google.maps;
+    overlaysRef.current.forEach(ov => ov.setMap(null));
+    overlaysRef.current = [];
+    const infoWin = new gmaps.InfoWindow();
+
+    currentItems.forEach((item) => {
       const isSelected = selectedZones.includes(item.name);
       const conflict = zoneConflicts.find((c) => c.zones && c.zones.includes(item.name));
 
-      let color = '#475569';
-      let fillColor = '#94a3b8';
-      let fillOpacity = 0.12;
-      let weight = 1.5;
-
-      if (isSelected) { color = '#e11d48'; fillColor = '#e11d48'; fillOpacity = 0.28; weight = 2.5; }
-      if (conflict)  { color = '#d97706'; fillColor = '#f59e0b'; fillOpacity = 0.28; weight = 2.5; }
-
+      const strokeColor = conflict ? '#d97706' : isSelected ? '#e11d48' : '#475569';
+      const fillColor = conflict ? '#f59e0b' : isSelected ? '#e11d48' : '#94a3b8';
+      const fillOpacity = conflict || isSelected ? 0.32 : 0.14;
       const radius = viewState === 'TN' ? (item.isCity ? 12000 : 16000) : (viewState === 'CHENNAI' ? 1200 : 2500);
 
-      const circle = L.circle(item.coords, { color, fillColor, fillOpacity, weight, radius });
-
-      let conflictOwner = conflict ? conflict.companyName : null;
-      let popupHtml = `<div style="font-family:system-ui,sans-serif;font-size:11px;line-height:1.5;min-width:120px;">
-        <strong style="font-size:13px;color:#1e293b;display:block;margin-bottom:4px;">${item.name}</strong>`;
-
-      if (viewState === 'TN' && item.isCity) {
-        popupHtml += `<span style="color:#e11d48;font-weight:bold;font-size:10px;">👉 Click to drill into ${item.name} Zones</span>`;
-      } else {
-        popupHtml += `<div style="margin-top:2px;">Status: ${isSelected
-          ? '<span style="color:#e11d48;font-weight:bold;">✔ Selected</span>'
-          : '<span style="color:#64748b;">Not Selected</span>'}</div>`;
-        if (conflictOwner) {
-          popupHtml += `<div style="color:#d97706;font-weight:bold;margin-top:6px;border-top:1px solid #fcd34d;padding-top:5px;">⚠️ Active dealer:<br/><span style="color:#1e293b">${conflictOwner}</span></div>`;
-          if (isGrowthPartner) {
-            popupHtml += `<div style="color:#dc2626;font-weight:bold;margin-top:4px;">🚨 Growth partner conflict!</div>`;
-          }
-        }
-        popupHtml += `<div style="margin-top:6px;font-size:10px;color:#94a3b8;">Click to ${isSelected ? 'deselect' : 'select'}</div>`;
-      }
-      popupHtml += `</div>`;
-
-      circle.bindPopup(popupHtml);
-      circle.on('mouseover', function () { this.openPopup(); });
-      circle.on('click', () => handleItemClick(item));
-      circle.addTo(layerGroup);
-
-      // Centered interactive badge pin on the map
-      const badgeBg = isSelected
-        ? 'background:#e11d48;color:#ffffff;border:1.5px solid #be123c;box-shadow:0 2px 6px rgba(225,29,72,0.4);'
-        : conflict
-          ? 'background:#d97706;color:#ffffff;border:1.5px solid #b45309;box-shadow:0 2px 6px rgba(217,119,6,0.4);'
-          : 'background:rgba(255,255,255,0.95);color:#0f172a;border:1px solid #cbd5e1;box-shadow:0 1px 4px rgba(0,0,0,0.18);';
-
-      const badgeHtml = `
-        <div style="transform:translate(-50%, -50%);display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:9999px;font-size:10px;font-weight:800;white-space:nowrap;cursor:pointer;user-select:none;transition:all 0.15s ease;${badgeBg}">
-          ${isSelected ? '<span>✓</span>' : conflict ? '<span>⚠️</span>' : item.isCity ? '<span>📍</span>' : '<span style="width:5px;height:5px;border-radius:50%;background:#64748b;display:inline-block;"></span>'}
-          <span>${item.name}</span>
-          ${item.isCity && viewState === 'TN' ? '<span style="font-size:8px;opacity:0.8;">🔍</span>' : ''}
-        </div>
-      `;
-
-      const labelIcon = L.divIcon({
-        className: 'zone-map-badge',
-        html: badgeHtml,
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
+      const circle = new gmaps.Circle({
+        map: googleMapRef.current,
+        center: { lat: item.coords[0], lng: item.coords[1] },
+        radius,
+        strokeColor,
+        fillColor,
+        fillOpacity,
+        strokeWeight: conflict || isSelected ? 2.5 : 1.5,
       });
-      const marker = L.marker(item.coords, { icon: labelIcon, interactive: true });
-      marker.bindPopup(popupHtml);
-      marker.on('mouseover', function () { this.openPopup(); });
-      marker.on('click', () => handleItemClick(item));
-      marker.addTo(layerGroup);
+
+      const marker = new gmaps.Marker({
+        map: googleMapRef.current,
+        position: { lat: item.coords[0], lng: item.coords[1] },
+        title: item.name,
+        icon: {
+          path: gmaps.SymbolPath.CIRCLE,
+          scale: isSelected ? 9 : conflict ? 8 : 5,
+          fillColor: isSelected ? '#e11d48' : conflict ? '#d97706' : '#ffffff',
+          fillOpacity: 1,
+          strokeColor: isSelected ? '#9f1239' : conflict ? '#92400e' : '#475569',
+          strokeWeight: 2,
+        },
+        label: {
+          text: `${item.name}${isSelected ? ' ✓' : conflict ? ' !' : ''}`,
+          color: '#0f172a',
+          fontSize: '10px',
+          fontWeight: '700',
+        },
+      });
+
+      const openInfo = () => {
+        infoWin.setContent(`
+          <div style="font-family:system-ui,sans-serif;font-size:11px;min-width:120px;">
+            <strong style="font-size:12px;">${item.name}</strong>
+            ${viewState === 'TN' && item.isCity
+              ? `<div style="color:#e11d48;font-weight:700;margin-top:3px;">Click to open sub-zones</div>`
+              : `<div style="margin-top:3px;color:${isSelected ? '#e11d48' : '#64748b'};font-weight:700;">${isSelected ? '✔ Selected' : 'Available'}</div>`
+            }
+            ${conflict ? `<div style="color:#d97706;font-weight:700;margin-top:3px;">⚠️ ${conflict.companyName}</div>` : ''}
+          </div>
+        `);
+        infoWin.setPosition({ lat: item.coords[0], lng: item.coords[1] });
+        infoWin.open(googleMapRef.current);
+      };
+
+      circle.addListener('click', () => handleItemClick(item));
+      marker.addListener('click', () => handleItemClick(item));
+      marker.addListener('mouseover', openInfo);
+      overlaysRef.current.push(circle, marker);
     });
-  }, [leafletLoaded, viewState, selectedZones, zoneConflicts, isGrowthPartner]);
+  }, [mapEngine, viewState, selectedZones, zoneConflicts, isGrowthPartner]);
 
   const handleBackToTN = () => {
-    if (mapInstance.current) mapInstance.current.setView([11.1271, 78.6569], 7);
+    if (mapEngine === 'google' && googleMapRef.current) {
+      googleMapRef.current.panTo({ lat: 11.1271, lng: 78.6569 });
+      googleMapRef.current.setZoom(7);
+    }
     setViewState('TN');
   };
 
-  if (!leafletLoaded) {
+  if (mapEngine === 'loading') {
     return (
       <div className="w-full bg-slate-50 border border-slate-200 rounded-2xl flex flex-col items-center justify-center text-slate-400 space-y-2" style={{ height }}>
         <Loader2 className="w-8 h-8 animate-spin text-rose-600" />
-        <span className="text-xs font-semibold">Loading interactive map engine...</span>
+        <span className="text-xs font-semibold">Initializing Google Maps...</span>
       </div>
     );
   }
 
+  const displayedItems = currentItems.filter(it =>
+    !filterText.trim() || it.name.toLowerCase().includes(filterText.trim().toLowerCase())
+  );
+
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center space-x-2 text-[10px] uppercase font-black tracking-wider">
           <Layers className="w-3.5 h-3.5 text-rose-600" />
           <span className="text-slate-500">
-            {viewState === 'TN' ? `Tamil Nadu — ${TAMIL_NADU_DISTRICTS.length} Districts` : 
-             viewState === 'CHENNAI' ? `Chennai — ${CHENNAI_ZONES.length} Regional Zones` :
-             viewState === 'COIMBATORE' ? `Coimbatore — ${COIMBATORE_ZONES.length} Regional Zones` :
-             viewState === 'MADURAI' ? `Madurai — ${MADURAI_ZONES.length} Regional Zones` :
-             viewState === 'TRICHY' ? `Trichy — ${TRICHY_ZONES.length} Regional Zones` :
-             viewState === 'SALEM' ? `Salem — ${SALEM_ZONES.length} Regional Zones` : ''}
+            {viewState === 'TN' ? `Tamil Nadu — ${TAMIL_NADU_DISTRICTS.length} Districts` :
+             viewState === 'CHENNAI' ? `Chennai — ${CHENNAI_ZONES.length} Zones` :
+             viewState === 'COIMBATORE' ? `Coimbatore — ${COIMBATORE_ZONES.length} Zones` :
+             viewState === 'MADURAI' ? `Madurai — ${MADURAI_ZONES.length} Zones` :
+             viewState === 'TRICHY' ? `Trichy — ${TRICHY_ZONES.length} Zones` :
+             viewState === 'SALEM' ? `Salem — ${SALEM_ZONES.length} Zones` : ''}
           </span>
         </div>
         {viewState !== 'TN' && (
           <button
             type="button"
             onClick={handleBackToTN}
-            className="inline-flex items-center space-x-1 text-slate-600 hover:text-rose-600 text-[10px] font-bold bg-slate-100 hover:bg-rose-50 px-2 py-1 rounded-lg border border-slate-200 hover:border-rose-200 transition-colors"
+            className="inline-flex items-center space-x-1 text-slate-600 hover:text-rose-600 text-[10px] font-bold bg-slate-100 hover:bg-rose-50 px-2 py-1 rounded-lg border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3 h-3" />
             <span>Back to Tamil Nadu</span>
@@ -303,37 +280,86 @@ export default function ZoneSelectionMap({
         )}
       </div>
 
-      <div className="relative border border-slate-200 rounded-2xl overflow-hidden shadow-inner" style={{ height }}>
-        <div ref={mapContainerRef} className="w-full h-full" />
-
-        {/* Legend */}
-        <div className="absolute bottom-3 left-3 z-[1000] bg-white/95 backdrop-blur-sm border border-slate-200 p-2.5 rounded-xl text-[9px] font-bold text-slate-600 space-y-1.5 shadow-sm">
-          {isGrowthPartner && zoneConflicts.length > 0 && (
-            <div className="text-[9px] text-rose-700 bg-rose-50 border border-rose-100 px-2 py-1 rounded-lg font-black animate-pulse uppercase mb-1.5">
-              ⚠️ Growth Partner Conflict!
+      {mapEngine === 'google' ? (
+        <div className="relative border border-slate-200 rounded-2xl overflow-hidden shadow-inner" style={{ height }}>
+          <div ref={mapContainerRef} className="w-full h-full" />
+          <div className="absolute bottom-3 left-3 z-10 bg-white/95 backdrop-blur-sm border border-slate-200 p-2.5 rounded-xl text-[9px] font-bold text-slate-600 space-y-1.5 shadow-sm">
+            {isGrowthPartner && zoneConflicts.length > 0 && (
+              <div className="text-[9px] text-rose-700 bg-rose-50 border border-rose-100 px-2 py-1 rounded-lg font-black uppercase mb-1">
+                ⚠️ Growth Partner Conflict!
+              </div>
+            )}
+            <div className="flex items-center space-x-1.5">
+              <span className="w-3 h-3 rounded-full bg-rose-400 border-2 border-rose-600 inline-block" />
+              <span>Selected ({selectedZones.length})</span>
+            </div>
+            <div className="flex items-center space-x-1.5">
+              <span className="w-3 h-3 rounded-full bg-amber-300 border-2 border-amber-600 inline-block" />
+              <span>Active Conflict</span>
+            </div>
+            <div className="flex items-center space-x-1.5">
+              <span className="w-3 h-3 rounded-full bg-slate-200 border-2 border-slate-400 inline-block" />
+              <span>Available</span>
+            </div>
+          </div>
+          {selectedZones.length > 0 && (
+            <div className="absolute top-3 right-3 z-10 bg-rose-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-lg">
+              {selectedZones.length} zone{selectedZones.length > 1 ? 's' : ''} selected
             </div>
           )}
-          <div className="flex items-center space-x-1.5">
-            <span className="w-3 h-3 rounded-full bg-rose-400 border-2 border-rose-600 inline-block" />
-            <span>Selected ({selectedZones.length})</span>
+        </div>
+      ) : (
+        <div className="border border-slate-200 rounded-2xl bg-slate-50/70 p-3 space-y-2.5 overflow-y-auto" style={{ maxHeight: height }}>
+          <div className="flex items-center justify-between gap-2">
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Filter district or city zone..."
+              className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-rose-400"
+            />
+            {selectedZones.length > 0 && (
+              <span className="bg-rose-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full shrink-0">
+                {selectedZones.length} selected
+              </span>
+            )}
           </div>
-          <div className="flex items-center space-x-1.5">
-            <span className="w-3 h-3 rounded-full bg-amber-300 border-2 border-amber-600 inline-block" />
-            <span>Active Conflict</span>
-          </div>
-          <div className="flex items-center space-x-1.5">
-            <span className="w-3 h-3 rounded-full bg-slate-200 border-2 border-slate-400 inline-block" />
-            <span>Available</span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+            {displayedItems.map((item) => {
+              const isSelected = selectedZones.includes(item.name);
+              const conflict = zoneConflicts.find((c) => c.zones && c.zones.includes(item.name));
+              return (
+                <div
+                  key={item.name}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => handleItemClick(item)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleItemClick(item); } }}
+                  className={`p-2 rounded-xl border text-left text-xs transition-all cursor-pointer flex items-center justify-between gap-1 ${
+                    isSelected
+                      ? 'bg-rose-600 text-white border-rose-600 font-bold'
+                      : conflict
+                        ? 'bg-amber-50 text-amber-800 border-amber-300 font-semibold'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-rose-300 font-semibold'
+                  }`}
+                >
+                  <span className="truncate">{item.name}{item.isCity && viewState === 'TN' ? ' ▸' : ''}</span>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${item.coords[0]},${item.coords[1]}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className={`shrink-0 ${isSelected ? 'text-white/80 hover:text-white' : 'text-slate-400 hover:text-rose-600'}`}
+                    title="View on Google Maps"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              );
+            })}
           </div>
         </div>
-
-        {/* Selected count badge */}
-        {selectedZones.length > 0 && (
-          <div className="absolute top-3 right-3 z-[1000] bg-rose-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-lg">
-            {selectedZones.length} zone{selectedZones.length > 1 ? 's' : ''} selected
-          </div>
-        )}
-      </div>
+      )}
 
       <p className="text-[10px] text-slate-400 italic flex items-center gap-1">
         <HelpCircle className="w-3.5 h-3.5 text-slate-350 shrink-0" />

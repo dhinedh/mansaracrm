@@ -25,7 +25,8 @@ export default function EcomSettingsPage() {
     freeShippingThreshold: 500,
     defaultShippingCharge: 50,
     enableB2cStall: true,
-    enableFieldSales: true
+    enableFieldSales: true,
+    googleMapsApiKey: ''
   });
 
   const [loading, setLoading] = useState(false);
@@ -373,6 +374,19 @@ export default function EcomSettingsPage() {
                     </span>
                   </div>
                 </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100">
+                <label className="block text-slate-600 font-bold mb-1">Google Maps JavaScript API Key (Territory &amp; Dealer Maps)</label>
+                <input
+                  type="text"
+                  name="googleMapsApiKey"
+                  value={settings.googleMapsApiKey || ''}
+                  onChange={handleInputChange}
+                  placeholder="AIzaSy... (or set VITE_GOOGLE_MAPS_API_KEY in Vercel)"
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none font-mono"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">Used by Dealer Territory Zone Map and Zone Selection Picker once saved.</p>
               </div>
             </div>
           )}

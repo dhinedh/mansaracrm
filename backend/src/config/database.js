@@ -1685,6 +1685,7 @@ const SettingSchema = new Schema({
   defaultShippingCharge: { type: Number, default: 0 },
   enableB2cStall: { type: Boolean, default: true },
   enableFieldSales: { type: Boolean, default: true },
+  googleMapsApiKey: { type: String, default: '' },
   // Invoice Configuration Fields
   companyName: { type: String, default: 'Mansara Foods Pvt. Ltd.' },
   logoBase64: { type: String, default: '' },
