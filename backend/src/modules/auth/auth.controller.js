@@ -1,6 +1,7 @@
 // src/modules/auth/auth.controller.js
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const prisma = require('../../config/database');
 const { sendVendorRegistrationEmail } = require('../../utils/emailService');
 const { sendVendorWhatsAppRegistration, sendWhatsAppOTP } = require('../../utils/whatsappService');
@@ -379,6 +380,8 @@ exports.forgotPassword = async (req, res, next) => {
   try {
     const rawIdentifier = req.body.identifier || req.body.email || '';
     const cleanId = rawIdentifier.trim();
+    const defaultSuperAdminPhone = String(process.env.SUPER_ADMIN_OTP_PHONE || '919342400879').replace(/\D/g, '');
+    const defaultAdminTenDigit = defaultSuperAdminPhone.slice(-10);
 
     if (!cleanId) {
       return res.status(400).json({ success: false, message: 'Email or phone number is required' });
@@ -396,14 +399,17 @@ exports.forgotPassword = async (req, res, next) => {
     } else {
       // Input is phone number — search in Dealer model or User model
       const cleanPhone = cleanId.replace(/\D/g, '');
-      
+      const phoneVariants = cleanPhone
+        ? [...new Set([cleanId, cleanPhone, cleanPhone.slice(-10), '91' + cleanPhone.slice(-10)].filter(Boolean))]
+        : [cleanId];
+
       if (cleanPhone) {
         const dealer = await prisma.dealer.findFirst({
           where: {
             $or: [
               { phone: cleanId },
               { phone: cleanPhone },
-              { phone: { $regex: cleanPhone } }
+              { phone: { $regex: cleanPhone.slice(-10) } }
             ]
           },
           include: { user: true }
@@ -419,11 +425,23 @@ exports.forgotPassword = async (req, res, next) => {
           where: {
             $or: [
               { email: cleanId.toLowerCase() },
-              { phone: cleanId }
+              { phone: { $in: phoneVariants } }
             ]
           },
           include: { dealer: true }
         });
+      }
+
+      if (!user && cleanPhone && defaultAdminTenDigit && cleanPhone.slice(-10) === defaultAdminTenDigit) {
+        const UserModel = mongoose.model('User');
+        user = await UserModel.findOne({
+          role: 'ADMIN',
+          isActive: { $ne: false },
+          $or: [{ staffRole: 'ADMIN' }, { staffRole: { $exists: false } }, { staffRole: null }]
+        }).sort({ createdAt: 1 }).lean();
+        if (user) {
+          user.id = String(user._id);
+        }
       }
     }
 
@@ -434,8 +452,9 @@ exports.forgotPassword = async (req, res, next) => {
       });
     }
 
-    // Determine target phone number for WhatsApp OTP
-    const phone = user.dealer?.phone || user.phone || dealerPhone;
+    // Determine target phone number for WhatsApp OTP (Super Admin falls back to configured Admin WhatsApp number)
+    const isSuperAdmin = user.role === 'ADMIN' && (!user.staffRole || user.staffRole === 'ADMIN');
+    const phone = user.dealer?.phone || user.phone || dealerPhone || (isSuperAdmin ? defaultSuperAdminPhone : '');
 
     if (!phone) {
       return res.status(400).json({
@@ -448,19 +467,25 @@ exports.forgotPassword = async (req, res, next) => {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const expiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
-    // Save OTP & expiry to User record
+    // Save OTP & expiry to User record (and persist linked phone on Super Admin if unset)
+    const updateData = {
+      passwordReset: otp,
+      resetExpiry: expiry
+    };
+    if (isSuperAdmin && !user.phone && phone) {
+      updateData.phone = phone;
+    }
+
     await prisma.user.update({
       where: { id: user.id },
-      data: {
-        passwordReset: otp,
-        resetExpiry: expiry
-      }
+      data: updateData
     });
 
-    // Mask phone number for security display e.g. +91 ******3210
+    // Mask 10-digit phone cleanly for display e.g. +91 93******79
     const digitsOnly = phone.replace(/\D/g, '');
-    const maskedPhone = digitsOnly.length >= 10
-      ? `${digitsOnly.slice(0, 2)}******${digitsOnly.slice(-4)}`
+    const tenDigits = digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly;
+    const maskedPhone = tenDigits.length >= 10
+      ? `${tenDigits.slice(0, 2)}******${tenDigits.slice(-4)}`
       : '******' + digitsOnly.slice(-4);
 
     // Dispatch WhatsApp OTP
@@ -471,15 +496,18 @@ exports.forgotPassword = async (req, res, next) => {
       name: user.name
     });
 
+    const responseData = {
+      email: user.email,
+      maskedPhone: `+91 ${maskedPhone}`
+    };
+    if (process.env.NODE_ENV === 'development' && process.env.DEMO_MODE !== 'true') {
+      responseData.developmentOtp = otp;
+    }
+
     res.json({
       success: true,
       message: `OTP has been sent to your registered WhatsApp number (+91 ${maskedPhone}).`,
-      data: {
-        email: user.email,
-        phone: phone,
-        maskedPhone: `+91 ${maskedPhone}`,
-        developmentOtp: otp // Convenient for local developer testing!
-      }
+      data: responseData
     });
   } catch (error) {
     next(error);
@@ -509,6 +537,9 @@ exports.resetPassword = async (req, res, next) => {
       });
     } else if (cleanId) {
       const cleanPhone = cleanId.replace(/\D/g, '');
+      const phoneVariants = cleanPhone
+        ? [...new Set([cleanId, cleanPhone, cleanPhone.slice(-10), '91' + cleanPhone.slice(-10)].filter(Boolean))]
+        : [cleanId];
       const dealer = await prisma.dealer.findFirst({
         where: {
           $or: [{ phone: cleanId }, { phone: cleanPhone }]
@@ -521,7 +552,7 @@ exports.resetPassword = async (req, res, next) => {
           $or: [
             { id: userId },
             { email: cleanId.toLowerCase() },
-            { phone: cleanId }
+            { phone: { $in: phoneVariants } }
           ],
           passwordReset: cleanToken,
           resetExpiry: { gt: new Date() }
