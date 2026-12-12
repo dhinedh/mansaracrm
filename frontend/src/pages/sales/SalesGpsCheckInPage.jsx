@@ -929,30 +929,37 @@ export default function SalesGpsCheckInPage() {
 
       {/* ─── MODAL 2: REGISTER NEW SHOP (Auto-filled with GPS Address) ───── */}
       {registerModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto animate-in fade-in">
-          <div className="bg-white border border-slate-200 w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl relative my-0 sm:my-auto max-h-[92vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in">
+          <div className="bg-white border border-slate-200 w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl relative my-0 sm:my-auto max-h-[92vh] flex flex-col overflow-hidden">
+            {/* Sticky Header */}
+            <div className="shrink-0 flex items-center justify-between gap-3 px-5 pt-5 pb-3.5 border-b border-slate-200 bg-white">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-2 bg-amber-50 text-amber-600 rounded-xl shrink-0">
                   <Plus className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900">Register New Shop Lead</h3>
-                  <p className="text-[11px] text-slate-500">Address auto-fetched from GPS satellite</p>
+                <div className="min-w-0">
+                  <h3 className="text-base font-black text-slate-900 truncate">Register New Shop Lead</h3>
+                  <p className="text-[11px] text-slate-500 truncate">Address auto-fetched from GPS satellite</p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setRegisterModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                className="p-2 text-slate-500 hover:text-slate-800 rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleRegisterShopSubmit} className="space-y-3.5 text-xs">
+            {/* Scrollable Form Body */}
+            <form
+              id="register-shop-lead-form"
+              onSubmit={handleRegisterShopSubmit}
+              className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5 text-sm"
+            >
               <div>
-                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide mb-1">
                   Shop Name <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -961,12 +968,12 @@ export default function SalesGpsCheckInPage() {
                   placeholder="e.g. Sri Murugan Store"
                   value={newShopName}
                   onChange={(e) => setNewShopName(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide mb-1">
                   Owner / Contact Name
                 </label>
                 <input
@@ -974,32 +981,33 @@ export default function SalesGpsCheckInPage() {
                   placeholder="e.g. Murugan"
                   value={newShopOwner}
                   onChange={(e) => setNewShopOwner(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide mb-1">
                     Phone Number <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="tel"
+                    inputMode="tel"
                     required
                     placeholder="e.g. 9876543210"
                     value={newShopPhone}
                     onChange={(e) => setNewShopPhone(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide mb-1">
                     Category
                   </label>
                   <select
                     value={newShopCategory}
                     onChange={(e) => setNewShopCategory(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
                   >
                     <option value="RETAIL">Retail / Supermarket</option>
                     <option value="KIRANA">Kirana Store</option>
@@ -1011,13 +1019,13 @@ export default function SalesGpsCheckInPage() {
 
               {dealers.length > 0 && (
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
-                    Allocate Dealer / Distributor (Mansara Link)
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide mb-1">
+                    Assign Dealer / Distributor
                   </label>
                   <select
                     value={newShopDealerId}
                     onChange={(e) => setNewShopDealerId(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
                   >
                     <option value="">Direct / Unassigned (Auto by Zone)</option>
                     {dealers.map((d) => (
@@ -1030,23 +1038,23 @@ export default function SalesGpsCheckInPage() {
               )}
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-[10px] font-bold text-slate-700 uppercase">
-                    Shop Address (Auto-Fetched from Google/OSM) <span className="text-rose-500">*</span>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wide leading-tight">
+                    Shop Address (GPS) <span className="text-rose-500">*</span>
                   </label>
                   <button
                     type="button"
                     onClick={refreshModalLocation}
                     disabled={geoLoading}
-                    className="text-[10px] font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[11px] font-bold text-amber-700 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     <RefreshCw className={`w-3 h-3 ${geoLoading ? 'animate-spin' : ''}`} />
-                    <span>{geoLoading ? 'Fetching GPS...' : 'Re-fetch GPS Address'}</span>
+                    <span>{geoLoading ? 'Fetching GPS...' : 'Re-fetch GPS'}</span>
                   </button>
                 </div>
 
                 {geoLoading && !newShopAddress && (
-                  <div className="p-2 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-800 flex items-center gap-2 mb-2 animate-pulse">
+                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2 mb-2 animate-pulse">
                     <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-600 shrink-0" />
                     <span>Connecting to GPS satellite to fetch real-time street &amp; landmark address...</span>
                   </div>
@@ -1054,19 +1062,44 @@ export default function SalesGpsCheckInPage() {
 
                 <textarea
                   required
-                  rows="2"
+                  rows="3"
                   value={newShopAddress}
                   placeholder={geoLoading ? 'Fetching live address...' : 'e.g. Near Bus Stand, Main Bazaar, Viluppuram'}
                   onChange={(e) => setNewShopAddress(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-amber-500 text-xs"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 leading-relaxed resize-none focus:outline-none focus:border-amber-500"
                 ></textarea>
               </div>
 
+              <div className="grid grid-cols-12 gap-2.5">
+                <div className="col-span-7 sm:col-span-8">
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide mb-1">City</label>
+                  <input
+                    type="text"
+                    placeholder="Viluppuram"
+                    value={newShopCity}
+                    onChange={(e) => setNewShopCity(e.target.value)}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div className="col-span-5 sm:col-span-4">
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide mb-1">Pincode</label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="605602"
+                    value={newShopPincode}
+                    onChange={(e) => setNewShopPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-mono font-semibold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
               {/* Quick City Presets */}
-              <div className="space-y-1 pt-0.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase">Quick City Select</label>
-                  <span className="text-[9px] text-slate-400">1-tap to fill city &amp; pin</span>
+              <div className="space-y-1.5 pt-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Quick City Fill</label>
+                  <span className="text-[10px] text-slate-400 whitespace-nowrap">1-tap to update City &amp; Pin</span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {[
@@ -1087,7 +1120,7 @@ export default function SalesGpsCheckInPage() {
                           setNewShopAddress(`Main Road, ${p.city} - ${p.pin}, Tamil Nadu`);
                         }
                       }}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer border ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${
                         newShopCity === p.city
                           ? 'bg-amber-100 text-amber-800 border-amber-300 shadow-xs'
                           : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -1099,100 +1132,86 @@ export default function SalesGpsCheckInPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">City</label>
-                  <input
-                    type="text"
-                    placeholder="Viluppuram"
-                    value={newShopCity}
-                    onChange={(e) => setNewShopCity(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">Pincode</label>
-                  <input
-                    type="text"
-                    placeholder="605602"
-                    value={newShopPincode}
-                    onChange={(e) => setNewShopPincode(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-              </div>
-
               {/* GSTIN & Official GST Billing Address (Used ONLY for Billing, Invoices & Quotations) */}
-              <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-2xl space-y-2.5">
+              <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-2xl space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-[10px] font-black text-amber-900 uppercase">
+                  <label className="text-[11px] font-black text-amber-950 uppercase tracking-wide">
                     GSTIN &amp; GST Billing Address
                   </label>
                   {isValidGstin(newShopGst) && (
-                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
                       Valid GSTIN
                     </span>
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     maxLength={15}
-                    placeholder="e.g. 33AABCU9603R1ZM (optional if unregistered)"
+                    placeholder="e.g. 33AABCU9603R1ZM (Optional)"
                     value={newShopGst}
                     onChange={(e) => setNewShopGst(e.target.value.toUpperCase())}
-                    className="flex-1 min-w-[160px] bg-white border border-slate-300 rounded-xl px-3 py-2 font-mono uppercase font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                    className="w-full sm:flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-mono font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
                   />
-                  <button
-                    type="button"
-                    disabled={!isValidGstin(newShopGst) || gstLookupLoading}
-                    onClick={handleFindGstAddress}
-                    className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white font-black text-[11px] cursor-pointer shrink-0"
-                  >
-                    {gstLookupLoading ? 'Finding...' : 'Find GST Address'}
-                  </button>
-                  {newShopGst.trim().length >= 5 && (
-                    <a
-                      href={getGoogleGstSearchUrl(newShopGst, newShopName)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-[11px] inline-flex items-center gap-1 shrink-0"
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={!isValidGstin(newShopGst) || gstLookupLoading}
+                      onClick={handleFindGstAddress}
+                      className="flex-1 sm:flex-initial px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white disabled:bg-slate-200 disabled:text-slate-500 disabled:border disabled:border-slate-300 disabled:cursor-not-allowed font-black text-xs cursor-pointer whitespace-nowrap transition-colors"
                     >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>Search Google</span>
-                    </a>
-                  )}
+                      {gstLookupLoading ? 'Finding...' : 'Find GST Address'}
+                    </button>
+                    {newShopGst.trim().length >= 5 && (
+                      <a
+                        href={getGoogleGstSearchUrl(newShopGst, newShopName)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 font-bold text-xs inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Google</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
 
                 {gstLookupStatus && (
-                  <p className="text-[10px] font-semibold text-amber-900">{gstLookupStatus}</p>
+                  <p className="text-[11px] font-semibold text-amber-900">{gstLookupStatus}</p>
                 )}
 
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
-                    GST Registered Address <span className="text-amber-800 normal-case">(Used ONLY for Billing, Invoices &amp; Quotations)</span>
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                    <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wide">
+                      GST Registered Address
+                    </label>
+                    <span className="text-[10px] font-semibold text-amber-800">
+                      Billing, Invoices &amp; Quotations only
+                    </span>
+                  </div>
                   <textarea
-                    rows="2"
+                    rows="3"
                     value={newShopGstAddress}
                     onChange={(e) => setNewShopGstAddress(e.target.value)}
-                    placeholder="Exact GST portal registered address for Bill To (does not change GPS location)"
-                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-semibold text-slate-900 focus:outline-none focus:border-amber-500 text-xs"
+                    placeholder="Official GST portal registered address for Bill To (does not change GPS location)"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 leading-relaxed resize-none focus:outline-none focus:border-amber-500"
                   />
                 </div>
               </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={registerSubmitting}
-                  className="w-full bg-amber-500 hover:bg-amber-600 text-white font-black py-3 rounded-xl text-xs transition-all cursor-pointer shadow-lg shadow-amber-500/20"
-                >
-                  {registerSubmitting ? 'Registering Shop...' : 'Save & Check-In Immediately'}
-                </button>
-              </div>
             </form>
+
+            {/* Sticky Footer */}
+            <div className="shrink-0 px-5 pt-3 pb-4 border-t border-slate-200 bg-white">
+              <button
+                type="submit"
+                form="register-shop-lead-form"
+                disabled={registerSubmitting}
+                className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-black py-3 rounded-xl text-sm transition-all cursor-pointer shadow-lg shadow-amber-500/20"
+              >
+                {registerSubmitting ? 'Registering Shop...' : 'Save & Check-In Immediately'}
+              </button>
+            </div>
           </div>
         </div>
       )}

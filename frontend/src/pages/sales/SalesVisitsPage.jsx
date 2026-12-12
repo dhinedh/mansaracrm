@@ -2339,35 +2339,43 @@ export default function SalesVisitsPage() {
       {/* 3. REGISTER NEW SHOP LEAD MODAL (Auto-Fetched Google / OSM Address)        */}
       {/* ========================================================================= */}
       {registerModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
-          <div className="bg-slate-900 border border-white/10 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl relative my-0 sm:my-auto max-h-[92vh] overflow-y-auto">
-            <button
-              type="button"
-              onClick={() => setRegisterModalOpen(false)}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white rounded-xl bg-white/5 cursor-pointer z-10"
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-slate-900 border border-white/10 w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl relative my-0 sm:my-auto max-h-[92vh] flex flex-col overflow-hidden">
+            {/* Sticky Header */}
+            <div className="shrink-0 flex items-center justify-between gap-3 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 border-b border-white/10 bg-slate-900">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2.5 bg-amber-500/10 text-amber-400 rounded-2xl border border-amber-500/20 shrink-0">
+                  <Store className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-black text-white truncate">Register New Shop Lead</h3>
+                  <p className="text-[11px] sm:text-xs text-slate-400 truncate">With live GPS &amp; auto-fetched address</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setRegisterModalOpen(false)}
+                className="p-2 text-slate-400 hover:text-white rounded-xl bg-white/5 hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Scrollable Form Body */}
+            <form
+              id="sales-visits-register-shop-form"
+              onSubmit={handleRegisterShop}
+              className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-3.5"
             >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-3 mb-3 pr-8">
-              <div className="p-2.5 sm:p-3 bg-amber-500/10 text-amber-400 rounded-2xl border border-amber-500/20 shrink-0">
-                <Store className="w-5 h-5" />
+              {/* Auto-Fetched Address Notification Badge */}
+              <div className="bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl flex items-center gap-2 text-xs text-emerald-400">
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>Address &amp; location auto-fetched from Google/GPS!</span>
               </div>
-              <div>
-                <h3 className="text-sm sm:text-base font-black text-white">Register New Shop Lead</h3>
-                <p className="text-[11px] sm:text-xs text-slate-400">With live GPS &amp; auto-fetched address</p>
-              </div>
-            </div>
 
-            {/* Auto-Fetched Address Notification Badge */}
-            <div className="bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl flex items-center gap-2 text-xs text-emerald-400 mb-3">
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <span>Address &amp; location auto-fetched from Google/GPS!</span>
-            </div>
-
-            <form onSubmit={handleRegisterShop} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
+                <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wide mb-1">
                   Shop Name *
                 </label>
                 <input
@@ -2376,12 +2384,12 @@ export default function SalesVisitsPage() {
                   value={newShopName}
                   onChange={(e) => setNewShopName(e.target.value)}
                   placeholder="e.g. Sri Krishna Department Store"
-                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
+                <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wide mb-1">
                   Owner / Contact Person
                 </label>
                 <input
@@ -2389,32 +2397,33 @@ export default function SalesVisitsPage() {
                   value={newShopOwner}
                   onChange={(e) => setNewShopOwner(e.target.value)}
                   placeholder="e.g. Ramesh Kumar"
-                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wide mb-1">
                     Phone Number *
                   </label>
                   <input
                     type="tel"
+                    inputMode="tel"
                     required
                     value={newShopPhone}
                     onChange={(e) => setNewShopPhone(e.target.value)}
                     placeholder="+91 98765 43210"
-                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
+                  <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wide mb-1">
                     Category
                   </label>
                   <select
                     value={newShopCategory}
                     onChange={(e) => setNewShopCategory(e.target.value)}
-                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
                   >
                     <option value="RETAIL">Retail / Supermarket</option>
                     <option value="KIRANA">Kirana Store</option>
@@ -2426,13 +2435,13 @@ export default function SalesVisitsPage() {
 
               {dealers.length > 0 && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
-                    Allocate Dealer / Distributor (Mansara Link)
+                  <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wide mb-1">
+                    Assign Dealer / Distributor
                   </label>
                   <select
                     value={newShopDealerId}
                     onChange={(e) => setNewShopDealerId(e.target.value)}
-                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500"
                   >
                     <option value="">Direct / Unassigned (Auto by Zone)</option>
                     {dealers.map((d) => (
@@ -2444,85 +2453,11 @@ export default function SalesVisitsPage() {
                 </div>
               )}
 
-              <div className="p-3 bg-slate-800/70 border border-white/10 rounded-xl space-y-2.5">
-                <label className="block text-xs font-bold text-slate-300 uppercase flex items-center justify-between">
-                  <span>GST Number &amp; GST Billing Address</span>
-                  {isValidGstin(newShopGst) && (
-                    <span className="text-[10px] font-bold text-emerald-400 normal-case">Valid GSTIN Format</span>
-                  )}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    type="text"
-                    maxLength={15}
-                    value={newShopGst}
-                    onChange={(e) => setNewShopGst(e.target.value.toUpperCase())}
-                    placeholder="e.g. 33AABCU9603R1ZM"
-                    className="flex-1 min-w-[150px] bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono uppercase text-white focus:outline-none focus:border-amber-500"
-                  />
-                  <button
-                    type="button"
-                    disabled={!isValidGstin(newShopGst) || gstLookupLoading}
-                    onClick={async () => {
-                      setGstLookupLoading(true);
-                      setGstLookupStatus('');
-                      const result = await lookupGstinDetails(newShopGst, {
-                        storeName: newShopName,
-                        city: newShopCity
-                      });
-                      setGstLookupLoading(false);
-                      if (!result.ok) {
-                        alert(result.error);
-                        return;
-                      }
-                      const d = result.data;
-                      if (d.legalName || d.tradeName) setNewShopGstLegalName(d.tradeName || d.legalName);
-                      if (d.gstCity) setNewShopGstCity(d.gstCity);
-                      if (d.gstState || d.state) setNewShopGstState(d.gstState || d.state);
-                      if (d.gstPincode) setNewShopGstPincode(d.gstPincode);
-                      if (d.gstAddress) {
-                        setNewShopGstAddress(d.gstAddress);
-                        setGstLookupStatus(`Fetched GST billing address (${d.state}, PAN: ${d.pan}).`);
-                      } else {
-                        setGstLookupStatus(`Valid GSTIN (${d.state}, PAN: ${d.pan}). Use "Google" link to copy exact GST portal address for billing.`);
-                      }
-                    }}
-                    className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-xs cursor-pointer shrink-0"
-                  >
-                    {gstLookupLoading ? 'Finding...' : 'Find GST Addr'}
-                  </button>
-                  {newShopGst.trim().length >= 5 && (
-                    <a
-                      href={getGoogleGstSearchUrl(newShopGst, newShopName)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs inline-flex items-center gap-1 shrink-0"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>Google</span>
-                    </a>
-                  )}
-                </div>
-                {gstLookupStatus && (
-                  <p className="text-[10px] font-semibold text-amber-300">{gstLookupStatus}</p>
-                )}
-                <div>
-                  <label className="block text-[10px] font-bold text-amber-300 uppercase mb-1">
-                    GST Billing Address <span className="text-slate-400 normal-case">(Billing / Invoice / Quotation ONLY)</span>
-                  </label>
-                  <textarea
-                    rows="2"
-                    value={newShopGstAddress}
-                    onChange={(e) => setNewShopGstAddress(e.target.value)}
-                    placeholder="Official GST portal registered address for invoices & quotations (keeps physical GPS address unchanged)"
-                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-              </div>
-
               <div>
-                <label className="block text-xs font-bold text-slate-300 uppercase mb-1 flex items-center justify-between">
-                  <span>Physical Address (Auto-Fetched) *</span>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wide leading-tight">
+                    Physical Address (GPS) *
+                  </label>
                   <button
                     type="button"
                     onClick={() => {
@@ -2532,24 +2467,24 @@ export default function SalesVisitsPage() {
                         setNewShopPincode(geoAddress.pincode);
                       }
                     }}
-                    className="text-[10px] text-amber-400 font-bold hover:underline"
+                    className="px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-400 font-bold hover:bg-amber-500/20 whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Re-fill from GPS
+                    Re-fill GPS
                   </button>
-                </label>
+                </div>
                 <textarea
-                  rows="2"
+                  rows="3"
                   required
                   value={newShopAddress}
                   onChange={(e) => setNewShopAddress(e.target.value)}
                   placeholder="Street, Landmark, City..."
-                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white placeholder:text-slate-500 leading-relaxed resize-none focus:outline-none focus:border-amber-500"
                 ></textarea>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
+              <div className="grid grid-cols-12 gap-2.5">
+                <div className="col-span-7 sm:col-span-8">
+                  <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wide mb-1">
                     City / Town
                   </label>
                   <input
@@ -2557,31 +2492,120 @@ export default function SalesVisitsPage() {
                     value={newShopCity}
                     onChange={(e) => setNewShopCity(e.target.value)}
                     placeholder="Chennai"
-                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
+                <div className="col-span-5 sm:col-span-4">
+                  <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wide mb-1">
                     Pincode
                   </label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={6}
                     value={newShopPincode}
-                    onChange={(e) => setNewShopPincode(e.target.value)}
+                    onChange={(e) => setNewShopPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="600001"
-                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 font-mono"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:font-sans placeholder:text-slate-500 focus:outline-none focus:border-amber-500 font-mono"
                   />
                 </div>
               </div>
 
+              <div className="p-3 bg-slate-800/70 border border-white/10 rounded-xl space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wide">
+                    GSTIN &amp; GST Billing Address
+                  </label>
+                  {isValidGstin(newShopGst) && (
+                    <span className="text-[10px] font-bold text-emerald-400 shrink-0">Valid GSTIN Format</span>
+                  )}
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={newShopGst}
+                    onChange={(e) => setNewShopGst(e.target.value.toUpperCase())}
+                    placeholder="e.g. 33AABCU9603R1ZM (Optional)"
+                    className="w-full sm:flex-1 bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm font-mono font-bold text-white placeholder:font-sans placeholder:font-normal placeholder:normal-case placeholder:text-slate-500 focus:outline-none focus:border-amber-500"
+                  />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={!isValidGstin(newShopGst) || gstLookupLoading}
+                      onClick={async () => {
+                        setGstLookupLoading(true);
+                        setGstLookupStatus('');
+                        const result = await lookupGstinDetails(newShopGst, {
+                          storeName: newShopName,
+                          city: newShopCity
+                        });
+                        setGstLookupLoading(false);
+                        if (!result.ok) {
+                          alert(result.error);
+                          return;
+                        }
+                        const d = result.data;
+                        if (d.legalName || d.tradeName) setNewShopGstLegalName(d.tradeName || d.legalName);
+                        if (d.gstCity) setNewShopGstCity(d.gstCity);
+                        if (d.gstState || d.state) setNewShopGstState(d.gstState || d.state);
+                        if (d.gstPincode) setNewShopGstPincode(d.gstPincode);
+                        if (d.gstAddress) {
+                          setNewShopGstAddress(d.gstAddress);
+                          setGstLookupStatus(`Fetched GST billing address (${d.state}, PAN: ${d.pan}).`);
+                        } else {
+                          setGstLookupStatus(`Valid GSTIN (${d.state}, PAN: ${d.pan}). Use "Google" link to copy exact GST portal address for billing.`);
+                        }
+                      }}
+                      className="flex-1 sm:flex-initial px-3 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:bg-slate-700 disabled:text-slate-400 disabled:border disabled:border-slate-600 disabled:cursor-not-allowed font-black text-xs cursor-pointer whitespace-nowrap"
+                    >
+                      {gstLookupLoading ? 'Finding...' : 'Find GST Addr'}
+                    </button>
+                    {newShopGst.trim().length >= 5 && (
+                      <a
+                        href={getGoogleGstSearchUrl(newShopGst, newShopName)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Google</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+                {gstLookupStatus && (
+                  <p className="text-[11px] font-semibold text-amber-300">{gstLookupStatus}</p>
+                )}
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                    <label className="text-[11px] font-bold text-amber-300 uppercase tracking-wide">
+                      GST Billing Address
+                    </label>
+                    <span className="text-[10px] text-slate-400">Billing / Invoice / Quotation only</span>
+                  </div>
+                  <textarea
+                    rows="3"
+                    value={newShopGstAddress}
+                    onChange={(e) => setNewShopGstAddress(e.target.value)}
+                    placeholder="Official GST portal registered address for invoices & quotations (keeps physical GPS address unchanged)"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white placeholder:text-slate-500 leading-relaxed resize-none focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+            </form>
+
+            {/* Sticky Footer */}
+            <div className="shrink-0 px-4 sm:px-6 pt-3 pb-4 border-t border-white/10 bg-slate-900">
               <button
                 type="submit"
+                form="sales-visits-register-shop-form"
                 disabled={registerSubmitting}
-                className="w-full mt-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 rounded-xl text-xs active:scale-95 transition-all cursor-pointer shadow-lg shadow-amber-500/20 disabled:opacity-50"
+                className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3 rounded-xl text-sm active:scale-95 transition-all cursor-pointer shadow-lg shadow-amber-500/20 disabled:opacity-50"
               >
                 {registerSubmitting ? 'Registering...' : 'Register & Check-In Immediately'}
               </button>
-            </form>
+            </div>
           </div>
         </div>
       )}
