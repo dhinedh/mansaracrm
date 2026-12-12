@@ -602,7 +602,7 @@ export default function MarketingCalendarPage() {
       )}
 
       {/* Smart Month Bar + 1-Tap Status Filter Strip + Collapsible Filters */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-2.5">
+      <div className="space-y-2.5">
         {/* Month Navigation (Overflow-Safe) */}
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-base sm:text-lg font-black text-slate-900 truncate min-w-0">
@@ -612,7 +612,7 @@ export default function MarketingCalendarPage() {
             <button
               type="button"
               onClick={prevMonth}
-              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+              className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
               title="Previous Month"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -620,14 +620,14 @@ export default function MarketingCalendarPage() {
             <button
               type="button"
               onClick={resetToToday}
-              className="px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              className="px-2.5 py-1 text-xs font-bold rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
             >
               Today
             </button>
             <button
               type="button"
               onClick={nextMonth}
-              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+              className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
               title="Next Month"
             >
               <ChevronRight className="w-4 h-4" />
@@ -635,8 +635,8 @@ export default function MarketingCalendarPage() {
           </div>
         </div>
 
-        {/* 1-Tap Interactive Status Pills (Replaces passive count pills + Status dropdown) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px] font-bold">
+        {/* 1-Tap Interactive Status Pills (No Scrollbar) */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
           {[
             { id: 'ALL', label: `All (${statusCounts.ALL})`, active: 'bg-slate-900 text-white border-slate-900' },
             { id: 'UPCOMING', label: `Upcoming (${statusCounts.UPCOMING})`, active: 'bg-blue-600 text-white border-blue-600' },
@@ -650,7 +650,7 @@ export default function MarketingCalendarPage() {
               className={`px-2.5 py-1 rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 filterStatus === pill.id
                   ? pill.active
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+                  : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
               }`}
             >
               {pill.label}
@@ -667,7 +667,7 @@ export default function MarketingCalendarPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search title or location..."
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-rose-400"
+              className="w-full bg-white border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-rose-400"
             />
           </div>
           <button
@@ -676,7 +676,7 @@ export default function MarketingCalendarPage() {
             className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
               showFilters || filterType !== 'ALL' || filterAssignee !== 'ALL'
                 ? 'bg-rose-50 border-rose-300 text-rose-700'
-                : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
@@ -689,7 +689,7 @@ export default function MarketingCalendarPage() {
 
         {/* Collapsible Secondary Filters */}
         {showFilters && (
-          <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-2' : ''} gap-2.5 pt-2 border-t border-slate-100`}>
+          <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-2' : ''} gap-2.5 p-3 bg-white border border-slate-200 rounded-2xl`}>
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
                 Event Type
