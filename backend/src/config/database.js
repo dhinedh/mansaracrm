@@ -988,6 +988,9 @@ const VisitSchema = new Schema({
   newInvoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice' },
   orderValue: { type: Number, default: 0 },
   revisitDate: { type: Date },
+  isRevisit: { type: Boolean, default: false },
+  revisitReason: { type: String, default: '' },
+  parentVisitId: { type: Schema.Types.ObjectId, ref: 'Visit' },
   returns: [{
     productId: { type: Schema.Types.ObjectId, ref: 'Product' },
     productName: { type: String },

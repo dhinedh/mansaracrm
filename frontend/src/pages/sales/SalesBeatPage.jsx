@@ -4,8 +4,9 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import {
   MapPin, Navigation, Play, CheckCircle2, Clock, Store,
-  ArrowRight, ArrowLeft, Flag, RefreshCw, ChevronRight, ChevronDown, AlertCircle, Search, X
+  ArrowRight, ArrowLeft, Flag, RefreshCw, ChevronRight, ChevronDown, AlertCircle, Search, X, RotateCcw
 } from 'lucide-react';
+import RevisitReasonModal from '../../components/RevisitReasonModal';
 
 function loadLeaflet() {
   if (window.L) return Promise.resolve();
@@ -49,6 +50,7 @@ export default function SalesBeatPage() {
   const [finishReason, setFinishReason] = useState('');
   const [beatShopSearch, setBeatShopSearch] = useState('');
   const [expandedBeatKey, setExpandedBeatKey] = useState(null);
+  const [revisitModalStore, setRevisitModalStore] = useState(null);
 
   const [leafletLoaded, setLeafletLoaded] = useState(false);
   const mapRef = useRef(null);
@@ -342,20 +344,30 @@ export default function SalesBeatPage() {
     );
   });
 
-  const handleCheckInStore = async (st) => {
+  const handleCheckInStore = async (st, revisitOpts = null) => {
     if (!st) return;
+    const isRevisit = Boolean(revisitOpts?.isRevisit);
+    const revisitReason = revisitOpts?.revisitReason || '';
     setActionLoading(true);
     try {
       const coords = await getLiveCoords();
-      const res = await axios.post('/field-sales/visits/check-in', {
+      const payload = {
         storeId: st._id,
         dealerId: st.dealerId?._id || st.dealerId,
         visitorName: 'Sales Representative',
         purpose: 'AUTO',
         latitude: coords.latitude,
         longitude: coords.longitude,
-        remarks: `Beat Check-In at ${st.name}`
-      });
+        remarks: isRevisit
+          ? `Unexpected Beat Revisit at ${st.name}: ${revisitReason}`
+          : `Beat Check-In at ${st.name}`
+      };
+      if (isRevisit) {
+        payload.isRevisit = true;
+        payload.revisitReason = revisitReason;
+      }
+
+      const res = await axios.post('/field-sales/visits/check-in', payload);
       if (res.data?.success) {
         const visit = res.data.data;
         const activeData = {
@@ -364,6 +376,7 @@ export default function SalesBeatPage() {
           purpose: visit.purpose || 'Routine Beat',
           startedAt: new Date().toISOString()
         };
+        setRevisitModalStore(null);
         localStorage.setItem('mansara_active_visit', JSON.stringify(activeData));
         navigate(`/sales/store-visit/${st._id}`, { state: activeData });
       }
@@ -371,6 +384,8 @@ export default function SalesBeatPage() {
       const errData = err.response?.data;
       if (errData?.code === 'OUT_OF_RADIUS') {
         setOutOfRadiusInfo({ ...errData, targetStore: st });
+      } else if (errData?.code === 'ALREADY_VISITED_TODAY' && !isRevisit) {
+        setRevisitModalStore(st);
       } else {
         alert(errData?.message || err.message || 'Check-in failed');
       }
@@ -593,7 +608,19 @@ export default function SalesBeatPage() {
                       </div>
                     </div>
               {item.status === 'COMPLETED' ? (
-                <span className="text-[10px] font-black text-emerald-700 shrink-0">Visited ✓</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-black text-emerald-700">Visited ✓</span>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={(e) => { e.stopPropagation(); setRevisitModalStore(item.store); }}
+                    title="Unexpected revisit (does not increase daily visit count)"
+                    className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-black cursor-pointer flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Revisit</span>
+                  </button>
+                </div>
               ) : item.status === 'SKIPPED' ? (
                 <span className="text-[10px] font-black text-rose-600 shrink-0">Skipped</span>
               ) : (
@@ -1194,6 +1221,13 @@ export default function SalesBeatPage() {
           </>
         );
       })()}
+      <RevisitReasonModal
+        open={Boolean(revisitModalStore)}
+        storeName={revisitModalStore?.name}
+        loading={actionLoading}
+        onClose={() => !actionLoading && setRevisitModalStore(null)}
+        onConfirm={(reason) => handleCheckInStore(revisitModalStore, { isRevisit: true, revisitReason: reason })}
+      />
     </div>
   );
 }

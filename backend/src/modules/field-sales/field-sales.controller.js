@@ -5,6 +5,7 @@ const axios = require('axios');
 const { generateInvoicePdf } = require('../../utils/pdfGenerator');
 const { getNextInvoiceNumber, getNextQuotationNumber, extractTrailingNumber, advanceSequenceNumber } = require('../../utils/invoiceSequenceHelper');
 const { notifyAdminOfSalesAction } = require('../../utils/salesNotificationService');
+const { logAudit } = require('../../utils/auditLogger');
 
 // In-memory geocode cache to avoid external API rate limits (429) and CORS
 const geoCache = new Map();
@@ -38,7 +39,9 @@ const dedupeVisitsByStoreDay = (visits = []) => {
     const existing = map.get(composite);
     const rank = statusRank[v.status] ?? (v.checkOutTime ? 3 : v.checkInTime ? 2 : 1);
     const existingRank = existing ? (statusRank[existing.status] ?? (existing.checkOutTime ? 3 : existing.checkInTime ? 2 : 1)) : -1;
-    if (!existing || rank > existingRank) {
+    const isBetterRank = rank > existingRank;
+    const preferPrimarySameRank = existing && rank === existingRank && existing.isRevisit && !v.isRevisit;
+    if (!existing || isBetterRank || preferPrimarySameRank) {
       map.set(composite, v);
     }
   }
@@ -234,7 +237,19 @@ exports.getActiveVisit = async (req, res, next) => {
 
 exports.checkInVisit = async (req, res, next) => {
   try {
-    const { leadId, dealerId, storeId, visitorName, purpose, isNewStore, latitude, longitude, visitId } = req.body;
+    const {
+      leadId,
+      dealerId,
+      storeId,
+      visitorName,
+      purpose,
+      isNewStore,
+      isRevisit = false,
+      revisitReason = '',
+      latitude,
+      longitude,
+      visitId
+    } = req.body;
 
     if (!latitude || !longitude) {
       return res.status(400).json({ success: false, message: 'Mandatory Check-In: GPS coordinates (latitude & longitude) are required.' });
@@ -296,9 +311,20 @@ exports.checkInVisit = async (req, res, next) => {
     }
 
     // Guard against duplicate same-day check-in for the same store by this salesperson
+    // Supports explicit unexpected same-day revisits (isRevisit + revisitReason) without incrementing daily visit count
+    let revisitParentVisitId = null;
+    let cleanRevisitReason = '';
+    let verifiedRevisitFlag = false;
+    let checkedInStoreName = '';
+
     if (storeId && !isNewStore) {
       try {
         const VisitModel = mongoose.model('Visit');
+        const StoreModel = mongoose.model('Store');
+        if (mongoose.Types.ObjectId.isValid(storeId)) {
+          const stDoc = await StoreModel.findById(storeId).select('name').lean();
+          checkedInStoreName = stDoc?.name || '';
+        }
         const { start: istStart, end: istEnd } = getIstDayBounds();
         const sameStoreTodayVisits = await VisitModel.find({
           salespersonId: req.user.id,
@@ -311,16 +337,6 @@ exports.checkInVisit = async (req, res, next) => {
           ]
         }).sort({ checkInTime: -1, createdAt: -1 }).lean();
 
-        const completedToday = sameStoreTodayVisits.find(v => v.status === 'COMPLETED' || v.checkOutTime != null);
-        if (completedToday) {
-          return res.status(409).json({
-            success: false,
-            code: 'ALREADY_VISITED_TODAY',
-            message: 'You have already visited this store today. Open Orders & Stock to book orders or collect payments without logging another visit.',
-            data: { ...completedToday, id: String(completedToday._id) }
-          });
-        }
-
         const activeToday = sameStoreTodayVisits.find(v => v.status === 'IN_PROGRESS' && !v.checkOutTime);
         if (activeToday) {
           return res.json({
@@ -329,6 +345,34 @@ exports.checkInVisit = async (req, res, next) => {
             message: 'You are already checked in at this store today. Resuming active visit.',
             data: { ...activeToday, id: String(activeToday._id) }
           });
+        }
+
+        const primaryCompletedToday = sameStoreTodayVisits.find(
+          v => !v.isRevisit && (v.status === 'COMPLETED' || v.checkOutTime != null)
+        ) || sameStoreTodayVisits.find(v => v.status === 'COMPLETED' || v.checkOutTime != null);
+
+        if (primaryCompletedToday) {
+          if (!isRevisit) {
+            return res.status(409).json({
+              success: false,
+              code: 'ALREADY_VISITED_TODAY',
+              canRevisit: true,
+              completedVisitId: String(primaryCompletedToday._id),
+              message: 'You have already visited this store today. Use Orders & Stock or choose Revisit with a reason without increasing daily visit count.',
+              data: { ...primaryCompletedToday, id: String(primaryCompletedToday._id) }
+            });
+          }
+
+          cleanRevisitReason = String(revisitReason || '').trim();
+          if (cleanRevisitReason.length < 3) {
+            return res.status(400).json({
+              success: false,
+              code: 'REVISIT_REASON_REQUIRED',
+              message: 'Please enter a brief reason (at least 3 characters) for this unexpected same-day revisit.'
+            });
+          }
+          verifiedRevisitFlag = true;
+          revisitParentVisitId = primaryCompletedToday._id;
         }
       } catch (dupErr) {
         console.warn('Same-day duplicate visit check warning:', dupErr.message);
@@ -367,7 +411,9 @@ exports.checkInVisit = async (req, res, next) => {
 
     let resolvedPurpose = purpose;
     if (!resolvedPurpose || resolvedPurpose === 'AUTO') {
-      if (isNewStore) {
+      if (verifiedRevisitFlag) {
+        resolvedPurpose = 'Same-Day Revisit';
+      } else if (isNewStore) {
         resolvedPurpose = 'Initial Visit';
       } else if (storeId) {
         try {
@@ -415,6 +461,12 @@ exports.checkInVisit = async (req, res, next) => {
           salespersonId: req.user.id,
           visitorName: req.user.name || visitorName || 'Field Sales Executive',
           purpose: resolvedPurpose,
+          remarks: verifiedRevisitFlag
+            ? `Unexpected Same-Day Revisit: ${cleanRevisitReason}`
+            : (req.body.remarks || ''),
+          isRevisit: verifiedRevisitFlag,
+          revisitReason: verifiedRevisitFlag ? cleanRevisitReason : '',
+          parentVisitId: revisitParentVisitId || undefined,
           status: 'IN_PROGRESS',
           latitude: parseFloat(latitude),
           longitude: parseFloat(longitude),
@@ -422,9 +474,31 @@ exports.checkInVisit = async (req, res, next) => {
           verified: true,
           date: new Date(),
           scheduledDate: new Date(),
-          outcome: 'Checked In - Visit Pending checkout'
+          outcome: verifiedRevisitFlag ? `Revisit Active (${cleanRevisitReason})` : 'Checked In - Visit Pending checkout'
         }
       });
+
+      if (verifiedRevisitFlag) {
+        try {
+          await logAudit({
+            userId: req.user.id,
+            action: 'REVISIT_CHECK_IN',
+            entity: 'Visit',
+            entityId: String(visit.id || visit._id),
+            recordTitle: checkedInStoreName || 'Retail Store',
+            details: `Unexpected same-day revisit logged by ${req.user.name || 'Salesperson'} (${cleanRevisitReason}) — excluded from daily unique visit count.`,
+            newValues: {
+              storeId,
+              parentVisitId: revisitParentVisitId ? String(revisitParentVisitId) : null,
+              isRevisit: true,
+              revisitReason: cleanRevisitReason
+            },
+            req
+          });
+        } catch (auditErr) {
+          console.warn('Revisit audit log warning:', auditErr.message);
+        }
+      }
     }
 
     // Auto-note & update today's Beat route based on this GPS Check-In
@@ -3408,9 +3482,10 @@ exports.getDailyActivityReport = async (req, res, next) => {
       }
     }
 
-    // Strike rate
-    const strikeRate = visits.length > 0 
-      ? Math.round((productiveVisits.length / visits.length) * 100) 
+    // Strike rate (unique store visits; revisits do not inflate total visit count)
+    const revisitsCount = visits.filter(v => v.isRevisit).length;
+    const strikeRate = uniqueVisits.length > 0 
+      ? Math.round((productiveVisits.length / uniqueVisits.length) * 100) 
       : 0;
 
     const ordersCount = orders.length > 0 ? orders.length : productiveVisits.length;
@@ -3434,7 +3509,8 @@ exports.getDailyActivityReport = async (req, res, next) => {
           remainingTarget: Math.max(0, targetOrderValue - totalSalesValue),
           
           targetVisits,
-          totalVisits: visits.length,
+          totalVisits: uniqueVisits.length,
+          revisitsCount,
           visitsCompleted: completedVisits.length,
           gpsVerifiedVisits: gpsVerifiedVisits.length,
           productiveVisits: productiveVisits.length,
@@ -3471,6 +3547,8 @@ exports.getDailyActivityReport = async (req, res, next) => {
           paymentsCollected: parseFloat(v.paymentsCollected) || 0,
           paymentMethod: v.paymentMethod || 'CASH',
           verified: !!v.verified,
+          isRevisit: !!v.isRevisit,
+          revisitReason: v.revisitReason || '',
           checkInLat: v.checkInLat,
           checkInLng: v.checkInLng
         })),
@@ -3792,12 +3870,14 @@ exports.getAdminSalespersonDetails = async (req, res, next) => {
       .sort({ checkInTime: -1 });
 
     const monthVisits = allVisits.filter(v => new Date(v.checkInTime || v.date || v.createdAt) >= monthStart);
-    const completedVisits = monthVisits.filter(v => v.checkOutTime != null).length;
+    const uniqueMonthVisits = dedupeVisitsByStoreDay(monthVisits);
+    const completedVisits = uniqueMonthVisits.filter(v => v.checkOutTime != null || v.status === 'COMPLETED').length;
     const todayVisits = allVisits.filter(v => {
       const vDate = new Date(v.checkInTime || v.date || v.createdAt);
       return vDate >= todayStart && vDate <= todayEnd;
     });
-    const todayCompletedVisits = todayVisits.filter(v => v.checkOutTime != null).length;
+    const uniqueTodayVisits = dedupeVisitsByStoreDay(todayVisits);
+    const todayCompletedVisits = uniqueTodayVisits.filter(v => v.checkOutTime != null || v.status === 'COMPLETED').length;
     const totalCollected = allVisits.reduce((sum, v) => sum + (v.paymentsCollected || 0), 0);
     const monthCollected = monthVisits.reduce((sum, v) => sum + (v.paymentsCollected || 0), 0);
     const todayCollected = todayVisits.reduce((sum, v) => sum + (v.paymentsCollected || 0), 0);
@@ -3828,7 +3908,8 @@ exports.getAdminSalespersonDetails = async (req, res, next) => {
         const vDate = new Date(v.checkInTime || v.date || v.createdAt);
         return vDate >= mStart && vDate <= mEnd;
       });
-      const mCompletedVisits = mVisits.filter(v => v.checkOutTime != null).length;
+      const uniqueMVisits = dedupeVisitsByStoreDay(mVisits);
+      const mCompletedVisits = uniqueMVisits.filter(v => v.checkOutTime != null || v.status === 'COMPLETED').length;
 
       const mOrders = allOrders.filter(o => {
         const oDate = new Date(o.createdAt);
@@ -3849,7 +3930,7 @@ exports.getAdminSalespersonDetails = async (req, res, next) => {
         month: monthLabel,
         year: d.getFullYear(),
         monthIndex: d.getMonth(),
-        visitsCount: mVisits.length,
+        visitsCount: uniqueMVisits.length,
         completedVisits: mCompletedVisits,
         visitsTarget: monthlyVisitsTarget,
         visitsAchievementPct: monthlyVisitsTarget > 0 ? Math.round((mCompletedVisits / monthlyVisitsTarget) * 100) : 0,
@@ -3982,13 +4063,14 @@ exports.getAdminSalespersonDetails = async (req, res, next) => {
           allTimeSales,
           achievementPct,
 
-          // Store visits target & achievement
+          // Store visits target & achievement (unique store per day; revisits do not inflate counts)
           dailyVisitsTarget,
           monthlyVisitsTarget,
-          todayVisitsCount: todayVisits.length,
+          todayVisitsCount: uniqueTodayVisits.length,
           todayCompletedVisits,
+          todayRevisitsCount: todayVisits.filter(v => v.isRevisit).length,
           todayVisitsAchievementPct,
-          monthVisitsCount: monthVisits.length,
+          monthVisitsCount: uniqueMonthVisits.length,
           completedVisits,
           monthVisitsAchievementPct,
 
@@ -4579,7 +4661,9 @@ exports.getAdminDarAudit = async (req, res, next) => {
 
     const totalSalesValue = visits.reduce((acc, v) => acc + (parseFloat(v.orderValue) || 0), 0);
     const totalCollections = visits.reduce((acc, v) => acc + (parseFloat(v.paymentsCollected) || 0), 0);
-    const completedVisits = visits.filter(v => v.checkOutTime != null);
+    const uniqueAuditVisits = dedupeVisitsByStoreDay(visits);
+    const completedVisits = uniqueAuditVisits.filter(v => v.checkOutTime != null || v.status === 'COMPLETED');
+    const revisitsCount = visits.filter(v => v.isRevisit).length;
 
     // Query Invoices generated by salespeople
     const InvoiceModel = mongoose.model('Invoice');
@@ -4602,8 +4686,9 @@ exports.getAdminDarAudit = async (req, res, next) => {
       success: true,
       data: {
         date: dayStart.toISOString().split('T')[0],
-        totalVisits: visits.length,
+        totalVisits: uniqueAuditVisits.length,
         completedVisits: completedVisits.length,
+        revisitsCount,
         totalSalesValue,
         totalCollections,
         totalBillsCount: generatedBills.length,
@@ -5027,6 +5112,7 @@ exports.getAdminTodayVisits = async (req, res, next) => {
     const inProgressCount = uniqueKpiVisits.filter(v => v.status === 'IN_PROGRESS' || (v.checkInTime && !v.checkOutTime)).length;
     const pendingCount = uniqueKpiVisits.filter(v => v.status === 'SCHEDULED' || (!v.checkInTime && v.status !== 'COMPLETED' && v.status !== 'CANCELLED')).length;
     const cancelledCount = uniqueKpiVisits.filter(v => v.status === 'CANCELLED' || v.status === 'MISSED').length;
+    const revisitsCount = enrichedVisits.filter(v => v.isRevisit).length;
 
     const todayCollections = enrichedVisits.reduce((sum, v) => sum + (v.paymentsCollected || 0), 0);
     const visitOrderValue = enrichedVisits.reduce((sum, v) => sum + (v.orderValue || 0), 0);
@@ -5047,6 +5133,7 @@ exports.getAdminTodayVisits = async (req, res, next) => {
           inProgressCount,
           pendingCount,
           cancelledCount,
+          revisitsCount,
           todayOrderValue,
           todayCollections,
           date: date === 'ALL' ? 'ALL' : (date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))

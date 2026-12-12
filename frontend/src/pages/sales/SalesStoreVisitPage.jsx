@@ -10,6 +10,7 @@ import {
   Smartphone, Banknote, Receipt, PauseCircle, Search, Plus, Minus,
   Percent, Tag, Send, ChevronDown, ChevronRight, Package, Eye
 } from 'lucide-react';
+import RevisitReasonModal from '../../components/RevisitReasonModal';
 
 export default function SalesStoreVisitPage() {
   const location = useLocation();
@@ -26,6 +27,8 @@ export default function SalesStoreVisitPage() {
     return p.split('&').map(s => s.trim()).filter(Boolean);
   });
   const [directCheckInLoading, setDirectCheckInLoading] = useState(false);
+  const [revisitModalOpen, setRevisitModalOpen] = useState(false);
+  const [alreadyVisitedToday, setAlreadyVisitedToday] = useState(Boolean(location.state?.alreadyVisitedToday));
   const [postCheckoutInfo, setPostCheckoutInfo] = useState(null);
   const [activeTab, setActiveTab] = useState(() => {
     const p = location.state?.purpose || 'Routine Beat';
@@ -766,7 +769,7 @@ export default function SalesStoreVisitPage() {
     }
   };
 
-  const handleDirectCheckIn = async () => {
+  const handleDirectCheckIn = async ({ isRevisit = false, revisitReason = '' } = {}) => {
     if (!store) return;
     setDirectCheckInLoading(true);
     try {
@@ -782,21 +785,31 @@ export default function SalesStoreVisitPage() {
         } catch (e) {}
       }
 
-      const res = await axios.post('/field-sales/visits/check-in', {
+      const payload = {
         storeId: store._id || store.id,
         dealerId: store.dealerId?._id || store.dealerId,
         visitorName: 'Sales Representative',
         purpose: 'AUTO',
         latitude,
         longitude,
-        remarks: `Live GPS Check-In at ${store.name}`
-      });
+        remarks: isRevisit
+          ? `Unexpected Same-Day Revisit at ${store.name}: ${revisitReason}`
+          : `Live GPS Check-In at ${store.name}`
+      };
+      if (isRevisit) {
+        payload.isRevisit = true;
+        payload.revisitReason = revisitReason;
+      }
+
+      const res = await axios.post('/field-sales/visits/check-in', payload);
 
       if (res.data?.success) {
         const visit = res.data.data;
         const resolvedPurpose = visit.purpose || 'Routine Beat';
         setVisitRecord(visit);
         setViewOnlyMode(false);
+        setRevisitModalOpen(false);
+        setAlreadyVisitedToday(false);
         setSelectedPurpose(resolvedPurpose);
         setVisitPurposes(resolvedPurpose.split('&').map(s => s.trim()).filter(Boolean));
         setActiveTab(resolvedPurpose.includes('Initial Visit') ? 'initial_visit' : 'routine_beat');
@@ -813,7 +826,15 @@ export default function SalesStoreVisitPage() {
         }
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Check-in failed');
+      const errData = err.response?.data;
+      if (errData?.code === 'ALREADY_VISITED_TODAY' && !isRevisit) {
+        setViewOnlyMode(true);
+        setAlreadyVisitedToday(true);
+        if (store?._id) fetchCustomer360(store._id);
+        setRevisitModalOpen(true);
+      } else {
+        alert(errData?.message || 'Check-in failed');
+      }
     } finally {
       setDirectCheckInLoading(false);
     }
@@ -1111,15 +1132,29 @@ export default function SalesStoreVisitPage() {
               <p className="text-[11px] text-amber-700">You are reviewing store orders and current stock levels without an active check-in.</p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={directCheckInLoading}
-            onClick={handleDirectCheckIn}
-            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition-all disabled:opacity-50"
-          >
-            <MapPin className="w-3.5 h-3.5" />
-            <span>{directCheckInLoading ? 'Checking In...' : 'Check-In Now'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {alreadyVisitedToday ? (
+              <button
+                type="button"
+                disabled={directCheckInLoading}
+                onClick={() => setRevisitModalOpen(true)}
+                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition-all disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{directCheckInLoading ? 'Re-Opening...' : 'Unexpected Revisit'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={directCheckInLoading}
+                onClick={() => handleDirectCheckIn()}
+                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 shadow-sm active:scale-95 transition-all disabled:opacity-50"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>{directCheckInLoading ? 'Checking In...' : 'Check-In Now'}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
       {/* ========================================================================= */}
@@ -1131,6 +1166,12 @@ export default function SalesStoreVisitPage() {
             <h1 className="text-lg sm:text-2xl font-black text-slate-900 truncate">
               {store.name}
             </h1>
+            {visitRecord?.isRevisit && (
+              <p className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                <RotateCcw className="w-3 h-3" />
+                <span>Same-Day Revisit (No Count +){visitRecord.revisitReason ? `: ${visitRecord.revisitReason}` : ''}</span>
+              </p>
+            )}
           </div>
 
           {/* ONLY 2 OPTIONS: PURPOSE DROPDOWN & CHECK-OUT */}
@@ -3321,6 +3362,14 @@ export default function SalesStoreVisitPage() {
           </div>
         </div>
       )}
+
+      <RevisitReasonModal
+        open={revisitModalOpen}
+        storeName={store?.name}
+        loading={directCheckInLoading}
+        onClose={() => !directCheckInLoading && setRevisitModalOpen(false)}
+        onConfirm={(reason) => handleDirectCheckIn({ isRevisit: true, revisitReason: reason })}
+      />
 
     </div>
   );

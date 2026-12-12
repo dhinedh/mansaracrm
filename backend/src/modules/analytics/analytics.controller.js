@@ -194,7 +194,8 @@ exports.getAdminAnalytics = async (req, res, next) => {
     const totalLeads = await prisma.lead.count();
     const convertedLeads = await prisma.lead.count({ where: { status: 'CONVERTED' } });
     const leadConversionRate = totalLeads > 0 ? (convertedLeads / totalLeads) * 100 : 0;
-    const totalVisits = await prisma.visit.count();
+    const VisitModel = mongoose.model('Visit');
+    const totalVisits = await VisitModel.countDocuments({ isRevisit: { $ne: true } });
     const totalSamples = await prisma.sample.count();
 
     res.json({

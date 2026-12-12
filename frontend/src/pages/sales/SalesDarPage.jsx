@@ -411,6 +411,11 @@ export default function SalesDarPage() {
                           <Check className="w-2.5 h-2.5" /> GPS Verified
                         </span>
                       )}
+                      {v.isRevisit && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200">
+                          Revisit (No Count +)
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-500 mt-1 flex items-center gap-2">
                       <span>{v.purpose}</span>
@@ -423,6 +428,11 @@ export default function SalesDarPage() {
                         </a>
                       )}
                     </p>
+                    {v.isRevisit && v.revisitReason && (
+                      <p className="text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/70 rounded-lg px-2 py-1 mt-1">
+                        Revisit Reason: {v.revisitReason}
+                      </p>
+                    )}
                   </div>
 
                   <div className="text-right shrink-0">

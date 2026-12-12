@@ -16,9 +16,11 @@ import {
   Calendar,
   Phone,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  RotateCcw
 } from 'lucide-react';
 import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
+import RevisitReasonModal from '../../components/RevisitReasonModal';
 
 // Helper to verify coordinates are within India operating territory (~6.5-37.5 N, ~68.0-98.0 E)
 // Tamil Nadu core operating region: ~8.0-13.5 N, ~76.0-80.5 E
@@ -81,6 +83,7 @@ export default function SalesGpsCheckInPage() {
   const [pendingStoreForCheckIn, setPendingStoreForCheckIn] = useState(null);
   const [selectedPurposes, setSelectedPurposes] = useState([]);
   const [checkInSubmitting, setCheckInSubmitting] = useState(false);
+  const [revisitModalStore, setRevisitModalStore] = useState(null);
 
   // Register New Shop Lead Form State
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
@@ -345,8 +348,10 @@ export default function SalesGpsCheckInPage() {
   };
 
   // Check-In handler -> Direct 1-tap GPS check-in (auto-resolves Initial Visit vs Routine Beat)
-  const handleStartCheckIn = async (shop, isNewStore = false) => {
+  const handleStartCheckIn = async (shop, isNewStore = false, revisitOpts = null) => {
     if (!shop) return;
+    const isRevisit = Boolean(revisitOpts?.isRevisit);
+    const revisitReason = revisitOpts?.revisitReason || '';
     setCheckInSubmitting(true);
     try {
       const payload = {
@@ -357,8 +362,14 @@ export default function SalesGpsCheckInPage() {
         isNewStore,
         latitude: currentCoords?.latitude || 11.9401,
         longitude: currentCoords?.longitude || 79.4861,
-        remarks: `Live GPS Check-In from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
+        remarks: isRevisit
+          ? `Unexpected Same-Day Revisit at ${shop.name}: ${revisitReason}`
+          : `Live GPS Check-In from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
       };
+      if (isRevisit) {
+        payload.isRevisit = true;
+        payload.revisitReason = revisitReason;
+      }
 
       const res = await axios.post('/field-sales/visits/check-in', payload);
       if (res.data?.success) {
@@ -370,6 +381,7 @@ export default function SalesGpsCheckInPage() {
           purpose: resolvedPurpose,
           startedAt: new Date().toISOString()
         };
+        setRevisitModalStore(null);
         localStorage.setItem('mansara_active_visit', JSON.stringify(activeData));
         sessionStorage.removeItem('mansara_pending_checkin_store');
 
@@ -388,9 +400,9 @@ export default function SalesGpsCheckInPage() {
           ? `\n\nNearest store in your radius: ${errData.nearestStore.name} (${errData.nearestStore.distanceMeters}m away)`
           : '';
         alert(`${errData.message}${nearestHint}`);
-      } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
+      } else if (errData?.code === 'ALREADY_VISITED_TODAY' && !isRevisit) {
         fetchVisitedTodayStores();
-        alert(errData.message);
+        setRevisitModalStore(shop);
       } else {
         alert(errData?.message || 'Check-in failed');
       }
@@ -449,7 +461,8 @@ export default function SalesGpsCheckInPage() {
         alert(`${errData.message}${nearestHint}`);
       } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
         fetchVisitedTodayStores();
-        alert(errData.message);
+        setPurposeModalOpen(false);
+        setRevisitModalStore(pendingStoreForCheckIn);
       } else {
         alert(errData?.message || 'Check-in failed');
       }
@@ -726,14 +739,26 @@ export default function SalesGpsCheckInPage() {
                 </div>
 
                 {isVisitedToday ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/sales/store-visit/${shop._id || shop.id}`, { state: { store: shop, viewOnly: true } })}
-                    className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-black px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shrink-0"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Visited Today • Orders &amp; Stock</span>
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/sales/store-visit/${shop._id || shop.id}`, { state: { store: shop, viewOnly: true, alreadyVisitedToday: true } })}
+                      className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-black px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Orders &amp; Stock</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={checkInSubmitting}
+                      onClick={() => setRevisitModalStore(shop)}
+                      title="Re-open shop for an unexpected same-day revisit without increasing visit count"
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3.5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Revisit</span>
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -1153,6 +1178,14 @@ export default function SalesGpsCheckInPage() {
           </div>
         </div>
       )}
+
+      <RevisitReasonModal
+        open={Boolean(revisitModalStore)}
+        storeName={revisitModalStore?.name}
+        loading={checkInSubmitting}
+        onClose={() => !checkInSubmitting && setRevisitModalStore(null)}
+        onConfirm={(reason) => handleStartCheckIn(revisitModalStore, false, { isRevisit: true, revisitReason: reason })}
+      />
     </div>
   );
 }
