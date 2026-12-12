@@ -108,7 +108,16 @@ export default function SalesCheckInPurposePage() {
         });
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Check-in failed');
+      const errData = err.response?.data;
+      if (errData?.code === 'ALREADY_VISITED_TODAY') {
+        if (window.confirm(`${errData.message}\n\nOpen ${shop.name} Orders & Stock now?`)) {
+          navigate(`/sales/store-visit/${shop._id || shop.id}`, {
+            state: { store: shop, viewOnly: true }
+          });
+        }
+      } else {
+        alert(errData?.message || 'Check-in failed');
+      }
     } finally {
       setSubmitting(false);
     }

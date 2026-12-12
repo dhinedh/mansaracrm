@@ -275,7 +275,7 @@ export default function SalesGpsCheckInPage() {
 
   const fetchVisitedTodayStores = async () => {
     try {
-      const res = await axios.get('/field-sales/visits');
+      const res = await axios.get('/field-sales/visits', { params: { limit: 200 } });
       if (res.data?.success && Array.isArray(res.data.data)) {
         const toIstKey = (d) => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
         const todayKey = toIstKey(new Date());
@@ -303,6 +303,9 @@ export default function SalesGpsCheckInPage() {
       .then((res) => setDealers(res.data?.data || []))
       .catch(() => {});
     acquireGPS();
+    const onFocus = () => fetchVisitedTodayStores();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   // Filter nearby shops strictly within 200m radius
@@ -395,7 +398,11 @@ export default function SalesGpsCheckInPage() {
         alert(`${errData.message}${nearestHint}`);
       } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
         fetchVisitedTodayStores();
-        alert(errData.message);
+        if (window.confirm(`${errData.message}\n\nOpen ${shop.name} Orders & Stock now?`)) {
+          navigate(`/sales/store-visit/${shop._id || shop.id}`, {
+            state: { store: shop, viewOnly: true }
+          });
+        }
       } else {
         alert(errData?.message || 'Check-in failed');
       }
@@ -454,7 +461,12 @@ export default function SalesGpsCheckInPage() {
         alert(`${errData.message}${nearestHint}`);
       } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
         fetchVisitedTodayStores();
-        alert(errData.message);
+        setPurposeModalOpen(false);
+        if (window.confirm(`${errData.message}\n\nOpen ${pendingStoreForCheckIn.name} Orders & Stock now?`)) {
+          navigate(`/sales/store-visit/${pendingStoreForCheckIn._id || pendingStoreForCheckIn.id}`, {
+            state: { store: pendingStoreForCheckIn, viewOnly: true }
+          });
+        }
       } else {
         alert(errData?.message || 'Check-in failed');
       }

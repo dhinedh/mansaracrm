@@ -677,6 +677,12 @@ export default function SalesVisitsPage() {
       const errData = err.response?.data;
       if (errData?.code === 'ALREADY_VISITED_TODAY') {
         await fetchVisits();
+        if (window.confirm(`${errData.message}\n\nOpen ${shop.name} Orders & Stock now?`)) {
+          navigate(`/sales/store-visit/${shop._id || shop.id}`, {
+            state: { store: shop, viewOnly: true }
+          });
+        }
+        return;
       }
       alert(errData?.message || 'Check-in failed');
     }
@@ -757,7 +763,11 @@ export default function SalesVisitsPage() {
         setOutOfRadiusInfo({ ...errData, targetStore: shop, purpose: finalPurpose });
       } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
         await fetchVisits();
-        alert(errData.message);
+        if (window.confirm(`${errData.message}\n\nOpen ${shop.name} Orders & Stock now?`)) {
+          navigate(`/sales/store-visit/${shop._id || shop.id}`, {
+            state: { store: shop, viewOnly: true }
+          });
+        }
       } else {
         alert(errData?.message || err.message || 'Check-in failed');
       }

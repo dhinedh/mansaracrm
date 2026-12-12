@@ -256,42 +256,60 @@ exports.checkInVisit = async (req, res, next) => {
     if (storeId && mongoose.Types.ObjectId.isValid(storeId) && !isNewStore) {
       const StoreModel = mongoose.model('Store');
       const targetStore = await StoreModel.findById(storeId).select('name latitude longitude').lean();
-      if (targetStore && targetStore.latitude && targetStore.longitude) {
-        const dist = haversineMeters(userLat, userLng, targetStore.latitude, targetStore.longitude);
-        if (dist > MAX_CHECKIN_RADIUS_METERS) {
-          const allCoordsStores = await StoreModel.find({
-            _id: { $ne: storeId },
-            isActive: { $ne: false },
-            latitude: { $ne: null },
-            longitude: { $ne: null }
-          }).select('name address city phone latitude longitude').lean();
+      const sLat = Number(targetStore?.latitude);
+      const sLng = Number(targetStore?.longitude);
+      const hasStoreCoords =
+        targetStore &&
+        targetStore.latitude != null &&
+        targetStore.longitude != null &&
+        Number.isFinite(sLat) &&
+        Number.isFinite(sLng) &&
+        Math.abs(sLat) > 1 &&
+        Math.abs(sLng) > 1;
 
-          let nearestWithinRadius = null;
-          let closestAny = null;
-          let minD = Infinity;
-          for (const st of allCoordsStores) {
-            const d = haversineMeters(userLat, userLng, st.latitude, st.longitude);
-            if (d < minD) {
-              minD = d;
-              closestAny = { ...st, distanceMeters: Math.round(d) };
-              if (d <= MAX_CHECKIN_RADIUS_METERS) {
-                nearestWithinRadius = { ...st, distanceMeters: Math.round(d) };
-              }
+      if (!hasStoreCoords) {
+        return res.status(400).json({
+          success: false,
+          code: 'STORE_GPS_MISSING',
+          storeName: targetStore?.name || 'this shop',
+          message: `GPS location is not pinned for ${targetStore?.name || 'this shop'} yet. Please pin the shop's GPS location while standing at the shop before checking in.`
+        });
+      }
+
+      const dist = haversineMeters(userLat, userLng, sLat, sLng);
+      if (dist > MAX_CHECKIN_RADIUS_METERS) {
+        const allCoordsStores = await StoreModel.find({
+          _id: { $ne: storeId },
+          isActive: { $ne: false },
+          latitude: { $ne: null },
+          longitude: { $ne: null }
+        }).select('name address city phone latitude longitude').lean();
+
+        let nearestWithinRadius = null;
+        let closestAny = null;
+        let minD = Infinity;
+        for (const st of allCoordsStores) {
+          const d = haversineMeters(userLat, userLng, st.latitude, st.longitude);
+          if (d < minD) {
+            minD = d;
+            closestAny = { ...st, distanceMeters: Math.round(d) };
+            if (d <= MAX_CHECKIN_RADIUS_METERS) {
+              nearestWithinRadius = { ...st, distanceMeters: Math.round(d) };
             }
           }
-
-          const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)}m`;
-          return res.status(400).json({
-            success: false,
-            code: 'OUT_OF_RADIUS',
-            message: `You are not here! You are ${distLabel} away from ${targetStore.name}.`,
-            distanceMeters: Math.round(dist),
-            radiusMeters: MAX_CHECKIN_RADIUS_METERS,
-            storeName: targetStore.name,
-            nearestStore: nearestWithinRadius,
-            closestStore: closestAny
-          });
         }
+
+        const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)}m`;
+        return res.status(400).json({
+          success: false,
+          code: 'OUT_OF_RADIUS',
+          message: `You are not here! You are ${distLabel} away from ${targetStore.name}.`,
+          distanceMeters: Math.round(dist),
+          radiusMeters: MAX_CHECKIN_RADIUS_METERS,
+          storeName: targetStore.name,
+          nearestStore: nearestWithinRadius,
+          closestStore: closestAny
+        });
       }
     }
 

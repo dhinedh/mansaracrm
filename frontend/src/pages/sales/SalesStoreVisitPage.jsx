@@ -813,7 +813,14 @@ export default function SalesStoreVisitPage() {
         }
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Check-in failed');
+      const errData = err.response?.data;
+      if (errData?.code === 'ALREADY_VISITED_TODAY') {
+        setViewOnlyMode(true);
+        if (store?._id) fetchCustomer360(store._id);
+        alert(`${errData.message}\n\nSwitched to Orders & Stock view.`);
+      } else {
+        alert(errData?.message || 'Check-in failed');
+      }
     } finally {
       setDirectCheckInLoading(false);
     }
@@ -900,7 +907,15 @@ export default function SalesStoreVisitPage() {
           navigate(`/sales/store-visit/${st._id}`, { state: activeData });
         }
       } catch (err) {
-        alert(err.response?.data?.message || 'Check-in failed');
+        const errData = err.response?.data;
+        if (errData?.code === 'ALREADY_VISITED_TODAY') {
+          if (window.confirm(`${errData.message}\n\nOpen ${st.name} Orders & Stock now?`)) {
+            setPostCheckoutInfo(null);
+            navigate(`/sales/store-visit/${st._id}`, { state: { store: st, viewOnly: true } });
+          }
+        } else {
+          alert(errData?.message || 'Check-in failed');
+        }
       }
     };
 

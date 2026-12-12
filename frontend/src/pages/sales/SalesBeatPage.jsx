@@ -7,6 +7,19 @@ import {
   ArrowRight, ArrowLeft, Flag, RefreshCw, ChevronRight, ChevronDown, AlertCircle, Search, X
 } from 'lucide-react';
 
+const BEAT_CHECKIN_RADIUS_METERS = 300;
+
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const toRad = (v) => (v * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 function loadLeaflet() {
   if (window.L) return Promise.resolve();
   return new Promise((resolve) => {
@@ -17,7 +30,17 @@ function loadLeaflet() {
       link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
       document.head.appendChild(link);
     }
+    if (document.getElementById('leaflet-js')) {
+      const waitForL = setInterval(() => {
+        if (window.L) {
+          clearInterval(waitForL);
+          resolve();
+        }
+      }, 50);
+      return;
+    }
     const script = document.createElement('script');
+    script.id = 'leaflet-js';
     script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
     script.onload = () => resolve();
     document.body.appendChild(script);
@@ -49,6 +72,9 @@ export default function SalesBeatPage() {
   const [finishReason, setFinishReason] = useState('');
   const [beatShopSearch, setBeatShopSearch] = useState('');
   const [expandedBeatKey, setExpandedBeatKey] = useState(null);
+  const [liveCoords, setLiveCoords] = useState(null);
+  const [gpsStatus, setGpsStatus] = useState('acquiring'); // acquiring | ready | error
+  const [gpsError, setGpsError] = useState('');
 
   const [leafletLoaded, setLeafletLoaded] = useState(false);
   const mapRef = useRef(null);
@@ -80,9 +106,78 @@ export default function SalesBeatPage() {
     }
   };
 
+  const refreshLiveGps = (silent = false) => {
+    if (!('geolocation' in navigator)) {
+      setGpsStatus('error');
+      setGpsError('GPS is not supported on this device.');
+      return;
+    }
+    if (!silent) {
+      setGpsStatus('acquiring');
+      setGpsError('');
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const next = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null,
+          updatedAt: Date.now()
+        };
+        setLiveCoords(next);
+        setGpsStatus('ready');
+        setGpsError('');
+      },
+      (err) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos2) => {
+            const next = {
+              latitude: pos2.coords.latitude,
+              longitude: pos2.coords.longitude,
+              accuracy: pos2.coords.accuracy ? Math.round(pos2.coords.accuracy) : null,
+              updatedAt: Date.now()
+            };
+            setLiveCoords(next);
+            setGpsStatus('ready');
+            setGpsError('');
+          },
+          (err2) => {
+            setGpsStatus('error');
+            setGpsError(err2?.message || err?.message || 'Enable location access to unlock shop Check-In.');
+          },
+          { enableHighAccuracy: false, timeout: 6000, maximumAge: 15000 }
+        );
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
+    );
+  };
+
   useEffect(() => {
     fetchBeatState();
     loadLeaflet().then(() => setLeafletLoaded(true));
+    refreshLiveGps();
+    let watchId = null;
+    if ('geolocation' in navigator) {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          setLiveCoords({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null,
+            updatedAt: Date.now()
+          });
+          setGpsStatus('ready');
+          setGpsError('');
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+      );
+    }
+    return () => {
+      if (watchId != null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -164,6 +259,17 @@ export default function SalesBeatPage() {
       marker.addTo(layer);
     });
 
+    if (liveCoords?.latitude != null && liveCoords?.longitude != null) {
+      const userPt = [liveCoords.latitude, liveCoords.longitude];
+      const userIcon = L.divIcon({
+        className: 'sales-user-gps-pin',
+        html: '<div style="width:14px;height:14px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 4px rgba(37,99,235,0.28);"></div>',
+        iconSize: [14, 14],
+        iconAnchor: [7, 7]
+      });
+      L.marker(userPt, { icon: userIcon }).bindPopup('<b>Your Live Location</b>').addTo(layer);
+    }
+
     if (coords.length > 1) {
       L.polyline(coords, { color: '#d97706', weight: 3.5, opacity: 0.9 }).addTo(layer);
     }
@@ -172,8 +278,8 @@ export default function SalesBeatPage() {
     } else if (coords.length > 0) {
       mapInstanceRef.current.fitBounds(coords, { padding: [25, 25], maxZoom: 14 });
     }
-    setTimeout(() => mapInstanceRef.current?.invalidateSize(), 150);
-  }, [leafletLoaded, activeSessionData, previewStops, selectedStopId, eodSummary]);
+    setTimeout(() => mapInstanceRef.current?.invalidateSize(), 250);
+  }, [leafletLoaded, activeSessionData, previewStops, selectedStopId, eodSummary, liveCoords]);
 
   // Fetch live traffic / distance matrix ETA from current GPS to planned stops
   useEffect(() => {
@@ -332,54 +438,101 @@ export default function SalesBeatPage() {
   };
 
   const getLiveCoords = () => new Promise((resolve, reject) => {
-    const fallbackCoords = () => {
-      if (activeSessionData?.session?.startLat && activeSessionData?.session?.startLng) {
-        return resolve({ latitude: activeSessionData.session.startLat, longitude: activeSessionData.session.startLng });
-      }
-      try {
-        const cached = JSON.parse(localStorage.getItem('mansara_last_gps') || 'null');
-        if (cached?.latitude && cached?.longitude) {
-          return resolve({ latitude: cached.latitude, longitude: cached.longitude });
-        }
-      } catch (_) {}
-      return null;
-    };
-
     if (!navigator.geolocation) {
-      if (fallbackCoords()) return;
-      return reject(new Error('GPS is not supported on this device.'));
+      return reject(new Error('GPS is not supported on this device. Please use a mobile device with GPS enabled.'));
     }
 
     navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+      (pos) => {
+        const next = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null,
+          updatedAt: Date.now()
+        };
+        setLiveCoords(next);
+        setGpsStatus('ready');
+        setGpsError('');
+        resolve(next);
+      },
       () => {
         navigator.geolocation.getCurrentPosition(
-          (pos2) => resolve({ latitude: pos2.coords.latitude, longitude: pos2.coords.longitude }),
+          (pos2) => {
+            const next = {
+              latitude: pos2.coords.latitude,
+              longitude: pos2.coords.longitude,
+              accuracy: pos2.coords.accuracy ? Math.round(pos2.coords.accuracy) : null,
+              updatedAt: Date.now()
+            };
+            setLiveCoords(next);
+            setGpsStatus('ready');
+            setGpsError('');
+            resolve(next);
+          },
           (err2) => {
-            if (fallbackCoords()) return;
+            if (liveCoords && Date.now() - (liveCoords.updatedAt || 0) <= 60000) {
+              return resolve(liveCoords);
+            }
             reject(new Error(err2?.message || 'Unable to get live GPS location. Please enable location permissions.'));
           },
-          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+          { enableHighAccuracy: false, timeout: 6000, maximumAge: 15000 }
         );
       },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 20000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
     );
   });
+
+  const handlePinStoreGps = async (st) => {
+    if (!st) return;
+    if (!liveCoords?.latitude || !liveCoords?.longitude) {
+      alert('Waiting for live GPS signal. Please enable location access and try again.');
+      refreshLiveGps();
+      return;
+    }
+    if (!window.confirm(`Are you physically standing at "${st.name}" right now?\n\nThis will save your current GPS location as this shop's fixed Check-In pin.`)) {
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const freshCoords = await getLiveCoords();
+      await axios.put(`/stores/${st._id}/match-location`, {
+        latitude: freshCoords.latitude,
+        longitude: freshCoords.longitude,
+        locationName: st.address || st.city || st.name
+      });
+      await fetchBeatState();
+    } catch (err) {
+      alert(err.response?.data?.message || err.message || 'Failed to pin shop GPS location.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const handleCheckInStore = async (st) => {
     if (!st) return;
     setActionLoading(true);
     try {
-      let coords;
-      try {
-        coords = await getLiveCoords();
-      } catch (gpsErr) {
-        if (st.latitude != null && st.longitude != null) {
-          coords = { latitude: st.latitude, longitude: st.longitude };
-        } else {
-          throw gpsErr;
-        }
+      const coords = await getLiveCoords();
+      const sLat = Number(st.latitude);
+      const sLng = Number(st.longitude);
+      const hasStoreGps =
+        st.latitude != null &&
+        st.longitude != null &&
+        Number.isFinite(sLat) &&
+        Number.isFinite(sLng) &&
+        Math.abs(sLat) > 1 &&
+        Math.abs(sLng) > 1;
+      if (!hasStoreGps) {
+        alert(`GPS location is not pinned for "${st.name}". Pin the shop GPS on-site before checking in.`);
+        return;
       }
+      const dist = haversineMeters(coords.latitude, coords.longitude, sLat, sLng);
+      if (dist > BEAT_CHECKIN_RADIUS_METERS) {
+        const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(2)} km` : `${Math.round(dist)}m`;
+        alert(`You are not at ${st.name} (${distLabel} away). Check-In is allowed only within ${BEAT_CHECKIN_RADIUS_METERS}m of the shop.`);
+        return;
+      }
+
       const res = await axios.post('/field-sales/visits/check-in', {
         storeId: st._id,
         dealerId: st.dealerId?._id || st.dealerId,
@@ -540,6 +693,34 @@ export default function SalesBeatPage() {
             </div>
           </div>
 
+          {/* Live GPS Verification Strip */}
+          <div className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-[11px] ${
+            gpsStatus === 'ready'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : gpsStatus === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : 'bg-amber-50 border-amber-200 text-amber-800'
+          }`}>
+            <div className="flex items-center gap-1.5 min-w-0 font-bold">
+              <MapPin className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {gpsStatus === 'ready'
+                  ? `GPS Ready${liveCoords?.accuracy ? ` (±${liveCoords.accuracy}m)` : ''} • Check-In unlocks within ${BEAT_CHECKIN_RADIUS_METERS}m`
+                  : gpsStatus === 'error'
+                  ? gpsError || 'Location access needed to unlock Check-In'
+                  : 'Fetching live GPS location...'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => refreshLiveGps()}
+              className="px-2 py-1 rounded-lg bg-white/80 hover:bg-white border border-current/20 text-[10px] font-black shrink-0 flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${gpsStatus === 'acquiring' ? 'animate-spin' : ''}`} />
+              <span>Refresh GPS</span>
+            </button>
+          </div>
+
           <div className="space-y-1">
             <div className="flex justify-between text-[11px] font-bold text-slate-600">
               <span>Beat Progress</span>
@@ -603,6 +784,27 @@ export default function SalesBeatPage() {
                 const eta = liveEta
                   ? `${liveEta.distanceText} • ${liveEta.durationText}${liveEta.trafficLevel === 'HEAVY' ? ' (Heavy Traffic)' : liveEta.trafficLevel === 'MODERATE' ? ' (Moderate Traffic)' : ''}`
                   : calcEtaText(idx);
+                const sLat = Number(item.store?.latitude);
+                const sLng = Number(item.store?.longitude);
+                const hasStoreGps =
+                  item.store?.latitude != null &&
+                  item.store?.longitude != null &&
+                  Number.isFinite(sLat) &&
+                  Number.isFinite(sLng) &&
+                  Math.abs(sLat) > 1 &&
+                  Math.abs(sLng) > 1;
+                const distMeters =
+                  hasStoreGps && liveCoords?.latitude != null && liveCoords?.longitude != null
+                    ? Math.round(haversineMeters(liveCoords.latitude, liveCoords.longitude, sLat, sLng))
+                    : null;
+                const inCheckInRange = distMeters !== null && distMeters <= BEAT_CHECKIN_RADIUS_METERS;
+                const distText =
+                  distMeters === null
+                    ? null
+                    : distMeters >= 1000
+                    ? `${(distMeters / 1000).toFixed(1)} km away`
+                    : `${distMeters}m away`;
+
                 return (
                   <div
                     key={item.store._id}
@@ -610,6 +812,8 @@ export default function SalesBeatPage() {
                     className={`p-3 rounded-2xl border flex items-center justify-between gap-2 text-xs cursor-pointer ${
                       item.status === 'COMPLETED'
                         ? 'bg-emerald-50/50 border-emerald-200'
+                        : inCheckInRange
+                        ? 'bg-emerald-50/40 border-emerald-300'
                         : selectedStopId === item.store._id
                         ? 'bg-amber-50 border-amber-400'
                         : 'bg-white border-slate-200'
@@ -617,7 +821,7 @@ export default function SalesBeatPage() {
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className={`w-6 h-6 rounded-full font-black flex items-center justify-center shrink-0 text-[11px] ${
-                        item.status === 'COMPLETED' ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-800'
+                        item.status === 'COMPLETED' ? 'bg-emerald-500 text-white' : inCheckInRange ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-800'
                       }`}>
                         {item.sequence}
                       </span>
@@ -627,6 +831,27 @@ export default function SalesBeatPage() {
                           {item.store.address || item.store.city}
                           {eta ? ` • ${eta}` : ''}
                         </div>
+                        {item.status === 'PENDING' && (
+                          <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            {inCheckInRange ? (
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+                                At Location ({distMeters}m)
+                              </span>
+                            ) : !hasStoreGps ? (
+                              <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+                                Shop GPS Not Pinned
+                              </span>
+                            ) : distText ? (
+                              <span className="text-[10px] font-semibold text-slate-500">
+                                {distText}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-semibold text-slate-400">
+                                Waiting for GPS
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
               {item.status === 'COMPLETED' ? (
@@ -645,17 +870,31 @@ export default function SalesBeatPage() {
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); openDirections(item.store); }}
+                    title="Navigate to shop"
                     className="p-1.5 rounded-lg bg-slate-100 text-blue-600 cursor-pointer"
                   >
                     <Navigation className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); handleCheckInStore(item.store); }}
-                    className="px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-black cursor-pointer"
-                  >
-                    Check-In
-                  </button>
+                  {inCheckInRange ? (
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={(e) => { e.stopPropagation(); handleCheckInStore(item.store); }}
+                      className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-black cursor-pointer"
+                    >
+                      Check-In
+                    </button>
+                  ) : !hasStoreGps && liveCoords ? (
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={(e) => { e.stopPropagation(); handlePinStoreGps(item.store); }}
+                      title="Save your current location as this shop's GPS pin when you are at the shop"
+                      className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold text-[11px] cursor-pointer whitespace-nowrap"
+                    >
+                      Pin GPS
+                    </button>
+                  ) : null}
                 </div>
               )}
                   </div>
