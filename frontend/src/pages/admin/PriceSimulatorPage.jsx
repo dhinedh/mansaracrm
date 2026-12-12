@@ -43,6 +43,7 @@ import {
   PenLine
 } from 'lucide-react';
 import WhatsAppShareModal from '../../components/WhatsAppShareModal';
+import { useAuthStore } from '../../store/authStore';
 import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
 import {
   buildQuotationHtml,
@@ -59,6 +60,7 @@ import {
 export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuthStore();
   const isSalesPerson = Boolean(
     isSalesPersonProp ||
     location?.pathname?.includes('/sales')
@@ -244,9 +246,16 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
   const fetchInitialData = async () => {
     setLoading(true);
     try {
+      const canListAllDealers =
+        user?.role === 'SALESPERSON' ||
+        user?.role === 'SALES' ||
+        (user?.role === 'ADMIN' && ['ADMIN', 'B2B_MANAGER'].includes(user?.staffRole || 'ADMIN'));
+
       const [prodRes, dealerRes, storeRes, settingsRes] = await Promise.all([
         axios.get('/products?limit=5000&status=all').catch(() => ({ data: { data: [] } })),
-        axios.get('/dealers').catch(() => ({ data: { data: [] } })),
+        canListAllDealers
+          ? axios.get('/dealers').catch(() => ({ data: { data: [] } }))
+          : Promise.resolve({ data: { data: user?.dealer ? [user.dealer] : [] } }),
         axios.get('/stores').catch(() => ({ data: { data: [] } })),
         axios.get('/billing/settings').catch(() => ({ data: { data: null } }))
       ]);

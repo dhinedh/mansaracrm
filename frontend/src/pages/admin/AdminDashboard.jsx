@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../../store/authStore';
 import {
   Users, ShoppingBag, Warehouse, Truck, FileText, RotateCcw,
   HelpCircle, BarChart3, TrendingUp, Bell, Tag, Cable, Microscope,
@@ -108,6 +109,7 @@ function KpiPill({ icon: Icon, label, value, color }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function AdminDashboard() {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [licensing, setLicensing] = useState({ enableB2cStall: true, enableFieldSales: true });
   const [stats, setStats] = useState({
@@ -139,10 +141,12 @@ export default function AdminDashboard() {
         }));
       }).catch(err => console.error(err));
 
-      axios.get('/dealers', { params: { limit: 500 } }).then(dealersRes => {
-        const dealers = dealersRes.data.data || [];
-        setStats(prev => ({ ...prev, dealersCount: dealers.length }));
-      }).catch(err => console.error(err));
+      if (!user?.staffRole || ['ADMIN', 'B2B_MANAGER'].includes(user.staffRole)) {
+        axios.get('/dealers', { params: { limit: 500 } }).then(dealersRes => {
+          const dealers = dealersRes.data.data || [];
+          setStats(prev => ({ ...prev, dealersCount: dealers.length }));
+        }).catch(err => console.error(err));
+      }
 
       axios.get('/notifications').then(notifRes => {
         const notifications = notifRes.data.data || [];
