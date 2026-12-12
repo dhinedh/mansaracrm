@@ -2260,6 +2260,53 @@ const PushSubscriptionSchema = new Schema({
   userAgent: { type: String, default: '' }
 }, { timestamps: true });
 
+// R&D Formulation / Bill of Materials (BOM)
+const FormulationSchema = new Schema({
+  code: { type: String, unique: true, required: true, index: true },
+  name: { type: String, required: true },
+  productId: { type: Schema.Types.ObjectId, ref: 'Product', index: true },
+  productName: { type: String, default: '' },
+  category: { type: String, default: 'General' },
+  version: { type: String, default: '1.0' },
+  status: { type: String, enum: ['DRAFT', 'LAB_TESTING', 'APPROVED', 'ARCHIVED'], default: 'LAB_TESTING' },
+  fssaiStatus: { type: String, enum: ['DRAFT', 'LAB_TESTING', 'CERTIFIED_PASS', 'FAILED'], default: 'LAB_TESTING' },
+  approvedBy: { type: String, default: 'Pending QC Review' },
+  approvedById: { type: Schema.Types.ObjectId, ref: 'User' },
+  approvedAt: { type: Date },
+  shelfLifeDays: { type: Number, default: 180 },
+  targetBatchKg: { type: Number, default: 100 },
+  expectedYieldPct: { type: Number, default: 95 },
+  ingredients: [{
+    rawMaterialId: { type: Schema.Types.ObjectId, ref: 'RawMaterialItem' },
+    itemName: { type: String, required: true },
+    category: { type: String, default: 'Raw Material' },
+    percentage: { type: Number, required: true, min: 0 },
+    costPerKg: { type: Number, default: 0 },
+    notes: { type: String, default: '' }
+  }],
+  packaging: [{
+    itemName: { type: String, required: true },
+    unit: { type: String, default: 'Pouches' },
+    ratioPerKg: { type: Number, default: 0 },
+    costPerUnit: { type: Number, default: 0 }
+  }],
+  trialNotes: { type: String, default: '' },
+  trialLogs: [{
+    date: { type: Date, default: Date.now },
+    batchKg: { type: Number, default: 0 },
+    actualYieldKg: { type: Number, default: 0 },
+    moisturePct: { type: Number },
+    outcome: { type: String, enum: ['PASS', 'REWORK', 'HOLD'], default: 'PASS' },
+    notes: { type: String, default: '' },
+    loggedBy: { type: String, default: 'Admin' }
+  }],
+  createdBy: { type: Schema.Types.ObjectId, ref: 'User' }
+}, {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+
 const DispatchOrder = mongoose.model('DispatchOrder', DispatchOrderSchema, 'dispatch_orders');
 const DispatchStockAllocation = mongoose.model('DispatchStockAllocation', DispatchStockAllocationSchema, 'dispatch_stock_allocations');
 const DispatchDateChange = mongoose.model('DispatchDateChange', DispatchDateChangeSchema, 'dispatch_date_changes');
@@ -2267,6 +2314,7 @@ const DeliveryProof = mongoose.model('DeliveryProof', DeliveryProofSchema, 'deli
 const EmployeeStockCustody = mongoose.model('EmployeeStockCustody', EmployeeStockCustodySchema, 'employee_stock_custody');
 const WorkflowCalendarEvent = mongoose.model('WorkflowCalendarEvent', WorkflowCalendarEventSchema, 'workflow_calendar_events');
 const PushSubscription = mongoose.model('PushSubscription', PushSubscriptionSchema, 'push_subscriptions');
+const Formulation = mongoose.model('Formulation', FormulationSchema, 'rnd_formulations');
 
 // ─────────────────────────────────────────────
 // AUTOMATIC DATABASE SCHEMA MIGRATION RUNNER
@@ -3394,6 +3442,7 @@ const prisma = {
   beat: new PrismaCollectionWrapper('Beat'),
   beatAssignment: new PrismaCollectionWrapper('BeatAssignment'),
   beatSession: new PrismaCollectionWrapper('BeatSession'),
+  formulation: new PrismaCollectionWrapper('Formulation'),
 
   $transaction: async (fn) => {
     // Run transactions sequentially on standalone local MongoDB instances

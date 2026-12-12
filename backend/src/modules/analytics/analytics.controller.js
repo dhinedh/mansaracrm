@@ -1112,6 +1112,7 @@ exports.getExecutiveSummary = async (req, res, next) => {
     const PriceSimulation = mongoose.models.PriceSimulation;
     const Vendor = mongoose.models.Vendor;
     const SalespersonProfile = mongoose.models.SalespersonProfile;
+    const Formulation = mongoose.models.Formulation;
 
     const dateFilter = { createdAt: { $gte: start, $lte: end } };
 
@@ -1141,7 +1142,8 @@ exports.getExecutiveSummary = async (req, res, next) => {
       rndSimulationsCount,
       staffCount,
       staffList,
-      productsLookup
+      productsLookup,
+      rndFormulations
     ] = await Promise.all([
       safeFind(PurchaseOrder, dateFilter, 'poNumber vendorName totalAmount grandTotal status items createdAt', { createdAt: -1 }, 50),
       safeFind(GoodsReceiptNote, dateFilter, 'grnNumber vendorName totalAmount poId createdAt', { createdAt: -1 }, 50),
@@ -1168,7 +1170,8 @@ exports.getExecutiveSummary = async (req, res, next) => {
       safeCount(PriceSimulation, {}),
       safeCount(SalespersonProfile, {}),
       safeFind(SalespersonProfile, {}, 'name phone monthlyTarget beatCount isActive', { name: 1 }, 25),
-      safeFind(Product, {}, '_id name sku price mrp unit isActive')
+      safeFind(Product, {}, '_id name sku price mrp unit isActive'),
+      safeFind(Formulation, {}, 'code name productName category version status fssaiStatus shelfLifeDays expectedYieldPct updatedAt', { updatedAt: -1 }, 30)
     ]);
 
     const prodMap = new Map(productsLookup.map(p => [String(p._id), p]));
@@ -1364,7 +1367,7 @@ exports.getExecutiveSummary = async (req, res, next) => {
         }
       },
       sectors: [
-        { key: 'rnd', sector: 'R&D', metricLabel: 'Active Products & Formulations', value: `${activeProductsCount} SKUs • ${rndSimulationsCount} Sims` },
+        { key: 'rnd', sector: 'R&D', metricLabel: 'Active Products & Formulations', value: `${rndFormulations.filter(f => f.status === 'APPROVED').length}/${rndFormulations.length} BOMs • ${activeProductsCount} SKUs` },
         { key: 'procurement', sector: 'Vendor Procurement', metricLabel: 'Purchase Orders, GRNs & Vendors', value: `${pos.length} POs • ${vendorsCount} Vendors (₹${fundsCommitted.toLocaleString('en-IN')})` },
         { key: 'operations', sector: 'Operations Process', metricLabel: 'Raw Inventories & QC Hold', value: `${rawMovements.length + rawInWindowEntries.length} Logs (${rawIn} IN / ${rawOut} OUT)` },
         { key: 'manufactured', sector: 'Manufactured', metricLabel: 'Stock Added & Warehouse Balance', value: `+${stockGeneratedUnits} units (${totalFinishedUnits.toLocaleString('en-IN')} on hand)` },
@@ -1376,16 +1379,22 @@ exports.getExecutiveSummary = async (req, res, next) => {
       ],
       sectorDetails: {
         rnd: {
-          title: 'R&D — Product Formulations & Price Simulations',
+          title: 'R&D — Recipe Formulations (BOM) & Active SKUs',
           route: '/admin/rnd',
           rows: [
-            ...rndSimulations.slice(0, 12).map(s => ({
+            ...rndFormulations.slice(0, 12).map(f => ({
+              label: `${f.code} — ${f.name}`,
+              sub: `${f.productName || f.category || 'General'} • v${f.version || '1.0'} • Yield ${f.expectedYieldPct || 95}%`,
+              metric: `${f.shelfLifeDays || 180}d shelf`,
+              status: f.status || 'LAB_TESTING'
+            })),
+            ...rndSimulations.slice(0, 6).map(s => ({
               label: s.productName || 'Price Simulation',
               sub: `MRP ₹${s.mrp || 0} • Margin ${s.targetMarginPct || 0}%`,
               metric: `₹${Number(s.finalRate || 0).toLocaleString('en-IN')}`,
               status: 'SIMULATION'
             })),
-            ...productsLookup.filter(p => p.isActive !== false).slice(0, 12).map(p => ({
+            ...productsLookup.filter(p => p.isActive !== false).slice(0, 6).map(p => ({
               label: p.name,
               sub: `SKU: ${p.sku || '-'} • MRP ₹${p.mrp || p.price || 0}`,
               metric: `₹${Number(p.price || 0).toLocaleString('en-IN')}`,

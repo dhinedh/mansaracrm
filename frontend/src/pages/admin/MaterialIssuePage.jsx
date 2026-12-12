@@ -1,5 +1,6 @@
 // src/pages/admin/MaterialIssuePage.jsx
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import axios from 'axios';
 import {
   ArrowRightLeft,
@@ -71,6 +72,10 @@ export default function MaterialIssuePage() {
   const [wizardSubmitting, setWizardSubmitting] = useState(false);
   const [wizardError, setWizardError] = useState('');
 
+  const location = useLocation();
+  const appliedRndRef = useRef(false);
+  const [rndNote, setRndNote] = useState('');
+
   useEffect(() => {
     fetchData();
   }, []);
@@ -130,6 +135,41 @@ export default function MaterialIssuePage() {
     });
     return Array.from(map.values()).filter(r => r.totalAvailable > 0);
   }, [availableRawMaterials]);
+
+  useEffect(() => {
+    const fromRnD = location.state?.fromRnD;
+    if (!fromRnD || appliedRndRef.current || loading) return;
+    appliedRndRef.current = true;
+
+    setWizardProduct(fromRnD.productName || fromRnD.name || '');
+    setWizardProductQty(String(fromRnD.expectedOutputKg || fromRnD.batchKg || ''));
+    setWizardProductUnit('kg');
+    setWizardStep(1);
+    setShowWizardModal(true);
+
+    const matched = [];
+    const missing = [];
+    (fromRnD.ingredients || []).forEach(ing => {
+      const targetName = String(ing.itemName || '').trim().toLowerCase();
+      const stockMatch = uniqueRawMaterials.find(r =>
+        r.itemName.toLowerCase() === targetName ||
+        r.itemName.toLowerCase().includes(targetName) ||
+        targetName.includes(r.itemName.toLowerCase())
+      );
+      if (stockMatch) {
+        matched.push({ ...stockMatch, issueQuantity: String(ing.requiredKg || '') });
+      } else {
+        missing.push(`${ing.itemName} (${ing.requiredKg} kg)`);
+      }
+    });
+
+    if (matched.length > 0) setSelectedRawMaterials(matched);
+    setRndNote(
+      missing.length > 0
+        ? `Loaded from R&D ${fromRnD.code} (${fromRnD.batchKg} kg batch). Not yet in Warehouse Raw Stock: ${missing.join(', ')}.`
+        : `All ${matched.length} ingredients pre-filled from R&D ${fromRnD.code} (${fromRnD.batchKg} kg batch → est. ${fromRnD.expectedOutputKg} kg output).`
+    );
+  }, [location.state, loading, uniqueRawMaterials]);
 
   // Filter raw materials based on search query in the wizard
   const filteredSearchRawMaterials = useMemo(() => {
@@ -1149,6 +1189,12 @@ export default function MaterialIssuePage() {
             </div>
 
             {/* Error banner */}
+            {rndNote && (
+              <div className="mx-6 mt-4 p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-800 font-semibold flex items-center justify-between gap-2">
+                <span>{rndNote}</span>
+                <button type="button" onClick={() => setRndNote('')} className="text-indigo-500 hover:text-indigo-700 cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+              </div>
+            )}
             {wizardError && (
               <div className="mx-6 mt-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-bold flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
