@@ -472,7 +472,7 @@ export default function App() {
             </ProtectedRoute>
           } />
           <Route path="marketing-calendar" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER']}>
               <MarketingCalendarPage />
             </ProtectedRoute>
           } />

@@ -43,10 +43,15 @@ exports.getEvents = async (req, res, next) => {
       query.eventType = eventType;
     }
 
-    // Role-based filtering: Sales/Marketing reps see assigned events cleanly
-    const isFieldRep = ['SALES', 'SALESPERSON', 'STAFF', 'MARKETING'].includes(req.user.role);
-    if (view === 'MY_EVENTS' || (isFieldRep && !['ADMIN', 'B2B_MANAGER'].includes(req.user.role))) {
-      query.assignedUserIds = req.user.id;
+    // Role-based filtering: Sales/Marketing reps see assigned events or events they created
+    const isFieldRep = ['SALES', 'SALESPERSON', 'STAFF', 'MARKETING'].includes(String(req.user.role || '').toUpperCase());
+    if (view === 'MY_EVENTS' || (isFieldRep && !['ADMIN', 'B2B_MANAGER'].includes(String(req.user.role || '').toUpperCase()))) {
+      andClauses.push({
+        $or: [
+          { assignedUserIds: req.user.id },
+          { createdBy: req.user.id }
+        ]
+      });
     } else if (assignedTo) {
       query.assignedUserIds = assignedTo;
     }
@@ -203,9 +208,15 @@ exports.createEvent = async (req, res, next) => {
 
     const MarketingEventModel = mongoose.model('MarketingEvent');
 
-    const validAssignees = Array.isArray(assignedUserIds) 
+    let validAssignees = Array.isArray(assignedUserIds)
       ? assignedUserIds.filter(id => mongoose.Types.ObjectId.isValid(id))
-      : (assignedUserIds ? [assignedUserIds] : []);
+      : (assignedUserIds && mongoose.Types.ObjectId.isValid(assignedUserIds) ? [assignedUserIds] : []);
+
+    // If a sales/marketing rep schedules an event without picking assignees, auto-assign to themselves
+    const isFieldRep = ['SALES', 'SALESPERSON', 'STAFF', 'MARKETING'].includes(String(req.user?.role || '').toUpperCase());
+    if (validAssignees.length === 0 && isFieldRep && mongoose.Types.ObjectId.isValid(req.user?.id)) {
+      validAssignees = [req.user.id];
+    }
 
     const parsedStart = new Date(startDate);
     let parsedEnd = endDate ? new Date(endDate) : new Date(parsedStart);

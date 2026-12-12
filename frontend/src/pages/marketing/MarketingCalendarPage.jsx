@@ -48,7 +48,10 @@ const EVENT_TYPES = [
 export default function MarketingCalendarPage() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const isAdmin = ['ADMIN', 'B2B_MANAGER'].includes(user?.role);
+  const isAdmin =
+    ['ADMIN', 'B2B_MANAGER'].includes(user?.role) ||
+    ['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER'].includes(user?.staffRole);
+  const canManageEvents = user?.role !== 'DELIVERY_PERSON';
 
   const [events, setEvents] = useState([]);
   const [todayEvents, setTodayEvents] = useState([]);
@@ -98,8 +101,10 @@ export default function MarketingCalendarPage() {
   useEffect(() => {
     fetchEvents();
     fetchTodayEvents();
-    fetchStaff();
-  }, [currentDate.getMonth(), currentDate.getFullYear()]);
+    if (canManageEvents) {
+      fetchStaff();
+    }
+  }, [currentDate.getMonth(), currentDate.getFullYear(), canManageEvents]);
 
   const fetchEvents = async () => {
     setLoading(true);
@@ -225,6 +230,7 @@ export default function MarketingCalendarPage() {
   };
 
   const openCreateModal = () => {
+    const selfId = !isAdmin && (user?._id || user?.id) ? [String(user._id || user.id)] : [];
     setEditingEventId(null);
     setCreateForm({
       title: '',
@@ -232,7 +238,7 @@ export default function MarketingCalendarPage() {
       startDate: '',
       endDate: '',
       location: '',
-      assignedUserIds: [],
+      assignedUserIds: selfId,
       assignedTeam: '',
       description: '',
       status: 'UPCOMING'
@@ -409,13 +415,15 @@ export default function MarketingCalendarPage() {
             </button>
           </div>
 
-          <button
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Schedule Event</span>
-          </button>
+          {canManageEvents && (
+            <button
+              onClick={openCreateModal}
+              className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Schedule Event</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -471,13 +479,15 @@ export default function MarketingCalendarPage() {
                         ? `Assigned: ${ev.assignedUserIds.map(u => u.name || 'Staff').join(', ')}`
                         : 'Unassigned'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); openEditModal(ev); }}
-                      className="text-rose-600 font-bold hover:underline shrink-0 cursor-pointer"
-                    >
-                      Update
-                    </button>
+                    {canManageEvents && !ev.isWorkflowEvent && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openEditModal(ev); }}
+                        className="text-rose-600 font-bold hover:underline shrink-0 cursor-pointer"
+                      >
+                        Update
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -625,7 +635,8 @@ export default function MarketingCalendarPage() {
 
       {/* ─── CALENDAR VIEW ─── */}
       {viewMode === 'calendar' ? (
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-x-auto">
+          <div className="min-w-[680px]">
           {/* Day of Week Header */}
           <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-black uppercase text-slate-500 py-3">
             <span>Sun</span>
@@ -692,6 +703,7 @@ export default function MarketingCalendarPage() {
               </div>
             ))}
           </div>
+          </div>
         </div>
       ) : (
         /* ─── LIST VIEW ─── */
@@ -744,7 +756,7 @@ export default function MarketingCalendarPage() {
                     </div>
 
                     {/* Actions */}
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {ev.photos && ev.photos.length > 0 && (
                         <button
                           onClick={() => openGalleryModal(ev)}
@@ -755,7 +767,7 @@ export default function MarketingCalendarPage() {
                         </button>
                       )}
 
-                      {ev.status !== 'COMPLETED' && (
+                      {canManageEvents && !ev.isWorkflowEvent && ev.status !== 'COMPLETED' && (
                         <button
                           onClick={() => openCompleteModal(ev)}
                           className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl border border-emerald-200 cursor-pointer"
@@ -765,13 +777,15 @@ export default function MarketingCalendarPage() {
                         </button>
                       )}
 
-                      <button
-                        onClick={() => openEditModal(ev)}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl border border-indigo-200 cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </button>
+                      {canManageEvents && !ev.isWorkflowEvent && (
+                        <button
+                          onClick={() => openEditModal(ev)}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-xl border border-indigo-200 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => openEventDetails(ev)}
@@ -1122,15 +1136,17 @@ export default function MarketingCalendarPage() {
 
             <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-100">
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(selectedEvent)}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer inline-flex items-center gap-1.5"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Edit Event</span>
-                </button>
-                {selectedEvent.status !== 'COMPLETED' && (
+                {canManageEvents && !selectedEvent.isWorkflowEvent && (
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(selectedEvent)}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Event</span>
+                  </button>
+                )}
+                {canManageEvents && !selectedEvent.isWorkflowEvent && selectedEvent.status !== 'COMPLETED' && (
                   <button
                     onClick={() => {
                       setShowDetailModal(false);
