@@ -28,22 +28,27 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 
-const EVENT_TYPES = [
-  { value: 'Stall', label: 'Stall', color: 'bg-rose-50 text-rose-700 border-rose-200' },
-  { value: 'Exhibition', label: 'Exhibition', color: 'bg-purple-50 text-purple-700 border-purple-200' },
-  { value: 'Promotion', label: 'Promotion', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  { value: 'Marketing Campaign', label: 'Marketing Campaign', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-  { value: 'Other', label: 'Other', color: 'bg-slate-100 text-slate-700 border-slate-200' },
-  { value: 'INVOICE_BILLED', label: 'Invoice Billed', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  { value: 'DISPATCH_ASSIGNED', label: 'Dispatch Assigned', color: 'bg-sky-50 text-sky-700 border-sky-200' },
-  { value: 'SCHEDULED_DELIVERY', label: 'Scheduled Delivery', color: 'bg-amber-50 text-amber-700 border-amber-200' },
-  { value: 'DATE_CHANGED', label: 'Delivery Rescheduled', color: 'bg-orange-50 text-orange-700 border-orange-200' },
-  { value: 'STOCK_TAKEN', label: 'Stock Taken', color: 'bg-violet-50 text-violet-700 border-violet-200' },
-  { value: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-  { value: 'DELIVERED', label: 'Delivered', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  { value: 'RETURN_SUBMITTED', label: 'Return Submitted', color: 'bg-amber-50 text-amber-800 border-amber-200' },
-  { value: 'RETURN_VERIFIED', label: 'Return Verified', color: 'bg-teal-50 text-teal-700 border-teal-200' },
+const MARKETING_EVENT_TYPES = [
+  { value: 'Stall', label: 'Stall', color: 'bg-rose-50 text-rose-700 border-rose-200', dot: 'bg-rose-500' },
+  { value: 'Exhibition', label: 'Exhibition', color: 'bg-purple-50 text-purple-700 border-purple-200', dot: 'bg-purple-500' },
+  { value: 'Promotion', label: 'Promotion', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+  { value: 'Marketing Campaign', label: 'Marketing Campaign', color: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
+  { value: 'Other', label: 'Other', color: 'bg-slate-100 text-slate-700 border-slate-200', dot: 'bg-slate-500' },
 ];
+
+const WORKFLOW_EVENT_TYPES = [
+  { value: 'INVOICE_BILLED', label: 'Invoice Billed', color: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500' },
+  { value: 'DISPATCH_ASSIGNED', label: 'Dispatch Assigned', color: 'bg-sky-50 text-sky-700 border-sky-200', dot: 'bg-sky-500' },
+  { value: 'SCHEDULED_DELIVERY', label: 'Scheduled Delivery', color: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
+  { value: 'DATE_CHANGED', label: 'Delivery Rescheduled', color: 'bg-orange-50 text-orange-700 border-orange-200', dot: 'bg-orange-500' },
+  { value: 'STOCK_TAKEN', label: 'Stock Taken', color: 'bg-violet-50 text-violet-700 border-violet-200', dot: 'bg-violet-500' },
+  { value: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', color: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
+  { value: 'DELIVERED', label: 'Delivered', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+  { value: 'RETURN_SUBMITTED', label: 'Return Submitted', color: 'bg-amber-50 text-amber-800 border-amber-200', dot: 'bg-amber-600' },
+  { value: 'RETURN_VERIFIED', label: 'Return Verified', color: 'bg-teal-50 text-teal-700 border-teal-200', dot: 'bg-teal-500' },
+];
+
+const EVENT_TYPES = [...MARKETING_EVENT_TYPES, ...WORKFLOW_EVENT_TYPES];
 
 export default function MarketingCalendarPage() {
   const navigate = useNavigate();
@@ -61,6 +66,7 @@ export default function MarketingCalendarPage() {
 
   // Calendar Date State (Current Month / Year)
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [selectedDayDate, setSelectedDayDate] = useState(new Date());
   const [viewMode, setViewMode] = useState('calendar'); // 'calendar' | 'list'
 
   // Filters
@@ -68,6 +74,7 @@ export default function MarketingCalendarPage() {
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [filterAssignee, setFilterAssignee] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
 
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -149,14 +156,55 @@ export default function MarketingCalendarPage() {
 
   // Month Navigation
   const prevMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
+    const next = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
+    setCurrentDate(next);
+    setSelectedDayDate(next);
   };
   const nextMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
+    const next = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
+    setCurrentDate(next);
+    setSelectedDayDate(next);
   };
   const resetToToday = () => {
-    setCurrentDate(new Date());
+    const now = new Date();
+    setCurrentDate(now);
+    setSelectedDayDate(now);
   };
+
+  // Status counts for current month (respecting search / type / assignee filters)
+  const statusCounts = useMemo(() => {
+    const base = events.filter(e => {
+      if (filterType !== 'ALL' && e.eventType !== filterType) return false;
+      if (filterAssignee !== 'ALL') {
+        const hasUser = (e.assignedUserIds || []).some(u => (u._id || u) === filterAssignee);
+        if (!hasUser) return false;
+      }
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        if (
+          !e.title?.toLowerCase().includes(q) &&
+          !e.location?.toLowerCase().includes(q) &&
+          !e.description?.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+    return {
+      ALL: base.length,
+      UPCOMING: base.filter(e => e.status === 'UPCOMING').length,
+      ONGOING: base.filter(e => e.status === 'ONGOING').length,
+      COMPLETED: base.filter(e => e.status === 'COMPLETED').length
+    };
+  }, [events, filterType, filterAssignee, searchQuery]);
+
+  // Show workflow filter options only when workflow events are present or for Admin / Delivery roles
+  const availableFilterTypes = useMemo(() => {
+    const hasWorkflow = events.some(e => e.isWorkflowEvent || WORKFLOW_EVENT_TYPES.some(w => w.value === e.eventType));
+    if (isAdmin || user?.role === 'DELIVERY_PERSON' || hasWorkflow) return EVENT_TYPES;
+    return MARKETING_EVENT_TYPES;
+  }, [events, isAdmin, user?.role]);
 
   // Filtered Events
   const filteredEvents = useMemo(() => {
@@ -221,6 +269,27 @@ export default function MarketingCalendarPage() {
     return days;
   }, [currentDate, filteredEvents]);
 
+  const selectedDayEvents = useMemo(() => {
+    if (!selectedDayDate) return [];
+    const dayStart = new Date(
+      selectedDayDate.getFullYear(),
+      selectedDayDate.getMonth(),
+      selectedDayDate.getDate(),
+      0, 0, 0, 0
+    );
+    const dayEnd = new Date(
+      selectedDayDate.getFullYear(),
+      selectedDayDate.getMonth(),
+      selectedDayDate.getDate(),
+      23, 59, 59, 999
+    );
+    return filteredEvents.filter(ev => {
+      const evStart = new Date(ev.startDate);
+      const evEnd = ev.endDate ? new Date(ev.endDate) : evStart;
+      return evStart <= dayEnd && evEnd >= dayStart;
+    });
+  }, [selectedDayDate, filteredEvents]);
+
   const toLocalDateTimeInput = (isoVal) => {
     if (!isoVal) return '';
     const d = new Date(isoVal);
@@ -229,14 +298,21 @@ export default function MarketingCalendarPage() {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
 
-  const openCreateModal = () => {
+  const formatDateForInput = (dateObj, hour = 10) => {
+    if (!dateObj || isNaN(dateObj.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(hour)}:00`;
+  };
+
+  const openCreateModal = (prefillDate = null) => {
     const selfId = !isAdmin && (user?._id || user?.id) ? [String(user._id || user.id)] : [];
+    const baseDate = prefillDate instanceof Date ? prefillDate : null;
     setEditingEventId(null);
     setCreateForm({
       title: '',
       eventType: 'Promotion',
-      startDate: '',
-      endDate: '',
+      startDate: baseDate ? formatDateForInput(baseDate, 10) : '',
+      endDate: baseDate ? formatDateForInput(baseDate, 18) : '',
       location: '',
       assignedUserIds: selfId,
       assignedTeam: '',
@@ -366,24 +442,23 @@ export default function MarketingCalendarPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-xs font-black uppercase tracking-widest text-rose-500 block">
+    <div className="p-3 sm:p-6 lg:p-8 pb-24 lg:pb-8 space-y-3.5 sm:space-y-5 max-w-7xl mx-auto">
+      {/* Compact Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="min-w-0">
+          <span className="hidden sm:block text-[11px] font-black uppercase tracking-widest text-rose-500">
             Marketing &amp; Activations
           </span>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight flex items-center gap-2.5">
-            <CalendarDays className="w-7 h-7 text-rose-600" />
-            Marketing Event &amp; Activity Calendar
+          <h1 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+            <CalendarDays className="w-5 h-5 sm:w-6 sm:h-6 text-rose-600 shrink-0" />
+            <span className="truncate">Marketing Calendar</span>
           </h1>
-          <p className="text-slate-500 text-xs mt-1">
-            Schedule exhibitions, promotions, campaigns, stalls, and manage field activity photos.
+          <p className="hidden sm:block text-slate-500 text-xs mt-0.5">
+            Schedule exhibitions, promotions, campaigns, stalls, and field activity photos.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Refresh */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => { fetchEvents(); fetchTodayEvents(); }}
@@ -393,70 +468,84 @@ export default function MarketingCalendarPage() {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
 
-          {/* View Mode Toggle */}
-          <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <div className="inline-flex bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200">
             <button
+              type="button"
               onClick={() => setViewMode('calendar')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                 viewMode === 'calendar' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <CalendarIcon className="w-3.5 h-3.5" />
-              Calendar
+              <span>Calendar</span>
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('list')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                 viewMode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <List className="w-3.5 h-3.5" />
-              List
+              <span>List</span>
             </button>
           </div>
 
           {canManageEvents && (
             <button
-              onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow-sm transition-all cursor-pointer"
+              type="button"
+              onClick={() => openCreateModal(selectedDayDate)}
+              className="inline-flex items-center gap-1 bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-2 rounded-xl text-xs shadow-sm transition-all cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
-              <span>Schedule Event</span>
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="sm:hidden">Add</span>
+              <span className="hidden sm:inline">Schedule Event</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Today's Planned Events Spotlight (Assigned Person / Team) */}
-      <div className="bg-gradient-to-r from-rose-50 via-amber-50/60 to-white border border-rose-200 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider">
-              <Sparkles className="w-3 h-3" />
+      {/* Today's Planned Events Spotlight (Compact 1-row when empty) */}
+      <div className="bg-gradient-to-r from-rose-50 via-amber-50/50 to-white border border-rose-200 rounded-2xl p-3 sm:p-3.5 shadow-2xs space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider shrink-0">
+              <Sparkles className="w-2.5 h-2.5" />
               Today
             </span>
-            <h2 className="text-xs sm:text-sm font-black text-slate-800">
-              {isAdmin ? "Today's Planned Events & Assigned Team" : "Your Planned Events Today"} ({todayEvents.length})
+            <h2 className="text-xs sm:text-sm font-black text-slate-800 truncate">
+              {isAdmin ? "Today's Planned Events" : "Today's Plan"} ({todayEvents.length})
             </h2>
           </div>
-          <span className="text-[11px] font-bold text-slate-500">
+          <span className="text-[11px] font-bold text-slate-500 shrink-0">
             {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
           </span>
         </div>
 
         {todayEvents.length === 0 ? (
-          <p className="text-xs text-slate-500 italic">
-            {isAdmin ? 'No events scheduled for today.' : 'No events assigned to you for today.'}
-          </p>
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+            <span className="truncate">
+              {isAdmin ? 'No events scheduled today.' : 'No events assigned to you today.'}
+            </span>
+            {canManageEvents && (
+              <button
+                type="button"
+                onClick={() => openCreateModal(new Date())}
+                className="text-[11px] font-bold text-rose-600 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                + Plan for Today
+              </button>
+            )}
+          </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {todayEvents.map(ev => {
               const typeConfig = EVENT_TYPES.find(t => t.value === ev.eventType) || EVENT_TYPES[4];
               return (
                 <div
                   key={ev._id || ev.id}
                   onClick={() => openEventDetails(ev)}
-                  className="bg-white border border-rose-150 hover:border-rose-400 rounded-xl p-3 shadow-2xs flex flex-col justify-between gap-2 cursor-pointer transition-all"
+                  className="bg-white border border-rose-150 hover:border-rose-400 rounded-xl p-2.5 shadow-2xs flex flex-col justify-between gap-1.5 cursor-pointer transition-all"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -473,7 +562,7 @@ export default function MarketingCalendarPage() {
                       {ev.status}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[10px]">
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[10px]">
                     <span className="text-slate-500 truncate">
                       {(ev.assignedUserIds || []).length > 0
                         ? `Assigned: ${ev.assignedUserIds.map(u => u.name || 'Staff').join(', ')}`
@@ -499,7 +588,7 @@ export default function MarketingCalendarPage() {
       {/* Global Alert Notification */}
       {message.text && (
         <div
-          className={`p-4 rounded-xl border text-xs font-semibold flex items-center justify-between ${
+          className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between ${
             message.type === 'error'
               ? 'bg-red-50 border-red-200 text-red-700'
               : 'bg-emerald-50 border-emerald-200 text-emerald-700'
@@ -512,199 +601,374 @@ export default function MarketingCalendarPage() {
         </div>
       )}
 
-      {/* Filter and Month Navigation Bar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
-        {/* Navigation & Month Selector */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-black text-slate-800 min-w-[180px]">
-              {currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-            </h2>
-            <div className="flex items-center gap-1">
-              <button
-                onClick={prevMonth}
-                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
-                title="Previous Month"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                onClick={resetToToday}
-                className="px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              >
-                Today
-              </button>
-              <button
-                onClick={nextMonth}
-                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
-                title="Next Month"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* Quick Stats Badges */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="bg-rose-50 text-rose-700 px-2.5 py-1 rounded-lg border border-rose-100 font-bold">
-              {filteredEvents.length} Events This Month
-            </span>
-            <span className="bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg border border-emerald-100 font-bold">
-              {filteredEvents.filter(e => e.status === 'COMPLETED').length} Completed
-            </span>
-            <span className="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg border border-blue-100 font-bold">
-              {filteredEvents.filter(e => e.status === 'UPCOMING').length} Upcoming
-            </span>
+      {/* Smart Month Bar + 1-Tap Status Filter Strip + Collapsible Filters */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-2xs space-y-2.5">
+        {/* Month Navigation (Overflow-Safe) */}
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base sm:text-lg font-black text-slate-900 truncate min-w-0">
+            {currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+          </h2>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={prevMonth}
+              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+              title="Previous Month"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={resetToToday}
+              className="px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={nextMonth}
+              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+              title="Next Month"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
 
-        {/* Filter Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
-          {/* Event Type Filter */}
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
-              Event Type
-            </label>
-            <select
-              value={filterType}
-              onChange={(e) => setFilterType(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700"
+        {/* 1-Tap Interactive Status Pills (Replaces passive count pills + Status dropdown) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[11px] font-bold">
+          {[
+            { id: 'ALL', label: `All (${statusCounts.ALL})`, active: 'bg-slate-900 text-white border-slate-900' },
+            { id: 'UPCOMING', label: `Upcoming (${statusCounts.UPCOMING})`, active: 'bg-blue-600 text-white border-blue-600' },
+            { id: 'ONGOING', label: `Ongoing (${statusCounts.ONGOING})`, active: 'bg-amber-500 text-slate-950 border-amber-500' },
+            { id: 'COMPLETED', label: `Completed (${statusCounts.COMPLETED})`, active: 'bg-emerald-600 text-white border-emerald-600' }
+          ].map(pill => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setFilterStatus(pill.id)}
+              className={`px-2.5 py-1 rounded-full border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                filterStatus === pill.id
+                  ? pill.active
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+              }`}
             >
-              <option value="ALL">All Event Types</option>
-              {EVENT_TYPES.map(t => (
-                <option key={t.value} value={t.value}>{t.label}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Status Filter */}
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
-              Status
-            </label>
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="UPCOMING">Upcoming</option>
-              <option value="ONGOING">Ongoing</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
-          </div>
-
-          {/* Assignee Filter */}
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
-              Assigned Personnel
-            </label>
-            <select
-              value={filterAssignee}
-              onChange={(e) => setFilterAssignee(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700"
-            >
-              <option value="ALL">All Team Members</option>
-              {staffList.map(st => (
-                <option key={st._id} value={st._id}>
-                  {st.name} ({st.role})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Search Box */}
-          <div>
-            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
-              Search Events
-            </label>
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Title, location, keyword..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-slate-700"
-              />
-            </div>
-          </div>
+              {pill.label}
+            </button>
+          ))}
         </div>
+
+        {/* Search + On-Demand Filter Toggle */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search title or location..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:border-rose-400"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowFilters(prev => !prev)}
+            className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+              showFilters || filterType !== 'ALL' || filterAssignee !== 'ALL'
+                ? 'bg-rose-50 border-rose-300 text-rose-700'
+                : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+            }`}
+          >
+            <Filter className="w-3.5 h-3.5" />
+            <span>Filter</span>
+            {(filterType !== 'ALL' || filterAssignee !== 'ALL') && (
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
+            )}
+          </button>
+        </div>
+
+        {/* Collapsible Secondary Filters */}
+        {showFilters && (
+          <div className={`grid grid-cols-1 ${isAdmin ? 'sm:grid-cols-2' : ''} gap-2.5 pt-2 border-t border-slate-100`}>
+            <div>
+              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
+                Event Type
+              </label>
+              <select
+                value={filterType}
+                onChange={(e) => setFilterType(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700"
+              >
+                <option value="ALL">All Event Types</option>
+                {availableFilterTypes.map(t => (
+                  <option key={t.value} value={t.value}>{t.label}</option>
+                ))}
+              </select>
+            </div>
+
+            {isAdmin && (
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
+                  Assigned Personnel
+                </label>
+                <select
+                  value={filterAssignee}
+                  onChange={(e) => setFilterAssignee(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700"
+                >
+                  <option value="ALL">All Team Members</option>
+                  {staffList.map(st => (
+                    <option key={st._id} value={st._id}>
+                      {st.name} ({st.role})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ─── CALENDAR VIEW ─── */}
       {viewMode === 'calendar' ? (
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-x-auto">
-          <div className="min-w-[680px]">
-          {/* Day of Week Header */}
-          <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-black uppercase text-slate-500 py-3">
-            <span>Sun</span>
-            <span>Mon</span>
-            <span>Tue</span>
-            <span>Wed</span>
-            <span>Thu</span>
-            <span>Fri</span>
-            <span>Sat</span>
-          </div>
+        <>
+          {/* MOBILE (< md): Compact Full-Width 7-Column Grid + Selected Day Agenda (Zero Horizontal Scroll) */}
+          <div className="md:hidden space-y-3">
+            <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
+              <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-[10px] font-black uppercase text-slate-500 py-2">
+                {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+                  <span key={i}>{d}</span>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 divide-x divide-y divide-slate-100">
+                {calendarDays.map((cell, idx) => {
+                  const isSelected =
+                    cell.isCurrentMonth &&
+                    selectedDayDate &&
+                    cell.date.getDate() === selectedDayDate.getDate() &&
+                    cell.date.getMonth() === selectedDayDate.getMonth() &&
+                    cell.date.getFullYear() === selectedDayDate.getFullYear();
 
-          {/* Calendar Grid */}
-          <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 min-h-[550px]">
-            {calendarDays.map((cell, idx) => (
-              <div
-                key={idx}
-                className={`p-2 min-h-[105px] flex flex-col justify-between transition-colors ${
-                  !cell.isCurrentMonth
-                    ? 'bg-slate-50/40 text-slate-300'
-                    : cell.isToday
-                    ? 'bg-rose-50/25 ring-1 ring-inset ring-rose-300'
-                    : 'bg-white hover:bg-slate-50/40'
-                }`}
-              >
-                {/* Date Header */}
-                <div className="flex items-center justify-between mb-1">
-                  <span
-                    className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full ${
-                      cell.isToday
-                        ? 'bg-rose-600 text-white font-black'
-                        : cell.isCurrentMonth
-                        ? 'text-slate-700'
-                        : 'text-slate-300'
-                    }`}
-                  >
-                    {cell.dayNumber}
-                  </span>
-                  {cell.events && cell.events.length > 0 && (
-                    <span className="text-[10px] font-bold text-slate-400 font-mono">
-                      {cell.events.length} ev
-                    </span>
-                  )}
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={!cell.isCurrentMonth}
+                      onClick={() => cell.isCurrentMonth && setSelectedDayDate(cell.date)}
+                      className={`min-h-[48px] p-1 flex flex-col items-center justify-between transition-colors ${
+                        !cell.isCurrentMonth
+                          ? 'bg-slate-50/50 text-slate-300'
+                          : isSelected
+                          ? 'bg-rose-50 ring-1 ring-inset ring-rose-500'
+                          : cell.isToday
+                          ? 'bg-amber-50/50'
+                          : 'bg-white active:bg-slate-50'
+                      }`}
+                    >
+                      <span
+                        className={`text-[11px] font-bold w-6 h-6 rounded-full inline-flex items-center justify-center ${
+                          isSelected
+                            ? 'bg-rose-600 text-white font-black'
+                            : cell.isToday
+                            ? 'bg-rose-100 text-rose-700 font-black'
+                            : cell.isCurrentMonth
+                            ? 'text-slate-800'
+                            : 'text-slate-300'
+                        }`}
+                      >
+                        {cell.dayNumber}
+                      </span>
+
+                      <div className="flex items-center justify-center gap-0.5 min-h-[8px] mt-0.5">
+                        {cell.events && cell.events.length > 0 && (
+                          <>
+                            {cell.events.slice(0, 3).map((ev, eIdx) => {
+                              const typeConfig = EVENT_TYPES.find(t => t.value === ev.eventType) || EVENT_TYPES[4];
+                              return (
+                                <span
+                                  key={eIdx}
+                                  className={`w-1.5 h-1.5 rounded-full ${typeConfig.dot || 'bg-rose-500'}`}
+                                />
+                              );
+                            })}
+                            {cell.events.length > 3 && (
+                              <span className="text-[8px] font-black text-slate-500 leading-none">+</span>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Selected Day Agenda Card */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black uppercase text-slate-400 block">Selected Day</span>
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900 truncate">
+                    {selectedDayDate.toLocaleDateString('en-IN', {
+                      weekday: 'short',
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric'
+                    })}{' '}
+                    ({selectedDayEvents.length})
+                  </h3>
                 </div>
+                {canManageEvents && (
+                  <button
+                    type="button"
+                    onClick={() => openCreateModal(selectedDayDate)}
+                    className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Here</span>
+                  </button>
+                )}
+              </div>
 
-                {/* Event Chips */}
-                <div className="space-y-1 overflow-y-auto max-h-[85px] flex-1">
-                  {cell.events?.map(ev => {
+              {selectedDayEvents.length === 0 ? (
+                <p className="text-xs text-slate-500 italic py-2">
+                  No events scheduled for this date.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {selectedDayEvents.map(ev => {
                     const typeConfig = EVENT_TYPES.find(t => t.value === ev.eventType) || EVENT_TYPES[4];
                     return (
-                      <button
-                        key={ev._id}
+                      <div
+                        key={ev._id || ev.id}
                         onClick={() => openEventDetails(ev)}
-                        className={`w-full text-left p-1.5 rounded-lg border text-[10px] font-bold truncate block transition-transform hover:scale-[1.02] cursor-pointer shadow-2xs ${typeConfig.color}`}
+                        className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2 cursor-pointer"
                       >
-                        <span className="truncate block font-black">{ev.title}</span>
-                        <span className="text-[9px] opacity-80 flex items-center gap-1 mt-0.5 truncate">
-                          <MapPin className="w-2.5 h-2.5 shrink-0" />
-                          {ev.location}
-                        </span>
-                      </button>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className={`inline-block text-[9px] font-black uppercase px-2 py-0.5 rounded-full border mb-1 ${typeConfig.color}`}>
+                              {ev.eventType}
+                            </span>
+                            <h4 className="font-bold text-slate-900 text-xs">{ev.title}</h4>
+                            <p className="text-[11px] text-slate-600 flex items-center gap-1 mt-0.5">
+                              <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
+                              <span className="truncate">{ev.location}</span>
+                            </p>
+                          </div>
+                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 shrink-0">
+                            {ev.status}
+                          </span>
+                        </div>
+                        {canManageEvents && !ev.isWorkflowEvent && (
+                          <div className="flex items-center gap-2 pt-1.5 border-t border-slate-200/70">
+                            {ev.status !== 'COMPLETED' && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); openCompleteModal(ev); }}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                              >
+                                Complete
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); openEditModal(ev); }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
-              </div>
-            ))}
+              )}
+            </div>
           </div>
+
+          {/* DESKTOP (md+): Full 7-Column Grid with Click-to-Schedule */}
+          <div className="hidden md:block bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+            <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-black uppercase text-slate-500 py-3">
+              <span>Sun</span>
+              <span>Mon</span>
+              <span>Tue</span>
+              <span>Wed</span>
+              <span>Thu</span>
+              <span>Fri</span>
+              <span>Sat</span>
+            </div>
+
+            <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 min-h-[550px]">
+              {calendarDays.map((cell, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => cell.isCurrentMonth && setSelectedDayDate(cell.date)}
+                  className={`group p-2 min-h-[105px] flex flex-col justify-between transition-colors ${
+                    !cell.isCurrentMonth
+                      ? 'bg-slate-50/40 text-slate-300'
+                      : cell.isToday
+                      ? 'bg-rose-50/25 ring-1 ring-inset ring-rose-300'
+                      : 'bg-white hover:bg-slate-50/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span
+                      className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full ${
+                        cell.isToday
+                          ? 'bg-rose-600 text-white font-black'
+                          : cell.isCurrentMonth
+                          ? 'text-slate-700'
+                          : 'text-slate-300'
+                      }`}
+                    >
+                      {cell.dayNumber}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {cell.events && cell.events.length > 0 && (
+                        <span className="text-[10px] font-bold text-slate-400 font-mono">
+                          {cell.events.length} ev
+                        </span>
+                      )}
+                      {canManageEvents && cell.isCurrentMonth && (
+                        <button
+                          type="button"
+                          title={`Schedule on ${cell.date.toLocaleDateString()}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openCreateModal(cell.date);
+                          }}
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 transition-opacity cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1 overflow-y-auto max-h-[85px] flex-1">
+                    {cell.events?.map(ev => {
+                      const typeConfig = EVENT_TYPES.find(t => t.value === ev.eventType) || EVENT_TYPES[4];
+                      return (
+                        <button
+                          key={ev._id}
+                          onClick={(e) => { e.stopPropagation(); openEventDetails(ev); }}
+                          className={`w-full text-left p-1.5 rounded-lg border text-[10px] font-bold truncate block transition-transform hover:scale-[1.02] cursor-pointer shadow-2xs ${typeConfig.color}`}
+                        >
+                          <span className="truncate block font-black">{ev.title}</span>
+                          <span className="text-[9px] opacity-80 flex items-center gap-1 mt-0.5 truncate">
+                            <MapPin className="w-2.5 h-2.5 shrink-0" />
+                            {ev.location}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        </>
       ) : (
         /* ─── LIST VIEW ─── */
         <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
@@ -805,8 +1069,8 @@ export default function MarketingCalendarPage() {
 
       {/* ─── Create Marketing Event Modal ─── */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white max-w-lg w-full rounded-2xl shadow-xl overflow-hidden p-6 space-y-4 my-8">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 backdrop-blur-sm p-0 sm:p-4">
+          <div className="bg-white max-w-lg w-full rounded-t-3xl sm:rounded-2xl shadow-xl overflow-y-auto max-h-[90vh] p-5 sm:p-6 space-y-4">
             <div className="flex justify-between items-start">
               <div>
                 <h3 className="font-bold text-slate-900 text-base">
@@ -840,7 +1104,7 @@ export default function MarketingCalendarPage() {
                     onChange={(e) => setCreateForm({ ...createForm, eventType: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800"
                   >
-                    {EVENT_TYPES.map(t => (
+                    {MARKETING_EVENT_TYPES.map(t => (
                       <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
                   </select>
