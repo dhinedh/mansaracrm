@@ -3,7 +3,7 @@ import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-do
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
 import { 
-  Home, MapPin, ShoppingBag, Package, DollarSign, Clock, 
+  Home, MapPin, ShoppingBag, Package, IndianRupee, Clock, 
   Menu, X, LogOut, User, CheckCircle2, AlertCircle, Wifi, 
   WifiOff, RefreshCw, ChevronRight, ChevronDown, FileText, BarChart3, HelpCircle,
   TrendingUp, Award, Tag, Smartphone, Receipt, ShieldAlert, Calendar, Navigation, Search
@@ -30,9 +30,9 @@ export default function SalespersonLayout() {
   const [menuSearch, setMenuSearch] = useState('');
 
   const isDashboard = location.pathname === '/sales/dashboard' || location.pathname === '/sales';
-  const isBillingActive = location.pathname === '/sales/orders' || location.pathname === '/sales/pricing' || location.pathname === '/sales/quotations' || location.pathname === '/sales/amendments';
-  const isProductStockActive = location.pathname === '/sales/catalogue' || location.pathname === '/sales/stock' || location.pathname === '/sales/schemes';
-  const isSummaryActive = location.pathname === '/sales/dar' || location.pathname === '/sales/performance' || location.pathname === '/sales/collections' || location.pathname === '/sales/follow-ups';
+  const isBeatActive = location.pathname === '/sales/beat';
+  const isCheckInActive = location.pathname === '/sales/checkin' || location.pathname === '/sales/visits' || location.pathname.startsWith('/sales/store-visit');
+  const isOrdersActive = location.pathname === '/sales/orders' || location.pathname === '/sales/quotations' || location.pathname === '/sales/tracking' || location.pathname === '/sales/amendments';
 
   // Monitor network connectivity
   useEffect(() => {
@@ -237,7 +237,7 @@ export default function SalespersonLayout() {
       title: 'B. Products & Pricing',
       items: [
         { name: 'Product Catalogue', path: '/sales/catalogue', icon: Package },
-        { name: 'Price Simulator', path: '/sales/pricing', icon: DollarSign },
+        { name: 'Price Simulator', path: '/sales/pricing', icon: IndianRupee },
         { name: 'Trade Schemes', path: '/sales/schemes', icon: Tag },
         { name: 'Stock Availability', path: '/sales/stock', icon: ShoppingBag },
       ]
@@ -263,7 +263,7 @@ export default function SalespersonLayout() {
     {
       title: 'D. Collections & Follow-Ups',
       items: [
-        { name: 'Payment Collections', path: '/sales/collections', icon: DollarSign },
+        { name: 'Payment Collections', path: '/sales/collections', icon: IndianRupee },
         { name: 'Follow-Up Tasks', path: '/sales/follow-ups', icon: Clock },
         { name: 'Daily Activity (DAR)', path: '/sales/dar', icon: FileText, badge: 'Report' },
       ]
@@ -473,52 +473,52 @@ export default function SalespersonLayout() {
           <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Home</span>
         </Link>
 
-        {/* 2. Invoice Billing (Price Simulator) */}
+        {/* 2. Beat */}
         <Link
-          to="/sales/pricing"
+          to="/sales/beat"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
-            isBillingActive
+            isBeatActive
               ? 'text-amber-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
-          <div className={`p-1 rounded-lg transition-colors ${isBillingActive ? 'bg-amber-50 text-amber-600' : ''}`}>
-            <Receipt className="w-5 h-5" />
+          <div className={`p-1 rounded-lg transition-colors ${isBeatActive ? 'bg-amber-50 text-amber-600' : ''}`}>
+            <Navigation className="w-5 h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Invoice Billing</span>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Beat</span>
         </Link>
 
-        {/* 3. Product & Stock */}
+        {/* 3. Check-In */}
         <Link
-          to="/sales/catalogue"
+          to="/sales/checkin"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
-            isProductStockActive
+            isCheckInActive
               ? 'text-amber-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
-          <div className={`p-1 rounded-lg transition-colors ${isProductStockActive ? 'bg-amber-50 text-amber-600' : ''}`}>
+          <div className={`p-1 rounded-lg transition-colors ${isCheckInActive ? 'bg-amber-50 text-amber-600' : ''}`}>
+            <MapPin className="w-5 h-5" />
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Check-In</span>
+        </Link>
+
+        {/* 4. Orders */}
+        <Link
+          to="/sales/orders"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+            isOrdersActive
+              ? 'text-amber-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors ${isOrdersActive ? 'bg-amber-50 text-amber-600' : ''}`}>
             <ShoppingBag className="w-5 h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Product & Stock</span>
-        </Link>
-
-        {/* 4. Report */}
-        <Link
-          to="/sales/dar"
-          onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
-            isSummaryActive
-              ? 'text-amber-600 font-bold'
-              : 'text-slate-500 hover:text-slate-800 font-medium'
-          }`}
-        >
-          <div className={`p-1 rounded-lg transition-colors ${isSummaryActive ? 'bg-amber-50 text-amber-600' : ''}`}>
-            <BarChart3 className="w-5 h-5" />
-          </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Report</span>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Orders</span>
         </Link>
 
         {/* 5. Menu */}
