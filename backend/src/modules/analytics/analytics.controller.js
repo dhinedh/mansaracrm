@@ -1156,7 +1156,7 @@ exports.getExecutiveSummary = async (req, res, next) => {
       safeFind(Expense, { date: { $gte: start, $lte: end } }, 'title category amount date notes', { date: -1 }, 100),
       safeFind(OfferDistribution, dateFilter, 'title quantity unitCost createdAt', { createdAt: -1 }, 30),
       safeCount(Lead, dateFilter),
-      safeCount(Visit, dateFilter),
+      safeCount(Visit, { ...dateFilter, isRevisit: { $ne: true } }),
       safeFind(ComplaintTicket, {}, 'ticketNo subject category priority status createdAt', { createdAt: -1 }, 20),
       safeCount(ComplaintTicket, { status: { $in: ['OPEN', 'IN_PROGRESS'] } }),
       safeCount(ComplaintTicket, dateFilter),

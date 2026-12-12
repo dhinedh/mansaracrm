@@ -11,6 +11,7 @@ import {
   Banknote, Smartphone, Building, Target
 } from 'lucide-react';
 import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
+import RevisitReasonModal from '../../components/RevisitReasonModal';
 
 export default function SalesVisitsPage() {
   const [searchParams] = useSearchParams();
@@ -46,6 +47,8 @@ export default function SalesVisitsPage() {
   const [pendingStoreForCheckIn, setPendingStoreForCheckIn] = useState(null); // When store is chosen, prompt for purpose
   const [purposeModalOpen, setPurposeModalOpen] = useState(false);
   const [selectedHistoryVisit, setSelectedHistoryVisit] = useState(null);
+  const [revisitModalStore, setRevisitModalStore] = useState(null);
+  const [revisitSubmitting, setRevisitSubmitting] = useState(false);
 
   // Initial Visit Page & Outcome State
   const [initialDescription, setInitialDescription] = useState('');
@@ -159,7 +162,6 @@ export default function SalesVisitsPage() {
   const [newShopGstPincode, setNewShopGstPincode] = useState('');
   const [gstLookupLoading, setGstLookupLoading] = useState(false);
   const [gstLookupStatus, setGstLookupStatus] = useState('');
-  const [newShopGstStatus, setNewShopGstStatus] = useState('');
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showGstSection, setShowGstSection] = useState(false);
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
@@ -641,18 +643,39 @@ export default function SalesVisitsPage() {
   };
 
   // User taps store to check in -> Direct 1-tap GPS check-in (auto-resolves Initial Visit vs Routine Beat)
-  const handleSelectStoreForCheckIn = async (shop) => {
+  const handleSelectStoreForCheckIn = async (shop, revisitOpts = null) => {
     if (!shop) return;
+    const isRevisit = Boolean(revisitOpts?.isRevisit);
+    const revisitReason = revisitOpts?.revisitReason || '';
+    if (isRevisit) setRevisitSubmitting(true);
     try {
+      let lat = currentCoords?.latitude;
+      let lng = currentCoords?.longitude;
+      if ((!lat || !lng) && navigator.geolocation) {
+        try {
+          const pos = await new Promise((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 5000 })
+          );
+          lat = pos.coords.latitude;
+          lng = pos.coords.longitude;
+        } catch (e) {}
+      }
+
       const payload = {
         storeId: shop._id,
         dealerId: shop.dealerId?._id || shop.dealerId,
         visitorName: 'Sales Representative',
         purpose: 'AUTO',
-        latitude: currentCoords?.latitude || 13.0827,
-        longitude: currentCoords?.longitude || 80.2707,
-        remarks: `Live GPS Check-In from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
+        latitude: lat || 13.0827,
+        longitude: lng || 80.2707,
+        remarks: isRevisit
+          ? `Unexpected Same-Day Revisit at ${shop.name}: ${revisitReason}`
+          : `Live GPS Check-In from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
       };
+      if (isRevisit) {
+        payload.isRevisit = true;
+        payload.revisitReason = revisitReason;
+      }
 
       const res = await axios.post('/field-sales/visits/check-in', payload);
       if (res.data?.success) {
@@ -668,6 +691,7 @@ export default function SalesVisitsPage() {
         setActiveVisitRecord(visit);
         setActiveShopWindow(shop);
         setPendingStoreForCheckIn(null);
+        setRevisitModalStore(null);
         setSmartCheckInModalOpen(false);
         setPurposeModalOpen(false);
         sessionStorage.removeItem('mansara_pending_checkin_store');
@@ -678,16 +702,14 @@ export default function SalesVisitsPage() {
       }
     } catch (err) {
       const errData = err.response?.data;
-      if (errData?.code === 'ALREADY_VISITED_TODAY') {
+      if (errData?.code === 'ALREADY_VISITED_TODAY' && !isRevisit) {
         await fetchVisits();
-        if (window.confirm(`${errData.message}\n\nOpen ${shop.name} Orders & Stock now?`)) {
-          navigate(`/sales/store-visit/${shop._id || shop.id}`, {
-            state: { store: shop, viewOnly: true }
-          });
-        }
+        setRevisitModalStore(shop);
         return;
       }
       alert(errData?.message || 'Check-in failed');
+    } finally {
+      if (isRevisit) setRevisitSubmitting(false);
     }
   };
 
@@ -766,11 +788,7 @@ export default function SalesVisitsPage() {
         setOutOfRadiusInfo({ ...errData, targetStore: shop, purpose: finalPurpose });
       } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
         await fetchVisits();
-        if (window.confirm(`${errData.message}\n\nOpen ${shop.name} Orders & Stock now?`)) {
-          navigate(`/sales/store-visit/${shop._id || shop.id}`, {
-            state: { store: shop, viewOnly: true }
-          });
-        }
+        setRevisitModalStore(shop);
       } else {
         alert(errData?.message || err.message || 'Check-in failed');
       }
@@ -823,7 +841,6 @@ export default function SalesVisitsPage() {
     setNewShopGstState('');
     setNewShopGstPincode('');
     setGstLookupStatus('');
-    setNewShopGstStatus('');
     setShowMoreOptions(false);
     setShowGstSection(false);
     setSmartCheckInModalOpen(false);
@@ -1854,11 +1871,11 @@ export default function SalesVisitsPage() {
                         </button>
                       </>
                     ) : (
-                      <div className="flex items-center gap-2 w-full">
+                      <div className="flex items-center gap-2 w-full flex-wrap">
                         <button
                           type="button"
                           onClick={() => navigate(`/sales/store-visit/${shop._id || shop.id}`, {
-                            state: { store: shop, viewOnly: true }
+                            state: { store: shop, viewOnly: true, alreadyVisitedToday: Boolean(visitInfo.completedToday) }
                           })}
                           className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
                           title="View Orders and Stock Tracking without check-in"
@@ -1866,29 +1883,33 @@ export default function SalesVisitsPage() {
                           <Eye className="w-3.5 h-3.5 text-amber-600" />
                           <span>Orders & Stock</span>
                         </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(visitInfo.completedToday)}
-                          onClick={() => !visitInfo.completedToday && handleCheckInToShop(shop, visitInfo.purpose)}
-                          title={visitInfo.completedToday ? 'Already visited today. Use Orders & Stock to book orders or collect payments.' : 'Check in at this store'}
-                          className={`flex-1 font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs ${
-                            visitInfo.completedToday
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-not-allowed'
-                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer active:scale-95'
-                          }`}
-                        >
-                          {visitInfo.completedToday ? (
-                            <>
+                        {visitInfo.completedToday ? (
+                          <>
+                            <span className="px-2.5 py-2.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black flex items-center justify-center gap-1">
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Visited Today</span>
-                            </>
-                          ) : (
-                            <>
-                              <Navigation className="w-3.5 h-3.5" />
-                              <span>GPS Check-In</span>
-                            </>
-                          )}
-                        </button>
+                              <span>Visited ✓</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setRevisitModalStore(shop)}
+                              title="Unexpected revisit at this shop today (does not increase visit count)"
+                              className="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-xs"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Revisit</span>
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleCheckInToShop(shop, visitInfo.purpose)}
+                            title="Check in at this store"
+                            className="flex-1 font-black py-2.5 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-xs bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer active:scale-95"
+                          >
+                            <Navigation className="w-3.5 h-3.5" />
+                            <span>GPS Check-In</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2613,7 +2634,6 @@ export default function SalesVisitsPage() {
                           if (d.gstCity) setNewShopGstCity(d.gstCity);
                           if (d.gstState || d.state) setNewShopGstState(d.gstState || d.state);
                           if (d.gstPincode) setNewShopGstPincode(d.gstPincode);
-                          setNewShopGstStatus(d.gstStatus || '');
                           if (d.gstAddress) {
                             setNewShopGstAddress(d.gstAddress);
                             const biz = d.tradeName || d.legalName;
@@ -2652,33 +2672,6 @@ export default function SalesVisitsPage() {
                       )}
                     </div>
                   </div>
-                  {(newShopGstStatus || newShopGstLegalName) && (
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {newShopGstStatus && (
-                          <span className={`px-2 py-0.5 rounded-full font-black uppercase border ${
-                            /active/i.test(newShopGstStatus)
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                          }`}>
-                            {newShopGstStatus}
-                          </span>
-                        )}
-                        {newShopGstLegalName && (
-                          <span className="font-bold text-slate-700 truncate">{newShopGstLegalName}</span>
-                        )}
-                      </div>
-                      {newShopGstLegalName && !newShopName.trim() && (
-                        <button
-                          type="button"
-                          onClick={() => setNewShopName(newShopGstLegalName)}
-                          className="text-amber-800 font-bold hover:underline shrink-0 cursor-pointer"
-                        >
-                          Use as Shop Name
-                        </button>
-                      )}
-                    </div>
-                  )}
                   {gstLookupStatus && (
                     <p className="text-[11px] font-semibold text-amber-900">{gstLookupStatus}</p>
                   )}
@@ -3264,6 +3257,13 @@ export default function SalesVisitsPage() {
           </div>
         </div>
       )}
+      <RevisitReasonModal
+        open={Boolean(revisitModalStore)}
+        storeName={revisitModalStore?.name}
+        loading={revisitSubmitting}
+        onClose={() => !revisitSubmitting && setRevisitModalStore(null)}
+        onConfirm={(reason) => handleSelectStoreForCheckIn(revisitModalStore, { isRevisit: true, revisitReason: reason })}
+      />
     </div>
   );
 }

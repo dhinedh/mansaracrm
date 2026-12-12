@@ -16,9 +16,11 @@ import {
   Calendar,
   Phone,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  RotateCcw
 } from 'lucide-react';
 import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
+import RevisitReasonModal from '../../components/RevisitReasonModal';
 
 // Helper to verify coordinates are within India operating territory (~6.5-37.5 N, ~68.0-98.0 E)
 // Tamil Nadu core operating region: ~8.0-13.5 N, ~76.0-80.5 E
@@ -81,6 +83,7 @@ export default function SalesGpsCheckInPage() {
   const [pendingStoreForCheckIn, setPendingStoreForCheckIn] = useState(null);
   const [selectedPurposes, setSelectedPurposes] = useState([]);
   const [checkInSubmitting, setCheckInSubmitting] = useState(false);
+  const [revisitModalStore, setRevisitModalStore] = useState(null);
 
   // Register New Shop Lead Form State
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
@@ -101,7 +104,6 @@ export default function SalesGpsCheckInPage() {
   const [newShopGstPincode, setNewShopGstPincode] = useState('');
   const [gstLookupLoading, setGstLookupLoading] = useState(false);
   const [gstLookupStatus, setGstLookupStatus] = useState('');
-  const [newShopGstStatus, setNewShopGstStatus] = useState('');
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showGstSection, setShowGstSection] = useState(false);
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
@@ -356,8 +358,10 @@ export default function SalesGpsCheckInPage() {
   };
 
   // Check-In handler -> Direct 1-tap GPS check-in (auto-resolves Initial Visit vs Routine Beat)
-  const handleStartCheckIn = async (shop, isNewStore = false) => {
+  const handleStartCheckIn = async (shop, isNewStore = false, revisitOpts = null) => {
     if (!shop) return;
+    const isRevisit = Boolean(revisitOpts?.isRevisit);
+    const revisitReason = revisitOpts?.revisitReason || '';
     setCheckInSubmitting(true);
     try {
       const payload = {
@@ -368,8 +372,14 @@ export default function SalesGpsCheckInPage() {
         isNewStore,
         latitude: currentCoords?.latitude || 11.9401,
         longitude: currentCoords?.longitude || 79.4861,
-        remarks: `Live GPS Check-In from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
+        remarks: isRevisit
+          ? `Unexpected Same-Day Revisit at ${shop.name}: ${revisitReason}`
+          : `Live GPS Check-In from ${geoAddress?.street || geoAddress?.city || 'Field App'}`
       };
+      if (isRevisit) {
+        payload.isRevisit = true;
+        payload.revisitReason = revisitReason;
+      }
 
       const res = await axios.post('/field-sales/visits/check-in', payload);
       if (res.data?.success) {
@@ -381,6 +391,7 @@ export default function SalesGpsCheckInPage() {
           purpose: resolvedPurpose,
           startedAt: new Date().toISOString()
         };
+        setRevisitModalStore(null);
         localStorage.setItem('mansara_active_visit', JSON.stringify(activeData));
         sessionStorage.removeItem('mansara_pending_checkin_store');
 
@@ -399,13 +410,9 @@ export default function SalesGpsCheckInPage() {
           ? `\n\nNearest store in your radius: ${errData.nearestStore.name} (${errData.nearestStore.distanceMeters}m away)`
           : '';
         alert(`${errData.message}${nearestHint}`);
-      } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
+      } else if (errData?.code === 'ALREADY_VISITED_TODAY' && !isRevisit) {
         fetchVisitedTodayStores();
-        if (window.confirm(`${errData.message}\n\nOpen ${shop.name} Orders & Stock now?`)) {
-          navigate(`/sales/store-visit/${shop._id || shop.id}`, {
-            state: { store: shop, viewOnly: true }
-          });
-        }
+        setRevisitModalStore(shop);
       } else {
         alert(errData?.message || 'Check-in failed');
       }
@@ -534,7 +541,6 @@ export default function SalesGpsCheckInPage() {
     setNewShopGstState('');
     setNewShopGstPincode('');
     setGstLookupStatus('');
-    setNewShopGstStatus('');
     setShowMoreOptions(false);
     setShowGstSection(false);
     setRegisterModalOpen(true);
@@ -584,7 +590,6 @@ export default function SalesGpsCheckInPage() {
     if (d.gstCity) setNewShopGstCity(d.gstCity);
     if (d.gstState || d.state) setNewShopGstState(d.gstState || d.state);
     if (d.gstPincode) setNewShopGstPincode(d.gstPincode);
-    setNewShopGstStatus(d.gstStatus || '');
     if (d.gstAddress) {
       setNewShopGstAddress(d.gstAddress);
       const biz = d.tradeName || d.legalName;
@@ -762,14 +767,26 @@ export default function SalesGpsCheckInPage() {
                 </div>
 
                 {isVisitedToday ? (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/sales/store-visit/${shop._id || shop.id}`, { state: { store: shop, viewOnly: true } })}
-                    className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-black px-4 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shrink-0"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Visited Today • Orders &amp; Stock</span>
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/sales/store-visit/${shop._id || shop.id}`, { state: { store: shop, viewOnly: true, alreadyVisitedToday: true } })}
+                      className="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-black px-3 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Orders &amp; Stock</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={checkInSubmitting}
+                      onClick={() => setRevisitModalStore(shop)}
+                      title="Re-open shop for an unexpected same-day revisit without increasing visit count"
+                      className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-3.5 py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Revisit</span>
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -1261,34 +1278,6 @@ export default function SalesGpsCheckInPage() {
                     </div>
                   </div>
 
-                  {(newShopGstStatus || newShopGstLegalName) && (
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {newShopGstStatus && (
-                          <span className={`px-2 py-0.5 rounded-full font-black uppercase border ${
-                            /active/i.test(newShopGstStatus)
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-rose-50 text-rose-700 border-rose-200'
-                          }`}>
-                            {newShopGstStatus}
-                          </span>
-                        )}
-                        {newShopGstLegalName && (
-                          <span className="font-bold text-slate-700 truncate">{newShopGstLegalName}</span>
-                        )}
-                      </div>
-                      {newShopGstLegalName && !newShopName.trim() && (
-                        <button
-                          type="button"
-                          onClick={() => setNewShopName(newShopGstLegalName)}
-                          className="text-amber-800 font-bold hover:underline shrink-0 cursor-pointer"
-                        >
-                          Use as Shop Name
-                        </button>
-                      )}
-                    </div>
-                  )}
-
                   {gstLookupStatus && (
                     <p className="text-[11px] font-semibold text-amber-900">{gstLookupStatus}</p>
                   )}
@@ -1328,6 +1317,14 @@ export default function SalesGpsCheckInPage() {
           </div>
         </div>
       )}
+
+      <RevisitReasonModal
+        open={Boolean(revisitModalStore)}
+        storeName={revisitModalStore?.name}
+        loading={checkInSubmitting}
+        onClose={() => !checkInSubmitting && setRevisitModalStore(null)}
+        onConfirm={(reason) => handleStartCheckIn(revisitModalStore, false, { isRevisit: true, revisitReason: reason })}
+      />
     </div>
   );
 }

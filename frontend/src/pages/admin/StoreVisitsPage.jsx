@@ -1288,6 +1288,11 @@ export default function StoreVisitsPage() {
                               Auto Check-Out
                             </span>
                           )}
+                          {visit.isRevisit && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-100 text-amber-800 border border-amber-200">
+                              Revisit • No Count +
+                            </span>
+                          )}
                         </div>
 
                         <div className="text-[11px] text-slate-500 mt-1 space-y-0.5">
@@ -1316,6 +1321,11 @@ export default function StoreVisitsPage() {
                         <div className="font-semibold text-slate-800 text-xs mt-1">
                           {visit.purpose}
                         </div>
+                        {visit.isRevisit && visit.revisitReason && (
+                          <div className="text-[11px] font-semibold text-amber-800 mt-0.5" title={visit.revisitReason}>
+                            Revisit Reason: {visit.revisitReason}
+                          </div>
+                        )}
                         {visit.remarks && (
                           <div className="text-[11px] text-slate-400 truncate max-w-xs" title={visit.remarks}>
                             "{visit.remarks}"
