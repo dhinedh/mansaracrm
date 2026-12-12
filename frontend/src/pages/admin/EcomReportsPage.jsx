@@ -23,7 +23,7 @@ const downloadCsv = (headers, rows, fileName) => {
 export default function EcomReportsPage() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('orders'); // orders | products | customers
-  const [timeRange, setTimeRange] = useState('30');
+  const [timeRange, setTimeRange] = useState('365');
   const [stats, setStats] = useState({ totalRevenue: 0, totalOrders: 0, avgOrderValue: 0, totalCustomers: 0 });
   const [orders, setOrders] = useState([]);
   const [topProducts, setTopProducts] = useState([]);
@@ -34,13 +34,14 @@ export default function EcomReportsPage() {
 
   const fetchAll = async () => {
     setLoading(true);
+    const periodParam = timeRange === 'all' ? 'all' : `${timeRange}days`;
     try {
       const [statsRes, ordersRes, prodRes, custRes, salesRes] = await Promise.all([
-        axios.get('/stats').catch(() => ({ data: {} })),
-        axios.get('/orders?limit=200').catch(() => axios.get('/ecom/orders').catch(() => ({ data: { orders: [] } }))),
-        axios.get('/stats/products?limit=10').catch(() => ({ data: [] })),
-        axios.get('/stats/customers?limit=10').catch(() => ({ data: [] })),
-        axios.get(`/stats/sales?period=${timeRange}days`).catch(() => ({ data: [] })),
+        axios.get(`/stats?period=${periodParam}`).catch(() => ({ data: {} })),
+        axios.get(`/ecom/orders?period=${periodParam}&limit=200`).catch(() => ({ data: { orders: [] } })),
+        axios.get(`/stats/products?limit=10&period=${periodParam}`).catch(() => ({ data: [] })),
+        axios.get(`/stats/customers?limit=10&period=${periodParam}`).catch(() => ({ data: [] })),
+        axios.get(`/stats/sales?period=${timeRange === 'all' ? '365days' : periodParam}`).catch(() => ({ data: [] })),
       ]);
 
       const statsData = statsRes.data || {};
@@ -66,16 +67,24 @@ export default function EcomReportsPage() {
     }
   };
 
+  const resolveOrderCustomerName = (o) =>
+    o.user?.name ||
+    o.shippingAddress?.name ||
+    [o.deliveryAddress?.firstName, o.deliveryAddress?.lastName].filter(Boolean).join(' ') ||
+    'Guest';
+
+  const resolveOrderStatus = (o) => o.orderStatus || o.status || 'Ordered';
+
   const exportOrders = () => {
     const h = ['Date', 'Order ID', 'Customer', 'Email', 'Items', 'Total (₹)', 'Status', 'Payment'];
     const rows = orders.map(o => [
-      new Date(o.createdAt).toLocaleDateString(),
-      o._id || o.id,
-      o.user?.name || o.shippingAddress?.name || 'Guest',
+      new Date(o.createdAt || o.date).toLocaleDateString(),
+      o.orderId || o._id || o.id,
+      resolveOrderCustomerName(o),
       o.user?.email || '—',
       o.items?.length || 0,
       o.totalAmount || o.total || 0,
-      o.status,
+      resolveOrderStatus(o),
       o.paymentMethod || '—',
     ]);
     downloadCsv(h, rows, 'ecom_orders');
@@ -129,6 +138,7 @@ export default function EcomReportsPage() {
               <option value="30">Last 30 days</option>
               <option value="90">Last 3 months</option>
               <option value="365">Last 1 year</option>
+              <option value="all">All Time</option>
             </select>
           </div>
           <button onClick={fetchAll}
@@ -212,23 +222,27 @@ export default function EcomReportsPage() {
                       <tr><td colSpan="7" className="p-8 text-center text-slate-400 italic">No orders found</td></tr>
                     ) : (
                       orders.slice(0, 50).map(o => {
+                        const statusText = resolveOrderStatus(o);
                         const statusColors = {
                           delivered: 'bg-emerald-50 text-emerald-700',
                           processing: 'bg-blue-50 text-blue-700',
                           shipped: 'bg-purple-50 text-purple-700',
                           cancelled: 'bg-rose-50 text-rose-700',
+                          ordered: 'bg-amber-50 text-amber-700',
                           pending: 'bg-amber-50 text-amber-700',
+                          closed: 'bg-slate-100 text-slate-700',
                         };
-                        const sc = statusColors[(o.status || '').toLowerCase()] || 'bg-slate-100 text-slate-600';
+                        const sc = statusColors[statusText.toLowerCase()] || 'bg-slate-100 text-slate-600';
+                        const orderCode = o.orderId || `#${String(o._id || o.id || '').slice(-8).toUpperCase()}`;
                         return (
                           <tr key={o._id || o.id} className="hover:bg-slate-50/30">
-                            <td className="p-3 px-4 text-slate-400">{new Date(o.createdAt).toLocaleDateString()}</td>
-                            <td className="p-3 font-mono text-[10px] text-slate-600">#{(o._id || o.id || '').slice(-8).toUpperCase()}</td>
-                            <td className="p-3 font-bold text-slate-800">{o.user?.name || o.shippingAddress?.name || 'Guest'}</td>
+                            <td className="p-3 px-4 text-slate-400">{new Date(o.createdAt || o.date).toLocaleDateString()}</td>
+                            <td className="p-3 font-mono text-[10px] text-slate-600">{orderCode}</td>
+                            <td className="p-3 font-bold text-slate-800">{resolveOrderCustomerName(o)}</td>
                             <td className="p-3 text-center">{o.items?.length || 0}</td>
                             <td className="p-3 text-right font-black text-slate-800">₹{(o.totalAmount || o.total || 0).toLocaleString('en-IN')}</td>
                             <td className="p-3 text-center">
-                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${sc}`}>{o.status}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${sc}`}>{statusText}</span>
                             </td>
                             <td className="p-3 text-center text-slate-500">{o.paymentMethod || '—'}</td>
                           </tr>

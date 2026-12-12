@@ -21,10 +21,23 @@ const User = mongoose.model('User');
 
 exports.getOrders = async (req, res, next) => {
   try {
-    const orders = await Order.find()
+    const query = {};
+    const periodStr = req.query.period;
+    if (periodStr && String(periodStr).toLowerCase() !== 'all') {
+      const m = String(periodStr).match(/\d+/);
+      const days = m ? parseInt(m[0], 10) : 0;
+      if (days > 0) {
+        const startDate = new Date();
+        startDate.setDate(startDate.getDate() - days);
+        query.createdAt = { $gte: startDate };
+      }
+    }
+    const limit = Math.min(parseInt(req.query.limit, 10) || 500, 1000);
+    const orders = await Order.find(query)
       .populate('user', 'name email phone whatsapp')
       .populate('items.product', 'name price imageUrl sku')
       .sort({ createdAt: -1 })
+      .limit(limit)
       .lean();
     res.json({ success: true, orders });
   } catch (error) {

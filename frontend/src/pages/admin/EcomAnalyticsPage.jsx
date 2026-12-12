@@ -86,7 +86,7 @@ function DonutChart({ data, valueKey, nameKey }) {
 
 export default function EcomAnalyticsPage() {
   const [loading, setLoading] = useState(false);
-  const [timeRange, setTimeRange] = useState('30');
+  const [timeRange, setTimeRange] = useState('365');
   const [stats, setStats] = useState({ totalRevenue: 0, totalOrders: 0, avgOrderValue: 0, totalCustomers: 0 });
   const [salesData, setSalesData] = useState([]);
   const [categoryData, setCategoryData] = useState([]);
@@ -115,13 +115,14 @@ export default function EcomAnalyticsPage() {
   const fetchAll = async () => {
     setLoading(true);
     setError('');
+    const periodParam = timeRange === 'all' ? 'all' : `${timeRange}days`;
     try {
       const [statsD, salesD, prodD, catD, payD, stockD, inactiveD, slowD] = await Promise.all([
-        axios.get('/stats').then(r => r.data).catch(() => null),
-        axios.get(`/stats/sales?period=${timeRange}days`).then(r => r.data).catch(() => []),
-        axios.get('/stats/products?limit=5').then(r => r.data).catch(() => []),
-        axios.get('/stats/categories').then(r => r.data).catch(() => []),
-        axios.get('/stats/payment-methods').then(r => r.data).catch(() => []),
+        axios.get(`/stats?period=${periodParam}`).then(r => r.data).catch(() => null),
+        axios.get(`/stats/sales?period=${timeRange === 'all' ? '365days' : periodParam}`).then(r => r.data).catch(() => []),
+        axios.get(`/stats/products?limit=5&period=${periodParam}`).then(r => r.data).catch(() => []),
+        axios.get(`/stats/categories?period=${periodParam}`).then(r => r.data).catch(() => []),
+        axios.get(`/stats/payment-methods?period=${periodParam}`).then(r => r.data).catch(() => []),
         axios.get('/stats/stock-health').then(r => r.data).catch(() => ({ inStock: 0, lowStock: 0, outOfStock: 0 })),
         axios.get('/stats/insights/inactive-customers').then(r => r.data).catch(() => []),
         axios.get('/stats/insights/slow-moving').then(r => r.data).catch(() => []),
@@ -175,6 +176,7 @@ export default function EcomAnalyticsPage() {
               <option value="30">Last 30 days</option>
               <option value="90">Last 3 months</option>
               <option value="365">Last 1 year</option>
+              <option value="all">All Time</option>
             </select>
           </div>
           <button onClick={fetchAll}

@@ -10,12 +10,23 @@ const getModel = (name) => {
   }
 };
 
+const getPeriodMatch = (periodStr) => {
+  if (!periodStr || String(periodStr).toLowerCase() === 'all') return {};
+  const daysMatch = String(periodStr).match(/\d+/);
+  const days = daysMatch ? parseInt(daysMatch[0], 10) : 0;
+  if (!days) return {};
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+  return { createdAt: { $gte: startDate } };
+};
+
 // 1. Overview KPIs (/api/stats)
 exports.getOverviewStats = async (req, res, next) => {
   try {
     const Order = getModel('Order');
     const User = getModel('User');
-    const Product = getModel('Product');
+    const periodMatch = getPeriodMatch(req.query.period);
+    const activeOrderMatch = { orderStatus: { $ne: 'Cancelled' }, ...periodMatch };
 
     let totalRevenue = 0;
     let totalOrders = 0;
@@ -23,7 +34,7 @@ exports.getOverviewStats = async (req, res, next) => {
 
     if (Order) {
       const revAgg = await Order.aggregate([
-        { $match: { orderStatus: { $ne: 'Cancelled' } } },
+        { $match: activeOrderMatch },
         { $group: { _id: null, totalRev: { $sum: '$total' }, count: { $sum: 1 } } }
       ]);
       if (revAgg.length > 0) {
@@ -31,12 +42,12 @@ exports.getOverviewStats = async (req, res, next) => {
         totalOrders = revAgg[0].count || 0;
       }
 
-      const distinctUsers = await Order.distinct('user', { orderStatus: { $ne: 'Cancelled' } });
+      const distinctUsers = await Order.distinct('user', activeOrderMatch);
       totalCustomers = distinctUsers ? distinctUsers.length : 0;
     }
 
     if (totalCustomers === 0 && User) {
-      totalCustomers = await User.countDocuments({ role: { $in: ['CUSTOMER', 'DEALER', 'USER'] } });
+      totalCustomers = await User.countDocuments({ role: { $in: ['CUSTOMER', 'USER', 'user'] } });
     }
 
     const avgOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
@@ -115,12 +126,13 @@ exports.getTopProducts = async (req, res, next) => {
     const Order = getModel('Order');
     const Product = getModel('Product');
     const limit = parseInt(req.query.limit, 10) || 10;
+    const periodMatch = getPeriodMatch(req.query.period);
 
     let topProducts = [];
 
     if (Order) {
       topProducts = await Order.aggregate([
-        { $match: { orderStatus: { $ne: 'Cancelled' } } },
+        { $match: { orderStatus: { $ne: 'Cancelled' }, ...periodMatch } },
         { $unwind: '$items' },
         {
           $group: {
@@ -163,12 +175,13 @@ exports.getTopCustomers = async (req, res, next) => {
     const Order = getModel('Order');
     const User = getModel('User');
     const limit = parseInt(req.query.limit, 10) || 10;
+    const periodMatch = getPeriodMatch(req.query.period);
 
     let topCustomers = [];
 
     if (Order) {
       topCustomers = await Order.aggregate([
-        { $match: { orderStatus: { $ne: 'Cancelled' } } },
+        { $match: { orderStatus: { $ne: 'Cancelled' }, ...periodMatch } },
         {
           $group: {
             _id: '$user',
@@ -213,12 +226,13 @@ exports.getCategoriesStats = async (req, res, next) => {
   try {
     const Order = getModel('Order');
     const Product = getModel('Product');
+    const periodMatch = getPeriodMatch(req.query.period);
 
     let categories = [];
 
     if (Order) {
       categories = await Order.aggregate([
-        { $match: { orderStatus: { $ne: 'Cancelled' } } },
+        { $match: { orderStatus: { $ne: 'Cancelled' }, ...periodMatch } },
         { $unwind: '$items' },
         {
           $lookup: {
@@ -264,11 +278,12 @@ exports.getCategoriesStats = async (req, res, next) => {
 exports.getPaymentMethodsStats = async (req, res, next) => {
   try {
     const Order = getModel('Order');
+    const periodMatch = getPeriodMatch(req.query.period);
 
     let paymentData = [];
     if (Order) {
       paymentData = await Order.aggregate([
-        { $match: { orderStatus: { $ne: 'Cancelled' } } },
+        { $match: { orderStatus: { $ne: 'Cancelled' }, ...periodMatch } },
         {
           $group: {
             _id: { $ifNull: ['$paymentMethod', 'Cash on Delivery'] },
