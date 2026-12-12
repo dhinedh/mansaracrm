@@ -717,13 +717,17 @@ export default function MaterialIssuePage() {
                     <th className="py-3 px-4">Target Product & Process</th>
                     <th className="py-3 px-4">Current Yield / Qty</th>
                     <th className="py-3 px-4">Processing Floor</th>
+                    <th className="py-3 px-4">Days Taken</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4">Notes / Scrap</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {filteredWip.map((item) => (
+                  {filteredWip.map((item) => {
+                    const startDt = new Date(item.createdAt || item.inwardTime || Date.now());
+                    const daysTaken = Math.max(1, Math.ceil((Date.now() - startDt.getTime()) / 86400000));
+                    return (
                     <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-3 px-4">
                         <span className="font-mono font-bold text-slate-900 block">{item.batchId}</span>
@@ -739,6 +743,11 @@ export default function MaterialIssuePage() {
                       </td>
                       <td className="py-3 px-4 text-slate-500 text-[11px]">
                         {item.storageLocation || 'Processing Floor, Unit 1'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-bold text-[10px] whitespace-nowrap">
+                          {daysTaken} {daysTaken === 1 ? 'Day' : 'Days'}
+                        </span>
                       </td>
                       <td className="py-3 px-4">
                         <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-bold text-[10px] uppercase">
@@ -764,7 +773,8 @@ export default function MaterialIssuePage() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

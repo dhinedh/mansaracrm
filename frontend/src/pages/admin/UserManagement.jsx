@@ -361,6 +361,45 @@ export default function UserManagement() {
         </>
       )}
 
+      {/* Role Privilege Matrix */}
+      <div className="bg-white border border-slate-150 rounded-2xl shadow-sm p-5 space-y-3">
+        <div>
+          <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
+            <Shield className="w-4 h-4 text-rose-600" />
+            Role Access Privilege Matrix
+          </h3>
+          <p className="text-[11px] text-slate-500 mt-0.5">Exact module permissions enforced across Admin Routes and Sidebar Navigation.</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[11px] text-left border-collapse min-w-[680px]">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-bold text-[10px]">
+                <th className="p-2.5">Role</th>
+                <th className="p-2.5">Allowed Modules</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {[
+                { role: 'ADMIN (Super Admin)', access: 'Full access to all CRM, Finance, E-Commerce, Dispatch, Operations, Marketing & System Privileges' },
+                { role: 'B2B_MANAGER', access: 'Dealers, Products, Raw & Finished Stock, R&D, Material Issue, Order Requests, Dispatches, Sales Team, Approvals, Expenses, Offers' },
+                { role: 'OPERATIONS_MANAGER', access: 'Products, Categories, Raw Inventory, Multi Inventory, Material Issue, Stock Management, R&D Lab, Expenses Log' },
+                { role: 'MARKETING_MANAGER', access: 'Marketing Calendar, Retail Stores & Outlets, Field Sales Views, Offer Expenses, Expenses Log' },
+                { role: 'FINANCE_OFFICER', access: 'Price Simulator, Invoice Ledger, Expenses, Salary Module, Offer & Stall Expenses, Vendors, Procurement, Reports, Forecasting, Analytics' },
+                { role: 'ECOM_MANAGER', access: 'Website Orders, Online Customers, Combos, Hero Banners, Customer Reviews, Web Content, E-Com Reports & Analytics, Store Settings' },
+                { role: 'SUPPORT_AGENT', access: 'Dashboard, Notifications, Customer Support Tickets' },
+                { role: 'DELIVERY_PERSON', access: 'Mobile Delivery Dashboard, Assigned Dispatches, FIFO Stock Confirmation, Delivery Proof Upload, Manual Returns (/delivery/*)' },
+                { role: 'VIEWER', access: 'Dashboard & Notifications (Read-Only)' }
+              ].map(row => (
+                <tr key={row.role} className="hover:bg-slate-50/50">
+                  <td className="p-2.5 font-black text-slate-800 whitespace-nowrap">{row.role}</td>
+                  <td className="p-2.5 text-slate-600">{row.access}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* Create User Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 overflow-y-auto">

@@ -153,7 +153,11 @@ export default function InventoryPage() {
     if (location.state?.filter === 'low_stock') {
       setFilterLowStock(true);
     }
-  }, [location.state]);
+    const tabParam = new URLSearchParams(location.search).get('tab');
+    if (tabParam === 'inward') {
+      setShowAddStockModal(true);
+    }
+  }, [location.state, location.search]);
 
   const fetchStocks = async () => {
     setLoading(true);

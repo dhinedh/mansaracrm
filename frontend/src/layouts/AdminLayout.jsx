@@ -109,16 +109,16 @@ const getVendorMenuItems = () => [
   { name: 'Price Movement / Analysis', path: '/admin/vendor-price-analysis', icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
 ];
 
-const getSalesMarketingMenuItems = (licensing) => {
+const getSalesMarketingMenuItems = (licensing, counts = {}) => {
   const fieldSubItems = [
     { name: 'Marketing Calendar', path: '/admin/marketing-calendar', icon: CalendarDays, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER'] },
-    { name: 'Retail Stores & Outlets', path: '/admin/retail-stores', icon: Store, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+    { name: 'Retail Stores & Outlets', path: '/admin/retail-stores', icon: Store, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER'] },
     { name: 'Sales Executives', path: '/admin/sales-team', icon: Users, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Beats & Routes', path: '/admin/beats', icon: MapPin, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Beat Allocation', path: '/admin/beat-allocation', icon: Calendar, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Store Visits', path: '/admin/store-visits', icon: Truck, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Collections Ledger', path: '/admin/sales-collections', icon: Receipt, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
-    { name: 'Approvals Hub', path: '/admin/sales-approvals', icon: ShieldCheck, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
+    { name: 'Approvals Hub', path: '/admin/sales-approvals', icon: ShieldCheck, badge: counts.approvals || 0, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
     { name: 'DAR Audit', path: '/admin/sales-dar', icon: Calendar, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Performance Matrix', path: '/admin/sales-performance', icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
     { name: 'Competitor Intel', path: '/admin/competitor-intel', icon: Search, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
@@ -130,14 +130,18 @@ const getSalesMarketingMenuItems = (licensing) => {
     return true;
   });
 
+  const b2bBadge = (counts.requests || 0) + (counts.dispatches || 0);
+  const fieldBadge = counts.approvals || 0;
+
   return [
     {
       name: 'B2B Sales',
       icon: Users,
+      badge: b2bBadge,
       allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'],
       subItems: [
-        { name: 'Order Requests', path: '/admin/requests', icon: FileText },
-        { name: 'Dispatch Management', path: '/admin/dispatches', icon: Truck },
+        { name: 'Order Requests', path: '/admin/requests', icon: FileText, badge: counts.requests || 0 },
+        { name: 'Dispatch Management', path: '/admin/dispatches', icon: Truck, badge: counts.dispatches || 0 },
         { name: 'Delivery Persons', path: '/admin/delivery-persons', icon: Users },
         { name: 'Zone Map', path: '/admin/zone-map', icon: MapPin },
       ]
@@ -145,6 +149,7 @@ const getSalesMarketingMenuItems = (licensing) => {
     {
       name: 'Field Sales',
       icon: Store,
+      badge: fieldBadge,
       allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER'],
       subItems: fieldSubItems
     }
@@ -159,8 +164,8 @@ const getFinanceMenuItems = () => [
   { name: 'Stall Expenses', path: '/admin/expenses?tab=stalls', icon: Store, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'MARKETING_MANAGER'] },
 ];
 
-const getSupportMenuItems = () => [
-  { name: 'Tickets / Support', path: '/admin/services', icon: HelpCircle, allowedStaffRoles: ['ADMIN', 'SUPPORT_AGENT'] },
+const getSupportMenuItems = (counts = {}) => [
+  { name: 'Tickets / Support', path: '/admin/services', icon: HelpCircle, badge: counts.tickets || 0, allowedStaffRoles: ['ADMIN', 'SUPPORT_AGENT'] },
 ];
 
 const getAnalyticsMenuItems = () => [
@@ -274,7 +279,14 @@ function NavGroup({ item, submenusOpen, toggleSubmenu, onLinkClick, forceOpen })
           <ParentIcon className={`w-4 h-4 flex-shrink-0 ${isAnySubActive ? 'text-rose-600' : 'text-slate-400'}`} />
           <span>{item.name}</span>
         </div>
-        {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        <div className="flex items-center gap-1.5">
+          {item.badge > 0 && (
+            <span className="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
+              {item.badge}
+            </span>
+          )}
+          {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </div>
       </button>
       {isOpen && (
         <div className="pl-6 space-y-1 transition-all">
@@ -286,13 +298,20 @@ function NavGroup({ item, submenusOpen, toggleSubmenu, onLinkClick, forceOpen })
                 key={sub.name}
                 to={sub.path}
                 onClick={onLinkClick}
-                className={`flex items-center space-x-3 px-3.5 py-2 rounded-lg font-medium text-xs transition-all duration-200 ${isSubActive
+                className={`flex items-center justify-between px-3.5 py-2 rounded-lg font-medium text-xs transition-all duration-200 ${isSubActive
                   ? 'bg-rose-50/50 text-rose-700 font-bold'
                   : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
                   }`}
               >
-                <SubIcon className={`w-3.5 h-3.5 flex-shrink-0 ${isSubActive ? 'text-rose-600' : 'text-slate-400'}`} />
-                <span>{sub.name}</span>
+                <div className="flex items-center space-x-3">
+                  <SubIcon className={`w-3.5 h-3.5 flex-shrink-0 ${isSubActive ? 'text-rose-600' : 'text-slate-400'}`} />
+                  <span>{sub.name}</span>
+                </div>
+                {sub.badge > 0 && (
+                  <span className="bg-rose-600 text-white text-[9px] px-1.5 py-0.5 rounded-full font-bold">
+                    {sub.badge}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -319,7 +338,7 @@ function SectionLabel({ label, color = 'slate' }) {
   );
 }
 
-function SidebarNav({ submenusOpen, toggleSubmenu, onLinkClick, unreadNotifications, staffRole, licensing = { enableB2cStall: true, enableFieldSales: true } }) {
+function SidebarNav({ submenusOpen, toggleSubmenu, onLinkClick, unreadNotifications, pendingCounts = {}, staffRole, licensing = { enableB2cStall: true, enableFieldSales: true } }) {
   const [navSearch, setNavSearch] = useState('');
 
   const overviewItems = getOverviewMenuItems(unreadNotifications);
@@ -328,9 +347,9 @@ function SidebarNav({ submenusOpen, toggleSubmenu, onLinkClick, unreadNotificati
   const operationsItems = getOperationsMenuItems();
   const stockItems = getStockMenuItems();
   const vendorItems = getVendorMenuItems();
-  const salesMarketingItems = getSalesMarketingMenuItems(licensing);
+  const salesMarketingItems = getSalesMarketingMenuItems(licensing, pendingCounts);
   const financeItems = getFinanceMenuItems();
-  const supportItems = getSupportMenuItems();
+  const supportItems = getSupportMenuItems(pendingCounts);
   const analyticsItems = getAnalyticsMenuItems();
   const integrationItems = getIntegrationMenuItems();
   const systemItems = getSystemMenuItems();
@@ -464,6 +483,7 @@ export default function AdminLayout() {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [pendingCounts, setPendingCounts] = useState({ requests: 0, dispatches: 0, approvals: 0, tickets: 0 });
   const [licensing, setLicensing] = useState({ enableB2cStall: true, enableFieldSales: true });
   const isDashboard = location.pathname === '/admin/dashboard' || location.pathname === '/admin';
   const isBilling = location.pathname === '/admin/price-simulator';
@@ -530,9 +550,21 @@ export default function AdminLayout() {
 
   const fetchNotificationsCount = async () => {
     try {
-      const res = await axios.get('/notifications');
-      const unread = res.data.data.filter(n => !n.isRead).length;
+      const [notifRes, reqRes, dspRes, appRes, tktRes] = await Promise.all([
+        axios.get('/notifications').catch(() => ({ data: { data: [] } })),
+        axios.get('/requests', { params: { status: 'PENDING', limit: 100 } }).catch(() => ({ data: { data: [] } })),
+        axios.get('/dispatches', { params: { status: 'PENDING_ASSIGNMENT' } }).catch(() => ({ data: { data: [] } })),
+        axios.get('/field-sales/admin/approvals').catch(() => ({ data: { data: {} } })),
+        axios.get('/tickets', { params: { status: 'OPEN' } }).catch(() => ({ data: { data: [] } }))
+      ]);
+      const unread = (notifRes.data?.data || []).filter(n => !n.isRead).length;
       setUnreadNotifications(unread);
+      const reqCount = (reqRes.data?.data || []).filter(r => r.status === 'PENDING').length;
+      const dspCount = (dspRes.data?.data || []).filter(d => d.status === 'PENDING_ASSIGNMENT').length;
+      const appData = appRes.data?.data || {};
+      const appCount = (appData.quotations?.length || 0) + (appData.margins?.length || 0) + (appData.amendments?.length || 0);
+      const tktCount = (tktRes.data?.data || []).filter(t => ['OPEN', 'IN_PROGRESS'].includes(t.status)).length;
+      setPendingCounts({ requests: reqCount, dispatches: dspCount, approvals: appCount, tickets: tktCount });
     } catch {
       // silent fail
     }
@@ -560,6 +592,7 @@ export default function AdminLayout() {
             submenusOpen={submenusOpen}
             toggleSubmenu={toggleSubmenu}
             unreadNotifications={unreadNotifications}
+            pendingCounts={pendingCounts}
             staffRole={user?.staffRole || 'ADMIN'}
             licensing={licensing}
           />
@@ -620,6 +653,7 @@ export default function AdminLayout() {
               toggleSubmenu={toggleSubmenu}
               onLinkClick={() => setMobileMenuOpen(false)}
               unreadNotifications={unreadNotifications}
+              pendingCounts={pendingCounts}
               staffRole={user?.staffRole || 'ADMIN'}
               licensing={licensing}
             />

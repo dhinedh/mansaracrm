@@ -1,5 +1,6 @@
 // src/pages/admin/ExpensesPage.jsx
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { 
   Plus, 
   Receipt, 
@@ -39,10 +40,11 @@ const CATEGORY_MAP = {
   STATIONERY: { label: 'Office Supplies',    color: 'blue',    bg: 'bg-blue-50 text-blue-700 border-blue-100',       barBg: 'bg-blue-500' },
   MARKETING:  { label: 'Marketing & Promo',  color: 'rose',    bg: 'bg-rose-50 text-rose-700 border-rose-100',       barBg: 'bg-rose-500' },
   RENT:       { label: 'Rent & Utilities',   color: 'violet',  bg: 'bg-violet-50 text-violet-700 border-violet-100',   barBg: 'bg-violet-500' },
+  SALARY:     { label: 'Salaries & Payroll', color: 'blue',    bg: 'bg-indigo-50 text-indigo-700 border-indigo-100', barBg: 'bg-indigo-500' },
   OTHERS:     { label: 'Miscellaneous',      color: 'slate',   bg: 'bg-slate-50 text-slate-700 border-slate-100',     barBg: 'bg-slate-500' },
 };
 
-const DEFAULT_CATEGORIES = ['TRAVEL', 'FOOD', 'STATIONERY', 'MARKETING', 'RENT', 'OTHERS'];
+const DEFAULT_CATEGORIES = ['TRAVEL', 'FOOD', 'STATIONERY', 'MARKETING', 'RENT', 'SALARY', 'OTHERS'];
 
 const getCategoryStyle = (cat) => {
   if (!cat) return CATEGORY_MAP.OTHERS;
@@ -74,72 +76,12 @@ function StatCard({ title, value, sub, icon: Icon, color = 'emerald' }) {
         <p className={`text-2xl font-black ${themes.val} truncate mt-0.5`}>{value}</p>
         {sub && <p className="text-[10px] text-slate-450 truncate mt-0.5">{sub}</p>}
       </div>
-      {/* Mobile Sticky Add Expense Button */}
-      <button
-        type="button"
-        onClick={() => setShowAddModal(true)}
-        className="lg:hidden fixed bottom-20 right-4 z-30 flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3 rounded-full font-black text-xs shadow-xl shadow-emerald-900/25 active:scale-95 cursor-pointer"
-      >
-        <Plus className="w-4 h-4" />
-        <span>Add Expense</span>
-      </button>
-
-      {/* Bulk CSV Upload Modal */}
-      {showBulkModal && (
-        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-150 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
-                Bulk Upload Expenses (CSV)
-              </h3>
-              <button type="button" onClick={() => setShowBulkModal(false)} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="space-y-3 text-xs">
-              <button
-                type="button"
-                onClick={handleDownloadBulkTemplate}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Download Sample CSV Template
-              </button>
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Choose CSV File (title,amount,category,date,notes)</label>
-                <input type="file" accept=".csv,text/csv" onChange={handleBulkCsvFile} className="w-full text-xs border border-slate-200 rounded-xl p-2" />
-              </div>
-              {bulkStatusMsg && <p className="text-rose-600 font-semibold">{bulkStatusMsg}</p>}
-              {bulkRows.length > 0 && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 font-bold">
-                  Ready to import {bulkRows.length} expense row(s).
-                </div>
-              )}
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <button type="button" onClick={() => setShowBulkModal(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold cursor-pointer">
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={bulkRows.length === 0 || bulkUploading}
-                onClick={handleBulkUploadSubmit}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
-              >
-                {bulkUploading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Import {bulkRows.length > 0 ? `(${bulkRows.length})` : ''}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }
 
 export default function ExpensesPage() {
+  const location = useLocation();
   const { user } = useAuthStore();
   const [expenses, setExpenses] = useState([]);
   const [stores, setStores] = useState([]);
@@ -157,6 +99,7 @@ export default function ExpensesPage() {
   const [selectedCategoryTag, setSelectedCategoryTag] = useState('ALL');
   const [filterStore, setFilterStore] = useState('');
   const [filterSession, setFilterSession] = useState('');
+  const [stallOnly, setStallOnly] = useState(false);
   const [dateRange, setDateRange] = useState('ALL'); // ALL, THIS_MONTH, LAST_30_DAYS, THIS_YEAR
 
   // Modal forms
@@ -243,6 +186,14 @@ export default function ExpensesPage() {
   // Detail View and Image View Modal
   const [selectedExpense, setSelectedExpense] = useState(null);
   const [receiptZoomUrl, setReceiptZoomUrl] = useState(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const catParam = params.get('category');
+    const tabParam = params.get('tab');
+    setSelectedCategoryTag(catParam ? catParam.toUpperCase() : 'ALL');
+    setStallOnly(tabParam === 'stalls');
+  }, [location.search]);
 
   useEffect(() => {
     fetchExpenses();
@@ -419,7 +370,8 @@ export default function ExpensesPage() {
       // 3. Store filter
       if (filterStore && exp.storeId !== filterStore) return false;
 
-      // 4. Session filter
+      // 4. Session / Stall-only filter
+      if (stallOnly && !exp.stallSessionId) return false;
       if (filterSession && exp.stallSessionId !== filterSession) return false;
 
       // 5. Date Range Filter
@@ -439,7 +391,7 @@ export default function ExpensesPage() {
 
       return true;
     });
-  }, [expenses, selectedCategoryTag, search, filterStore, filterSession, dateRange]);
+  }, [expenses, selectedCategoryTag, search, filterStore, filterSession, stallOnly, dateRange]);
 
   // Dynamic Metrics & Stats based on live filtered list
   const metrics = useMemo(() => {

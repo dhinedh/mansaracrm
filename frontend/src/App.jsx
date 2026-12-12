@@ -248,27 +248,27 @@ export default function App() {
             </ProtectedRoute>
           } />
           <Route path="products" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER']}>
               <ProductsPage />
             </ProtectedRoute>
           } />
           <Route path="categories" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER']}>
               <CategoriesPage />
             </ProtectedRoute>
           } />
           <Route path="inventory" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER']}>
               <InventoryPage />
             </ProtectedRoute>
           } />
           <Route path="inventories" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER']}>
               <InventoriesPage />
             </ProtectedRoute>
           } />
           <Route path="material-issue" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER']}>
               <MaterialIssuePage />
             </ProtectedRoute>
           } />
@@ -278,12 +278,12 @@ export default function App() {
             </ProtectedRoute>
           } />
           <Route path="rnd" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER']}>
               <RnDPage />
             </ProtectedRoute>
           } />
           <Route path="raw-material-categories" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER']}>
               <RawMaterialCategoryPage />
             </ProtectedRoute>
           } />
@@ -371,12 +371,12 @@ export default function App() {
             </ProtectedRoute>
           } />
           <Route path="expenses" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER']}>
               <ExpensesPage />
             </ProtectedRoute>
           } />
           <Route path="offers" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'MARKETING_MANAGER']}>
               <OffersPage />
             </ProtectedRoute>
           } />
@@ -437,7 +437,7 @@ export default function App() {
             </ProtectedRoute>
           } />
           <Route path="retail-stores" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER']}>
               <RetailStoresPage />
             </ProtectedRoute>
           } />
