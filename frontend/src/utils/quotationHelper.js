@@ -300,6 +300,13 @@ export const normalizeQuotationData = (raw = {}) => {
     rawDealer.address
   );
 
+  const resolvedGstAddress = cleanStr(
+    rawCust.gstAddress ||
+    raw.customerGstAddress ||
+    rawStore.gstAddress ||
+    resolvedAddress
+  );
+
   const resolvedCity = cleanStr(
     rawCust.city ||
     raw.customerCity ||
@@ -333,6 +340,7 @@ export const normalizeQuotationData = (raw = {}) => {
     name: resolvedName,
     phone: resolvedPhone,
     address: resolvedAddress,
+    gstAddress: resolvedGstAddress,
     city: resolvedCity,
     state: resolvedState,
     pincode: resolvedPincode,
@@ -626,18 +634,24 @@ export const buildQuotationHtml = (rawData) => {
 
   const shipToName = cleanStr(customer.name) || 'Valued Trade Partner';
   const shipToAddr = cleanStr(customer.address);
+  const billToAddr = cleanStr(customer.gstAddress || customer.address);
   const shipToCity = cleanStr(customer.city);
   const shipToState = cleanStr(customer.state);
   const shipToPin = cleanStr(customer.pincode);
   const shipToGst = cleanStr(customer.gstNumber && customer.gstNumber !== 'N/A' ? customer.gstNumber : '');
   const shipToPhone = cleanStr(customer.phone);
 
-  const customerAddrParts = [shipToAddr, shipToCity, shipToState, shipToPin]
-    .map(cleanStr)
-    .filter(Boolean);
-  const formattedCustomerAddr = customerAddrParts.length > 0
-    ? customerAddrParts.join(', ')
-    : 'Commercial Delivery Consignment, Tamil Nadu, India';
+  const formatAddrParts = (baseAddr) => {
+    const base = cleanStr(baseAddr);
+    const extras = [shipToCity, shipToState, shipToPin]
+      .map(cleanStr)
+      .filter(p => p && !base.toLowerCase().includes(p.toLowerCase()));
+    const combined = [base, ...extras].filter(Boolean);
+    return combined.length > 0 ? combined.join(', ') : 'Commercial Delivery Consignment, Tamil Nadu, India';
+  };
+
+  const formattedBillToAddr = formatAddrParts(billToAddr);
+  const formattedShipToAddr = formatAddrParts(shipToAddr);
 
   // Exact Mansara Dealer Format: S.NO | HSN | ITEM | NET WT (G) | RATE (RS.) | PAC | WT/ CTN (KG) | CTNS | TOT. QTY | TOTAL NT WT (KG) | PRICE
   const itemsRows = items.map((item, idx) => {
@@ -822,7 +836,7 @@ export const buildQuotationHtml = (rawData) => {
       <div class="section-hdr">BILL TO</div>
       <div class="bill-name">${shipToName}</div>
       <div class="bill-addr">
-        ${formattedCustomerAddr}<br>
+        ${formattedBillToAddr}<br>
         ${shipToPhone ? 'PH. ' + shipToPhone : ''}
       </div>
       ${shipToGst ? `<div class="gstin-line">GSTIN: ${shipToGst}</div>` : ''}
@@ -831,7 +845,7 @@ export const buildQuotationHtml = (rawData) => {
       <div class="section-hdr">SHIP TO</div>
       <div class="bill-name">${shipToName}</div>
       <div class="bill-addr">
-        ${formattedCustomerAddr}<br>
+        ${formattedShipToAddr}<br>
         ${shipToPhone ? 'PH. ' + shipToPhone : ''}
       </div>
     </div>

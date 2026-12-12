@@ -581,6 +581,11 @@ exports.createInvoice = async (req, res, next) => {
           channel: 'RETAIL',
           dealerId,
           storeId: store.id,
+          customerName: store.name,
+          customerPhone: store.phone || store.ownerPhone || '',
+          customerAddress: store.address || '',
+          customerGstAddress: store.gstAddress || store.address || '',
+          customerGst: store.gstNumber || '',
           subtotal: calculatedSubtotal,
           totalGst: calculatedGstTotal,
           cgst: isGstEnabled ? (calculatedGstTotal / 2) : 0,
@@ -1328,6 +1333,7 @@ exports.updateInvoice = async (req, res, next) => {
       status,
       customerName,
       customerGst,
+      customerGstAddress,
       shippingCharges,
       totalDiscount,
       isGstEnabled,
@@ -1368,6 +1374,7 @@ exports.updateInvoice = async (req, res, next) => {
     if (status !== undefined) updateData.status = status;
     if (customerName !== undefined && String(customerName).trim()) updateData.customerName = String(customerName).trim();
     if (customerGst !== undefined) updateData.customerGst = String(customerGst).trim().toUpperCase();
+    if (customerGstAddress !== undefined) updateData.customerGstAddress = String(customerGstAddress).trim();
     if (shippingCharges !== undefined) updateData.shippingCharges = parseFloat(shippingCharges) || 0;
     if (totalDiscount !== undefined) updateData.totalDiscount = parseFloat(totalDiscount) || 0;
     if (isGstEnabled !== undefined) updateData.isGstEnabled = !!isGstEnabled;

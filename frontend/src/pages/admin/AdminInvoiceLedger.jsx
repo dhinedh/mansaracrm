@@ -701,6 +701,7 @@ function EditInvoiceModal({ isOpen, invoice, onClose, onInvoiceUpdated }) {
   const [status, setStatus] = useState('GENERATED');
   const [customerName, setCustomerName] = useState('');
   const [customerGst, setCustomerGst] = useState('');
+  const [customerGstAddress, setCustomerGstAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [isGstEnabled, setIsGstEnabled] = useState(true);
   const [shippingCharges, setShippingCharges] = useState(0);
@@ -714,6 +715,7 @@ function EditInvoiceModal({ isOpen, invoice, onClose, onInvoiceUpdated }) {
       setStatus(invoice.status || 'GENERATED');
       setCustomerName(invoice.customerName || invoice.store?.name || invoice.dealer?.companyName || '');
       setCustomerGst(invoice.customerGst || invoice.store?.gstNumber || invoice.dealer?.gstNumber || '');
+      setCustomerGstAddress(invoice.customerGstAddress || invoice.store?.gstAddress || '');
       setNotes(invoice.notes || '');
       setIsGstEnabled(invoice.isGstEnabled !== false);
       setShippingCharges(invoice.shippingCharges || 0);
@@ -740,6 +742,7 @@ function EditInvoiceModal({ isOpen, invoice, onClose, onInvoiceUpdated }) {
         status,
         customerName: customerName.trim(),
         customerGst: customerGst.trim().toUpperCase(),
+        customerGstAddress: customerGstAddress.trim(),
         notes,
         isGstEnabled,
         shippingCharges: parseFloat(shippingCharges) || 0,
@@ -837,6 +840,19 @@ function EditInvoiceModal({ isOpen, invoice, onClose, onInvoiceUpdated }) {
                 placeholder="e.g. 33AAICR1148K1ZC"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              GST Billing Address <span className="text-[10px] font-normal text-amber-700">(Bill To on Invoice PDF only)</span>
+            </label>
+            <textarea
+              rows={2}
+              value={customerGstAddress}
+              onChange={e => setCustomerGstAddress(e.target.value)}
+              className="w-full px-3.5 py-2 bg-amber-50/50 border border-amber-200 rounded-xl font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500 text-xs"
+              placeholder="Leave blank to use Store GST Address / Store Address"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-4">

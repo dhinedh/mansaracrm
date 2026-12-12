@@ -105,7 +105,8 @@ exports.createStore = async (req, res, next) => {
     }
 
     const {
-      name, gstNumber, address, city, state, pincode, zone, phone,
+      name, gstNumber, gstLegalName, gstAddress, gstCity, gstState, gstPincode,
+      address, city, state, pincode, zone, phone,
       ownerName, ownerPhone, initialInvestment, notes,
       marginPercent, classification, revisitDate,
       latitude, longitude, manualAddress
@@ -159,6 +160,11 @@ exports.createStore = async (req, res, next) => {
       dealerId: validDealerId,
       name: name.trim(),
       gstNumber: cleanGst,
+      gstLegalName: gstLegalName ? String(gstLegalName).trim() : undefined,
+      gstAddress: gstAddress ? String(gstAddress).trim() : undefined,
+      gstCity: gstCity ? String(gstCity).trim() : undefined,
+      gstState: gstState ? String(gstState).trim() : undefined,
+      gstPincode: gstPincode ? String(gstPincode).trim() : undefined,
       address: address.trim(),
       manualAddress: manualAddress ? manualAddress.trim() : address.trim(),
       city: city ? city.trim() : '',
@@ -288,14 +294,20 @@ exports.updateStore = async (req, res, next) => {
     const oldValues = store.toObject();
 
     const {
-      name, gstNumber, address, manualAddress, city, state, pincode, zone, phone,
+      name, gstNumber, gstLegalName, gstAddress, gstCity, gstState, gstPincode,
+      address, manualAddress, city, state, pincode, zone, phone,
       ownerName, ownerPhone, initialInvestment, notes,
       marginPercent, classification, revisitDate,
       dealerId, latitude, longitude, locationStatus, isLocationVerified
     } = req.body;
 
     if (name) store.name = name.trim();
-    if (gstNumber !== undefined) store.gstNumber = gstNumber.trim().toUpperCase();
+    if (gstNumber !== undefined) store.gstNumber = gstNumber ? String(gstNumber).trim().toUpperCase() : '';
+    if (gstLegalName !== undefined) store.gstLegalName = String(gstLegalName || '').trim();
+    if (gstAddress !== undefined) store.gstAddress = String(gstAddress || '').trim();
+    if (gstCity !== undefined) store.gstCity = String(gstCity || '').trim();
+    if (gstState !== undefined) store.gstState = String(gstState || '').trim();
+    if (gstPincode !== undefined) store.gstPincode = String(gstPincode || '').trim();
     if (address) store.address = address.trim();
     if (manualAddress !== undefined) store.manualAddress = manualAddress.trim();
     if (city !== undefined) store.city = city.trim();

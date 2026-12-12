@@ -43,6 +43,7 @@ import {
   PenLine
 } from 'lucide-react';
 import WhatsAppShareModal from '../../components/WhatsAppShareModal';
+import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
 import {
   buildQuotationHtml,
   triggerPrintQuotation,
@@ -99,6 +100,8 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
     state: 'Tamil Nadu',
     pincode: '',
     gstNumber: '',
+    gstLegalName: '',
+    gstAddress: '',
     dealerId: ''
   });
 
@@ -572,6 +575,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
           ownerName: s.ownerName || '',
           phone: s.phone || s.ownerPhone || '',
           address: s.address || '',
+          gstAddress: s.gstAddress || '',
           city: s.city || '',
           state: s.state || 'Tamil Nadu',
           pincode: s.pincode || '',
@@ -713,6 +717,8 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         state: storeForm.state || 'Tamil Nadu',
         pincode: storeForm.pincode.trim() || undefined,
         gstNumber: storeForm.gstNumber.trim().toUpperCase() || undefined,
+        gstLegalName: storeForm.gstLegalName.trim() || undefined,
+        gstAddress: storeForm.gstAddress.trim() || undefined,
         dealerId: (storeForm.dealerId && storeForm.dealerId !== '') ? storeForm.dealerId : undefined
       });
 
@@ -722,6 +728,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         ownerName: storeForm.ownerName.trim(),
         phone: storeForm.phone.trim(),
         address: storeForm.address.trim(),
+        gstAddress: storeForm.gstAddress.trim(),
         city: storeForm.city.trim(),
         gstNumber: storeForm.gstNumber.trim().toUpperCase()
       };
@@ -735,13 +742,14 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
         ownerName: newStore.ownerName || '',
         phone: newStore.phone || '',
         address: newStore.address || '',
+        gstAddress: newStore.gstAddress || '',
         city: newStore.city || '',
         gstNumber: newStore.gstNumber || '',
         dealerId: storeForm.dealerId || undefined
       });
 
       setShowRegisterStoreModal(false);
-      setStoreForm({ name: '', ownerName: '', phone: '', address: '', city: '', state: 'Tamil Nadu', pincode: '', gstNumber: '', dealerId: '' });
+      setStoreForm({ name: '', ownerName: '', phone: '', address: '', city: '', state: 'Tamil Nadu', pincode: '', gstNumber: '', gstLegalName: '', gstAddress: '', dealerId: '' });
       setToastMessage({ text: `Store "${newStore.name}" registered! Welcome WhatsApp dispatched.`, type: 'success' });
     } catch (err) {
       console.error('Failed to register store:', err);
@@ -1250,6 +1258,7 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
       customerName: activeCustomerName,
       customerPhone: selectedCustomer?.phone || '',
       customerAddress: selectedCustomer?.address || '',
+      customerGstAddress: selectedCustomer?.gstAddress || selectedCustomer?.address || '',
       customerGst: selectedCustomer?.gstNumber || '',
       customerType: selectedCustomer?.type || 'PROSPECT',
       rateMode: calculationSummary.rateMode,
@@ -1552,13 +1561,13 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
                       <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1">
-                        Address
+                        Delivery / Shop Address
                       </label>
                       <input
                         type="text"
                         value={selectedCustomer.address || ''}
                         onChange={(e) => setSelectedCustomer(prev => ({ ...prev, address: e.target.value }))}
-                        placeholder="Enter billing / delivery address"
+                        placeholder="Enter delivery address"
                         className="w-full px-3 py-2 text-xs font-semibold text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-rose-500"
                       />
                     </div>
@@ -1572,6 +1581,18 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                         onChange={(e) => setSelectedCustomer(prev => ({ ...prev, gstNumber: e.target.value.toUpperCase() }))}
                         placeholder="Enter GSTIN (optional)"
                         className="w-full px-3 py-2 text-xs font-mono font-bold text-slate-900 uppercase bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-rose-500"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-amber-700 mb-1">
+                        GST Billing Address (Used for Quotation / Invoice Bill To)
+                      </label>
+                      <input
+                        type="text"
+                        value={selectedCustomer.gstAddress || ''}
+                        onChange={(e) => setSelectedCustomer(prev => ({ ...prev, gstAddress: e.target.value }))}
+                        placeholder="Registered GST portal address (falls back to Delivery Address if empty)"
+                        className="w-full px-3 py-2 text-xs font-semibold text-slate-900 bg-amber-50/50 border border-amber-200 rounded-xl focus:outline-none focus:border-rose-500"
                       />
                     </div>
                   </div>
@@ -2995,15 +3016,56 @@ export default function PriceSimulatorPage({ isSalesPerson: isSalesPersonProp } 
                   />
                 </div>
                 <div className="col-span-2 sm:col-span-1">
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">GSTIN (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="GST Number"
-                    value={storeForm.gstNumber}
-                    onChange={(e) => setStoreForm({ ...storeForm, gstNumber: e.target.value.toUpperCase() })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 uppercase"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase">GSTIN (Optional)</label>
+                    {storeForm.gstNumber && (
+                      <a href={getGoogleGstSearchUrl(storeForm.gstNumber, storeForm.name)} target="_blank" rel="noopener noreferrer" className="text-[10px] font-bold text-emerald-700 hover:underline">
+                        Google
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex gap-1">
+                    <input
+                      type="text"
+                      maxLength={15}
+                      placeholder="GST Number"
+                      value={storeForm.gstNumber}
+                      onChange={(e) => setStoreForm({ ...storeForm, gstNumber: e.target.value.toUpperCase() })}
+                      className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={!isValidGstin(storeForm.gstNumber)}
+                      onClick={async () => {
+                        const r = await lookupGstinDetails(storeForm.gstNumber, { storeName: storeForm.name, city: storeForm.city });
+                        if (!r.ok) return alert(r.error);
+                        const d = r.data;
+                        setStoreForm(prev => ({
+                          ...prev,
+                          gstLegalName: d.tradeName || d.legalName || prev.gstLegalName,
+                          gstAddress: d.gstAddress || prev.gstAddress
+                        }));
+                        if (!d.gstAddress) window.open(d.googleSearchUrl, '_blank', 'noopener,noreferrer');
+                      }}
+                      className="px-2 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[10px] shrink-0 cursor-pointer"
+                    >
+                      Find
+                    </button>
+                  </div>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-amber-700 uppercase mb-1">
+                  GST Registered Address <span className="font-normal text-slate-500 normal-case">(Billing / Invoice / Quotation ONLY)</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Exact GST portal address for invoices & quotations"
+                  value={storeForm.gstAddress}
+                  onChange={(e) => setStoreForm({ ...storeForm, gstAddress: e.target.value })}
+                  className="w-full bg-amber-50/40 border border-amber-200 rounded-xl px-3 py-2 font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
               </div>
 
               <div>

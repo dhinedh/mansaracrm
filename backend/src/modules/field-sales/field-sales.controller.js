@@ -9,6 +9,42 @@ const { notifyAdminOfSalesAction } = require('../../utils/salesNotificationServi
 // In-memory geocode cache to avoid external API rate limits (429) and CORS
 const geoCache = new Map();
 
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const getIstDayBounds = (dateInput = new Date()) => {
+  const ist = new Date(new Date(dateInput).getTime() + IST_OFFSET_MS);
+  const dateStr = ist.toISOString().split('T')[0];
+  return {
+    dateStr,
+    start: new Date(`${dateStr}T00:00:00+05:30`),
+    end: new Date(`${dateStr}T23:59:59.999+05:30`)
+  };
+};
+
+const toIstDateKey = (dateInput) => {
+  if (!dateInput) return 'unknown';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return 'unknown';
+  return new Date(d.getTime() + IST_OFFSET_MS).toISOString().split('T')[0];
+};
+
+const dedupeVisitsByStoreDay = (visits = []) => {
+  const statusRank = { COMPLETED: 3, IN_PROGRESS: 2, SCHEDULED: 1, MISSED: 0, CANCELLED: 0 };
+  const map = new Map();
+  for (const v of visits) {
+    const storeKey = String(v.storeId?._id || v.storeId?.id || v.storeId || v.leadId?._id || v.leadId || v.dealerId?._id || v.dealerId || v._id || v.id);
+    const spKey = String(v.salespersonId?._id || v.salespersonId || '');
+    const dayKey = toIstDateKey(v.checkInTime || v.date || v.scheduledDate || v.createdAt);
+    const composite = `${spKey}|${storeKey}|${dayKey}`;
+    const existing = map.get(composite);
+    const rank = statusRank[v.status] ?? (v.checkOutTime ? 3 : v.checkInTime ? 2 : 1);
+    const existingRank = existing ? (statusRank[existing.status] ?? (existing.checkOutTime ? 3 : existing.checkInTime ? 2 : 1)) : -1;
+    if (!existing || rank > existingRank) {
+      map.set(composite, v);
+    }
+  }
+  return Array.from(map.values());
+};
+
 exports.reverseGeocode = async (req, res, next) => {
   try {
     const { lat, lng } = req.query;
@@ -256,6 +292,46 @@ exports.checkInVisit = async (req, res, next) => {
             closestStore: closestAny
           });
         }
+      }
+    }
+
+    // Guard against duplicate same-day check-in for the same store by this salesperson
+    if (storeId && !isNewStore) {
+      try {
+        const VisitModel = mongoose.model('Visit');
+        const { start: istStart, end: istEnd } = getIstDayBounds();
+        const sameStoreTodayVisits = await VisitModel.find({
+          salespersonId: req.user.id,
+          storeId,
+          status: { $in: ['IN_PROGRESS', 'COMPLETED'] },
+          $or: [
+            { checkInTime: { $gte: istStart, $lte: istEnd } },
+            { date: { $gte: istStart, $lte: istEnd } },
+            { createdAt: { $gte: istStart, $lte: istEnd } }
+          ]
+        }).sort({ checkInTime: -1, createdAt: -1 }).lean();
+
+        const completedToday = sameStoreTodayVisits.find(v => v.status === 'COMPLETED' || v.checkOutTime != null);
+        if (completedToday) {
+          return res.status(409).json({
+            success: false,
+            code: 'ALREADY_VISITED_TODAY',
+            message: 'You have already visited this store today. Open Orders & Stock to book orders or collect payments without logging another visit.',
+            data: { ...completedToday, id: String(completedToday._id) }
+          });
+        }
+
+        const activeToday = sameStoreTodayVisits.find(v => v.status === 'IN_PROGRESS' && !v.checkOutTime);
+        if (activeToday) {
+          return res.json({
+            success: true,
+            alreadyCheckedIn: true,
+            message: 'You are already checked in at this store today. Resuming active visit.',
+            data: { ...activeToday, id: String(activeToday._id) }
+          });
+        }
+      } catch (dupErr) {
+        console.warn('Same-day duplicate visit check warning:', dupErr.message);
       }
     }
 
@@ -515,16 +591,39 @@ exports.recordBeatVisit = async (req, res, next) => {
         }
       });
     } else if (storeId) {
-      visit = await prisma.visit.create({
-        data: {
-          storeId,
-          salespersonId: req.user.id,
-          purpose: `Routine Beat: ${visitType || 'Standard'}`,
-          remarks: `[Beat: ${visitType || 'Standard'}] Feedback: ${feedback || 'None'}${competitorNotes ? `. Competitor Observation: ${competitorNotes}` : ''}`,
-          revisitDate: nextBeatDate ? new Date(nextBeatDate) : undefined,
-          status: 'IN_PROGRESS'
-        }
-      });
+      const VisitModel = mongoose.model('Visit');
+      const { start: istStart, end: istEnd } = getIstDayBounds();
+      const existingTodayVisit = await VisitModel.findOne({
+        salespersonId: req.user.id,
+        storeId,
+        $or: [
+          { checkInTime: { $gte: istStart, $lte: istEnd } },
+          { date: { $gte: istStart, $lte: istEnd } },
+          { createdAt: { $gte: istStart, $lte: istEnd } }
+        ]
+      }).sort({ checkInTime: -1, createdAt: -1 }).lean();
+
+      if (existingTodayVisit) {
+        visit = await prisma.visit.update({
+          where: { id: String(existingTodayVisit._id) },
+          data: {
+            purpose: `Routine Beat: ${visitType || 'Standard'}`,
+            remarks: `[Beat: ${visitType || 'Standard'}] Feedback: ${feedback || 'None'}${competitorNotes ? `. Competitor Observation: ${competitorNotes}` : ''}`,
+            revisitDate: nextBeatDate ? new Date(nextBeatDate) : undefined
+          }
+        });
+      } else {
+        visit = await prisma.visit.create({
+          data: {
+            storeId,
+            salespersonId: req.user.id,
+            purpose: `Routine Beat: ${visitType || 'Standard'}`,
+            remarks: `[Beat: ${visitType || 'Standard'}] Feedback: ${feedback || 'None'}${competitorNotes ? `. Competitor Observation: ${competitorNotes}` : ''}`,
+            revisitDate: nextBeatDate ? new Date(nextBeatDate) : undefined,
+            status: 'IN_PROGRESS'
+          }
+        });
+      }
     }
 
     // Notify Admin of Beat Visit Observations
@@ -1271,7 +1370,8 @@ exports.getDashboardStats = async (req, res, next) => {
       }).lean()
     ]);
 
-    const completedVisits = todayVisits.filter(v => v.checkOutTime != null);
+    const uniqueTodayVisits = dedupeVisitsByStoreDay(todayVisits);
+    const completedVisits = uniqueTodayVisits.filter(v => v.checkOutTime != null || v.status === 'COMPLETED');
     const todayVisitOrdersVal = todayVisits.reduce((acc, v) => acc + (parseFloat(v.orderValue) || 0), 0);
     const todayFieldOrdersVal = (todayFieldOrders || []).reduce((acc, o) => acc + (parseFloat(o.totalAmount) || 0), 0);
     const todayOrdersVal = Math.max(todayVisitOrdersVal, todayFieldOrdersVal);
@@ -1293,6 +1393,7 @@ exports.getDashboardStats = async (req, res, next) => {
         ]
       }).lean()
     ]);
+    const uniqueMonthVisits = dedupeVisitsByStoreDay(monthVisits);
     const monthVisitSales = monthVisits.reduce((acc, v) => acc + (parseFloat(v.orderValue) || 0), 0);
     const monthFieldSales = (monthFieldOrders || []).reduce((acc, o) => acc + (parseFloat(o.totalAmount) || 0), 0);
     const monthlySalesAchieved = Math.max(monthVisitSales, monthFieldSales);
@@ -1316,7 +1417,7 @@ exports.getDashboardStats = async (req, res, next) => {
       success: true,
       data: {
         today: {
-          totalVisits: todayVisits.length,
+          totalVisits: uniqueTodayVisits.length,
           completedVisits: completedVisits.length,
           targetVisits: dailyVisitsTarget,
           ordersValue: todayOrdersVal,
@@ -1327,7 +1428,7 @@ exports.getDashboardStats = async (req, res, next) => {
           achieved: monthlySalesAchieved,
           achievementPercent: monthlyTarget > 0 ? Math.round((monthlySalesAchieved / monthlyTarget) * 100) : 0,
           collections: monthlyCollectionsAchieved,
-          visitsTotal: monthVisits.length
+          visitsTotal: uniqueMonthVisits.length
         },
         pendingFollowUpsCount: pendingFollowUps.length,
         pendingMarginApprovalsCount: pendingMargins.length,
@@ -1371,7 +1472,7 @@ exports.getShops = async (req, res, next) => {
 
     const StoreModel = mongoose.model('Store');
     const rawStores = await StoreModel.find(query)
-      .select('name ownerName phone address city state pincode gstNumber category latitude longitude isLocationVerified locationStatus dealer')
+      .select('name ownerName phone address city state pincode gstNumber gstLegalName gstAddress gstCity gstState gstPincode category latitude longitude isLocationVerified locationStatus dealer')
       .populate('dealer', 'companyName phone')
       .sort({ updatedAt: -1 })
       .limit(500)
@@ -1534,7 +1635,11 @@ exports.getShopById = async (req, res, next) => {
 
 exports.registerShopLead = async (req, res, next) => {
   try {
-    const { name, ownerName, phone, address, city, pincode, gstNumber, dealerId, category = 'RETAIL', latitude, longitude, locationName, googlePlaceId } = req.body;
+    const {
+      name, ownerName, phone, address, city, pincode,
+      gstNumber, gstLegalName, gstAddress, gstCity, gstState, gstPincode,
+      dealerId, category = 'RETAIL', latitude, longitude, locationName, googlePlaceId
+    } = req.body;
 
     if (!name || !phone || !address) {
       return res.status(400).json({ success: false, message: 'Shop name, phone, and address are required' });
@@ -1579,6 +1684,11 @@ exports.registerShopLead = async (req, res, next) => {
       city: city || undefined,
       pincode: pincode || undefined,
       gstNumber: gstNumber ? String(gstNumber).trim().toUpperCase() : undefined,
+      gstLegalName: gstLegalName ? String(gstLegalName).trim() : undefined,
+      gstAddress: gstAddress ? String(gstAddress).trim() : undefined,
+      gstCity: gstCity ? String(gstCity).trim() : undefined,
+      gstState: gstState ? String(gstState).trim() : undefined,
+      gstPincode: gstPincode ? String(gstPincode).trim() : undefined,
       dealerId: targetDealerId,
       classification: resolvedClassification,
       latitude: hasValidCoords ? parsedLat : undefined,
@@ -2430,6 +2540,8 @@ exports.issueFieldBill = async (req, res, next) => {
       customerName: store.name,
       customerPhone: store.phone,
       customerAddress: store.address,
+      customerGstAddress: store.gstAddress || store.address,
+      customerGst: store.gstNumber || '',
       subtotal: taxableSubtotal,
       totalGst,
       cgst: totalGst / 2,
@@ -2585,6 +2697,7 @@ exports.createQuotation = async (req, res, next) => {
       customerName, 
       customerPhone, 
       customerAddress,
+      customerGstAddress,
       customerGst,
       customerType,
       dealerId, 
@@ -2602,15 +2715,17 @@ exports.createQuotation = async (req, res, next) => {
     let resolvedCustomerName = cleanVal(customerName);
     let resolvedCustomerPhone = cleanVal(customerPhone);
     let resolvedCustomerAddress = cleanVal(customerAddress);
+    let resolvedCustomerGstAddress = cleanVal(customerGstAddress);
     let resolvedCustomerGst = cleanVal(customerGst);
 
-    if (customerId && (!resolvedCustomerName || !resolvedCustomerAddress || !resolvedCustomerPhone || !resolvedCustomerGst)) {
+    if (customerId) {
       try {
         const StoreModel = mongoose.model('Store');
         const store = await StoreModel.findById(customerId);
         if (store) {
           if (!resolvedCustomerName) resolvedCustomerName = cleanVal(store.name);
           if (!resolvedCustomerAddress) resolvedCustomerAddress = cleanVal(store.address);
+          if (!resolvedCustomerGstAddress) resolvedCustomerGstAddress = cleanVal(store.gstAddress) || resolvedCustomerAddress;
           if (!resolvedCustomerPhone) resolvedCustomerPhone = cleanVal(store.phone);
           if (!resolvedCustomerGst) resolvedCustomerGst = cleanVal(store.gstNumber);
         }
@@ -2628,6 +2743,7 @@ exports.createQuotation = async (req, res, next) => {
         }
       } catch (e) {}
     }
+    if (!resolvedCustomerGstAddress) resolvedCustomerGstAddress = resolvedCustomerAddress;
     if (!resolvedCustomerName) resolvedCustomerName = 'Valued Trade Partner';
 
     if (!items || !items.length) {
@@ -2678,6 +2794,7 @@ exports.createQuotation = async (req, res, next) => {
       existingQuote.customerName = resolvedCustomerName;
       existingQuote.customerPhone = resolvedCustomerPhone;
       existingQuote.customerAddress = resolvedCustomerAddress;
+      existingQuote.customerGstAddress = resolvedCustomerGstAddress;
       if (resolvedCustomerGst) existingQuote.customerGst = resolvedCustomerGst;
       if (customerType) existingQuote.customerType = customerType;
       if (customerId) existingQuote.customerId = customerId;
@@ -2718,6 +2835,7 @@ exports.createQuotation = async (req, res, next) => {
           collision.customerName = resolvedCustomerName;
           collision.customerPhone = resolvedCustomerPhone;
           collision.customerAddress = resolvedCustomerAddress;
+          collision.customerGstAddress = resolvedCustomerGstAddress;
           if (resolvedCustomerGst) collision.customerGst = resolvedCustomerGst;
           if (customerType) collision.customerType = customerType;
           if (customerId) collision.customerId = customerId;
@@ -2782,6 +2900,7 @@ exports.createQuotation = async (req, res, next) => {
       customerName: resolvedCustomerName,
       customerPhone: resolvedCustomerPhone,
       customerAddress: resolvedCustomerAddress,
+      customerGstAddress: resolvedCustomerGstAddress,
       customerGst: resolvedCustomerGst,
       customerType,
       items: quoteItems,
@@ -3143,9 +3262,10 @@ exports.getDailyActivityReport = async (req, res, next) => {
       orderBy: { createdAt: 'asc' }
     });
 
-    const completedVisits = visits.filter(v => v.checkOutTime != null);
-    const gpsVerifiedVisits = visits.filter(v => v.verified === true || (v.checkInLat != null && v.checkInLng != null));
-    const productiveVisits = visits.filter(v => (parseFloat(v.orderValue) || 0) > 0);
+    const uniqueVisits = dedupeVisitsByStoreDay(visits);
+    const completedVisits = uniqueVisits.filter(v => v.checkOutTime != null || v.status === 'COMPLETED');
+    const gpsVerifiedVisits = uniqueVisits.filter(v => v.verified === true || (v.checkInLat != null && v.checkInLng != null));
+    const productiveVisits = uniqueVisits.filter(v => (parseFloat(v.orderValue) || 0) > 0);
 
     // 3. Fetch Orders booked in range
     let orders = [];
@@ -4052,6 +4172,7 @@ exports.reviewQuotationApproval = async (req, res, next) => {
       const custName = cleanVal(quotation.customerName) || cleanVal(quotation.customerId?.name) || cleanVal(quotation.dealerId?.companyName) || 'Valued Trade Partner';
       const custPhone = cleanVal(quotation.customerPhone) || cleanVal(quotation.customerId?.phone) || cleanVal(quotation.dealerId?.phone) || '';
       const custAddress = cleanVal(quotation.customerAddress) || cleanVal(quotation.customerId?.address) || cleanVal(quotation.dealerId?.address) || '';
+      const custGstAddress = cleanVal(quotation.customerGstAddress) || cleanVal(quotation.customerId?.gstAddress) || custAddress;
       const custGst = cleanVal(quotation.customerGst) || cleanVal(quotation.customerId?.gstNumber) || cleanVal(quotation.dealerId?.gstNumber) || '';
 
       // 1. Resolve invoice date: by default exactly matches quotation generated date
@@ -4115,6 +4236,7 @@ exports.reviewQuotationApproval = async (req, res, next) => {
         customerName: custName,
         customerPhone: custPhone,
         customerAddress: custAddress,
+        customerGstAddress: custGstAddress,
         customerGst: custGst,
         channel: invChannel,
         subtotal: quotation.subtotal,
@@ -4198,6 +4320,7 @@ exports.reviewQuotationApproval = async (req, res, next) => {
       quotation.customerName = custName;
       quotation.customerPhone = custPhone;
       quotation.customerAddress = custAddress;
+      quotation.customerGstAddress = custGstAddress;
       quotation.approvedBy = req.user.id;
       quotation.approvedAt = finalInvoiceDate;
       quotation.adminRemarks = adminRemarks || '';
@@ -4258,7 +4381,8 @@ exports.editQuotationApproval = async (req, res, next) => {
       adminRemarks,
       customerName,
       customerPhone,
-      customerAddress
+      customerAddress,
+      customerGstAddress
     } = req.body;
 
     const QuotationModel = mongoose.model('Quotation');
@@ -4271,6 +4395,7 @@ exports.editQuotationApproval = async (req, res, next) => {
     if (customerName !== undefined) quotation.customerName = cleanVal(customerName) || 'Valued Trade Partner';
     if (customerPhone !== undefined) quotation.customerPhone = cleanVal(customerPhone);
     if (customerAddress !== undefined) quotation.customerAddress = cleanVal(customerAddress);
+    if (customerGstAddress !== undefined) quotation.customerGstAddress = cleanVal(customerGstAddress);
     if (items && items.length) quotation.items = items;
     if (subtotal !== undefined) quotation.subtotal = parseFloat(subtotal);
     if (discountTotal !== undefined) quotation.discountTotal = parseFloat(discountTotal);
@@ -4299,6 +4424,7 @@ exports.editQuotationApproval = async (req, res, next) => {
         customerName: quotation.customerName,
         customerPhone: quotation.customerPhone,
         customerAddress: quotation.customerAddress,
+        customerGstAddress: quotation.customerGstAddress,
         subtotal: quotation.subtotal,
         totalDiscount: quotation.discountTotal || 0,
         totalGst: quotation.taxTotal || 0,
@@ -4722,12 +4848,13 @@ exports.getAdminPerformance = async (req, res, next) => {
       });
       const actualSales = orders.reduce((acc, o) => acc + (o.totalAmount || 0), 0);
 
-      // Month visits
+      // Month visits (unique store per salesperson per IST day)
       const visits = await VisitModel.find({
         salespersonId: u._id,
         checkInTime: { $gte: monthStart }
       });
-      const completedVisits = visits.filter(v => v.checkOutTime != null).length;
+      const uniqueMonthVisits = dedupeVisitsByStoreDay(visits);
+      const completedVisits = uniqueMonthVisits.filter(v => v.checkOutTime != null || v.status === 'COMPLETED').length;
       const collectionsTotal = visits.reduce((acc, v) => acc + (v.paymentsCollected || 0), 0);
 
       const achievementPct = target > 0 ? Math.round((actualSales / target) * 100) : 0;
@@ -4739,7 +4866,7 @@ exports.getAdminPerformance = async (req, res, next) => {
         actualSales,
         achievementPct,
         dailyVisitsTarget,
-        monthVisitsCount: visits.length,
+        monthVisitsCount: uniqueMonthVisits.length,
         completedVisits,
         collectionsTotal,
         ordersBookedCount: orders.length,
@@ -4908,12 +5035,13 @@ exports.getAdminTodayVisits = async (req, res, next) => {
       return visitObj;
     });
 
-    // Compute live KPI metrics for today
-    const totalScheduled = enrichedVisits.length;
-    const completedCount = enrichedVisits.filter(v => v.status === 'COMPLETED' || (v.checkOutTime && v.outcome)).length;
-    const inProgressCount = enrichedVisits.filter(v => v.status === 'IN_PROGRESS' || (v.checkInTime && !v.checkOutTime)).length;
-    const pendingCount = enrichedVisits.filter(v => v.status === 'SCHEDULED' || (!v.checkInTime && v.status !== 'COMPLETED' && v.status !== 'CANCELLED')).length;
-    const cancelledCount = enrichedVisits.filter(v => v.status === 'CANCELLED' || v.status === 'MISSED').length;
+    // Compute live KPI metrics for today (unique store per salesperson per IST day for visit counts)
+    const uniqueKpiVisits = dedupeVisitsByStoreDay(enrichedVisits);
+    const totalScheduled = uniqueKpiVisits.length;
+    const completedCount = uniqueKpiVisits.filter(v => v.status === 'COMPLETED' || (v.checkOutTime && v.outcome)).length;
+    const inProgressCount = uniqueKpiVisits.filter(v => v.status === 'IN_PROGRESS' || (v.checkInTime && !v.checkOutTime)).length;
+    const pendingCount = uniqueKpiVisits.filter(v => v.status === 'SCHEDULED' || (!v.checkInTime && v.status !== 'COMPLETED' && v.status !== 'CANCELLED')).length;
+    const cancelledCount = uniqueKpiVisits.filter(v => v.status === 'CANCELLED' || v.status === 'MISSED').length;
 
     const todayCollections = enrichedVisits.reduce((sum, v) => sum + (v.paymentsCollected || 0), 0);
     const visitOrderValue = enrichedVisits.reduce((sum, v) => sum + (v.orderValue || 0), 0);
@@ -5200,7 +5328,17 @@ exports.updateFieldStoreStock = async (req, res, next) => {
   }
 };
 
-// GSTIN lookup & state-code decoder for Shop Registration
+// GSTIN lookup & registered Principal Place of Business address resolver for Shop Registration
+const formatPradrAddress = (pradr) => {
+  if (!pradr) return '';
+  if (typeof pradr.adr === 'string' && pradr.adr.trim()) return pradr.adr.trim();
+  const a = pradr.addr || pradr;
+  return [a.bno, a.flno, a.bnm, a.st, a.loc, a.city, a.dst, a.stcd, a.pncd]
+    .map(v => String(v || '').trim())
+    .filter(Boolean)
+    .join(', ');
+};
+
 exports.lookupGstin = async (req, res) => {
   const gstin = String(req.params.gstin || '').trim().toUpperCase();
   if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) {
@@ -5217,13 +5355,128 @@ exports.lookupGstin = async (req, res) => {
   };
   const stateCode = gstin.slice(0, 2);
   const state = GST_STATE_CODES[stateCode] || 'India';
+  const pan = gstin.slice(2, 12);
+  const googleSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(`${gstin} GST address`)}`;
+
+  let legalName = '';
+  let tradeName = '';
+  let gstAddress = '';
+  let gstCity = '';
+  let gstState = state;
+  let gstPincode = '';
+  let source = 'format_verified';
+
+  // 1. Official GSTIN Check API (if GSTIN_CHECK_API_KEY is configured)
+  const gstinCheckKey = process.env.GSTIN_CHECK_API_KEY;
+  if (gstinCheckKey && !gstAddress) {
+    try {
+      const apiRes = await axios.get(`https://sheet.gstincheck.co.in/check/${gstinCheckKey}/${gstin}`, { timeout: 6000 });
+      const d = apiRes.data?.data;
+      if (apiRes.data?.flag && d) {
+        legalName = d.lgnm || d.tradeNam || '';
+        tradeName = d.tradeNam || d.lgnm || '';
+        const addrObj = d.pradr?.addr || {};
+        gstAddress = formatPradrAddress(d.pradr);
+        gstCity = addrObj.dst || addrObj.city || addrObj.loc || '';
+        gstState = addrObj.stcd || state;
+        gstPincode = addrObj.pncd || '';
+        if (gstAddress) source = 'gstincheck';
+      }
+    } catch (e) {
+      console.warn('GSTINCheck lookup failed:', e.message);
+    }
+  }
+
+  // 2. AppyFlow GST API (if APPYFLOW_KEY_SECRET is configured)
+  const appyFlowKey = process.env.APPYFLOW_KEY_SECRET;
+  if (appyFlowKey && !gstAddress) {
+    try {
+      const apiRes = await axios.get(`https://appyflow.in/api/verifyGST?gstNo=${encodeURIComponent(gstin)}&key_secret=${encodeURIComponent(appyFlowKey)}`, { timeout: 6000 });
+      const info = apiRes.data?.taxpayerInfo || apiRes.data;
+      if (info && !apiRes.data?.error) {
+        legalName = legalName || info.lgnm || info.tradeNam || '';
+        tradeName = tradeName || info.tradeNam || info.lgnm || '';
+        const addrObj = info.pradr?.addr || {};
+        gstAddress = formatPradrAddress(info.pradr);
+        gstCity = gstCity || addrObj.dst || addrObj.city || addrObj.loc || '';
+        gstState = addrObj.stcd || gstState;
+        gstPincode = gstPincode || addrObj.pncd || '';
+        if (gstAddress) source = 'appyflow';
+      }
+    } catch (e) {
+      console.warn('AppyFlow GST lookup failed:', e.message);
+    }
+  }
+
+  // 3. Google Custom Search JSON API (if GOOGLE_SEARCH_API_KEY + GOOGLE_SEARCH_CX are configured)
+  const googleSearchKey = process.env.GOOGLE_SEARCH_API_KEY || process.env.GOOGLE_API_KEY;
+  const googleSearchCx = process.env.GOOGLE_SEARCH_CX;
+  if (googleSearchKey && googleSearchCx && !gstAddress) {
+    try {
+      const cseRes = await axios.get('https://www.googleapis.com/customsearch/v1', {
+        params: { key: googleSearchKey, cx: googleSearchCx, q: `${gstin} GST address` },
+        timeout: 6000
+      });
+      const items = cseRes.data?.items || [];
+      for (const item of items.slice(0, 3)) {
+        const snippet = String(item.snippet || '').replace(/\s+/g, ' ').trim();
+        const title = String(item.title || '').trim();
+        if (!tradeName && title) {
+          tradeName = title.split(/[-|•]/)[0].trim();
+        }
+        const addrMatch = snippet.match(/(?:Principal Place of Business|Address)\s*[:\-]\s*([^.;\n]{12,220})/i);
+        const pinMatch = snippet.match(/\b([1-9][0-9]{5})\b/);
+        if (pinMatch && !gstPincode) gstPincode = pinMatch[1];
+        if (addrMatch && addrMatch[1]) {
+          gstAddress = addrMatch[1].trim();
+          source = 'google_search';
+          break;
+        }
+      }
+    } catch (e) {
+      console.warn('Google Custom Search GST lookup failed:', e.message);
+    }
+  }
+
+  // 4. Optional Google Places Text Search enrichment ONLY when tradeName/storeName is available & GOOGLE_MAPS_API_KEY is set
+  const mapsKey = process.env.GOOGLE_MAPS_API_KEY;
+  const queryName = String(req.query?.storeName || tradeName || legalName || '').trim();
+  const queryCity = String(req.query?.city || '').trim();
+  if (mapsKey && !gstAddress && queryName) {
+    try {
+      const textQuery = [queryName, queryCity || state, 'India'].filter(Boolean).join(' ');
+      const placeRes = await axios.get('https://maps.googleapis.com/maps/api/place/textsearch/json', {
+        params: { query: textQuery, key: mapsKey },
+        timeout: 5000
+      });
+      const top = placeRes.data?.results?.[0];
+      if (top?.formatted_address) {
+        gstAddress = top.formatted_address;
+        const pinMatch = gstAddress.match(/\b([1-9][0-9]{5})\b/);
+        if (pinMatch && !gstPincode) gstPincode = pinMatch[1];
+        source = 'google_places';
+      }
+    } catch (e) {
+      console.warn('Google Places GST address fallback failed:', e.message);
+    }
+  }
+
   return res.json({
     success: true,
     data: {
       gstin,
       stateCode,
       state,
-      pan: gstin.slice(2, 12),
+      pan,
+      legalName,
+      tradeName,
+      gstAddress,
+      gstCity,
+      gstState,
+      gstPincode,
+      addressFound: Boolean(gstAddress),
+      source,
+      googleSearchUrl,
       valid: true
     }
   });
