@@ -159,6 +159,7 @@ export default function SalesVisitsPage() {
   const [newShopGstPincode, setNewShopGstPincode] = useState('');
   const [gstLookupLoading, setGstLookupLoading] = useState(false);
   const [gstLookupStatus, setGstLookupStatus] = useState('');
+  const [newShopGstStatus, setNewShopGstStatus] = useState('');
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showGstSection, setShowGstSection] = useState(false);
   const [registerSubmitting, setRegisterSubmitting] = useState(false);
@@ -822,6 +823,7 @@ export default function SalesVisitsPage() {
     setNewShopGstState('');
     setNewShopGstPincode('');
     setGstLookupStatus('');
+    setNewShopGstStatus('');
     setShowMoreOptions(false);
     setShowGstSection(false);
     setSmartCheckInModalOpen(false);
@@ -2611,6 +2613,7 @@ export default function SalesVisitsPage() {
                           if (d.gstCity) setNewShopGstCity(d.gstCity);
                           if (d.gstState || d.state) setNewShopGstState(d.gstState || d.state);
                           if (d.gstPincode) setNewShopGstPincode(d.gstPincode);
+                          setNewShopGstStatus(d.gstStatus || '');
                           if (d.gstAddress) {
                             setNewShopGstAddress(d.gstAddress);
                             const biz = d.tradeName || d.legalName;
@@ -2649,6 +2652,33 @@ export default function SalesVisitsPage() {
                       )}
                     </div>
                   </div>
+                  {(newShopGstStatus || newShopGstLegalName) && (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {newShopGstStatus && (
+                          <span className={`px-2 py-0.5 rounded-full font-black uppercase border ${
+                            /active/i.test(newShopGstStatus)
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}>
+                            {newShopGstStatus}
+                          </span>
+                        )}
+                        {newShopGstLegalName && (
+                          <span className="font-bold text-slate-700 truncate">{newShopGstLegalName}</span>
+                        )}
+                      </div>
+                      {newShopGstLegalName && !newShopName.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setNewShopName(newShopGstLegalName)}
+                          className="text-amber-800 font-bold hover:underline shrink-0 cursor-pointer"
+                        >
+                          Use as Shop Name
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {gstLookupStatus && (
                     <p className="text-[11px] font-semibold text-amber-900">{gstLookupStatus}</p>
                   )}

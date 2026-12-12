@@ -41,6 +41,7 @@ import {
   Edit
 } from 'lucide-react';
 import ZoneSelectionMap from '../../components/ZoneSelectionMap';
+import { isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
 
 const DEALER_FIELDS = [
   // Contact details
@@ -226,6 +227,8 @@ export default function DealersPage() {
   const [name, setName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [gstNumber, setGstNumber] = useState('');
+  const [dealerGstLookingUp, setDealerGstLookingUp] = useState(false);
+  const [dealerGstStatus, setDealerGstStatus] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
@@ -1498,7 +1501,50 @@ export default function DealersPage() {
                   </div>
                   <div>
                     <label className="block text-slate-500 font-bold mb-1">GST Number (optional)</label>
-                    <input type="text" value={gstNumber} onChange={e => setGstNumber(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none" />
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={15}
+                        value={gstNumber}
+                        onChange={e => {
+                          setGstNumber(e.target.value.toUpperCase());
+                          if (dealerGstStatus) setDealerGstStatus('');
+                        }}
+                        placeholder="e.g. 33AABCU9603R1ZM"
+                        className="flex-1 p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none font-mono"
+                      />
+                      <button
+                        type="button"
+                        disabled={!isValidGstin(gstNumber) || dealerGstLookingUp}
+                        onClick={async () => {
+                          setDealerGstLookingUp(true);
+                          setDealerGstStatus('');
+                          const r = await lookupGstinDetails(gstNumber, { storeName: companyName, city });
+                          setDealerGstLookingUp(false);
+                          if (!r.ok) {
+                            setDealerGstStatus(r.error);
+                            return;
+                          }
+                          const d = r.data;
+                          if (!companyName.trim() && (d.tradeName || d.legalName)) setCompanyName(d.tradeName || d.legalName);
+                          if (d.gstAddress) setAddress(d.gstAddress);
+                          if (d.gstCity) setCity(d.gstCity);
+                          if (d.gstState || d.state) setState(d.gstState || d.state);
+                          if (d.gstPincode) setPincode(d.gstPincode);
+                          setDealerGstStatus(
+                            d.gstAddress
+                              ? `Fetched${d.tradeName || d.legalName ? ` ${d.tradeName || d.legalName}` : ''} (${d.gstStatus || d.state})`
+                              : `Verified${d.tradeName || d.legalName ? ` ${d.tradeName || d.legalName}` : ''} (${d.state})`
+                          );
+                        }}
+                        className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-slate-950 font-black text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {dealerGstLookingUp ? 'Finding...' : 'Find GST Addr'}
+                      </button>
+                    </div>
+                    {dealerGstStatus && (
+                      <p className="text-[10px] font-semibold text-amber-700 mt-1">{dealerGstStatus}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-slate-500 font-bold mb-1">Dealer Name *</label>

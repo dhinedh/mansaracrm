@@ -2092,6 +2092,25 @@ const MarketingEvent = mongoose.model('MarketingEvent', MarketingEventSchema, 'm
 const BulkUploadHistory = mongoose.model('BulkUploadHistory', BulkUploadHistorySchema, 'bulk_upload_history');
 const StoreStock = mongoose.model('StoreStock', StoreStockSchema, 'store_stocks');
 
+// Persistent GSTIN Lookup Cache (saves API credits across duplicate lookups)
+const GstinLookupCacheSchema = new Schema({
+  gstin: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
+  stateCode: { type: String, default: '' },
+  state: { type: String, default: '' },
+  pan: { type: String, default: '' },
+  legalName: { type: String, default: '' },
+  tradeName: { type: String, default: '' },
+  gstAddress: { type: String, default: '' },
+  gstCity: { type: String, default: '' },
+  gstState: { type: String, default: '' },
+  gstPincode: { type: String, default: '' },
+  gstStatus: { type: String, default: '' },
+  constitution: { type: String, default: '' },
+  source: { type: String, default: '' },
+  fetchedAt: { type: Date, default: Date.now }
+}, { timestamps: true });
+const GstinLookupCache = mongoose.model('GstinLookupCache', GstinLookupCacheSchema, 'gstin_lookup_cache');
+
 // ─────────────────────────────────────────────
 // END-TO-END DISPATCH, FIFO ALLOCATION, CUSTODY & DELIVERY WORKFLOW SCHEMAS
 // ─────────────────────────────────────────────
@@ -3391,6 +3410,7 @@ const prisma = {
   beat: new PrismaCollectionWrapper('Beat'),
   beatAssignment: new PrismaCollectionWrapper('BeatAssignment'),
   beatSession: new PrismaCollectionWrapper('BeatSession'),
+  gstinLookupCache: new PrismaCollectionWrapper('GstinLookupCache'),
 
   $transaction: async (fn) => {
     // Run transactions sequentially on standalone local MongoDB instances

@@ -5347,14 +5347,144 @@ exports.updateFieldStoreStock = async (req, res, next) => {
 };
 
 // GSTIN lookup & registered Principal Place of Business address resolver for Shop Registration
+const GSTIN_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
 const formatPradrAddress = (pradr) => {
   if (!pradr) return '';
+  if (typeof pradr === 'string' && pradr.trim()) return pradr.trim();
   if (typeof pradr.adr === 'string' && pradr.adr.trim()) return pradr.adr.trim();
-  const a = pradr.addr || pradr;
-  return [a.bno, a.flno, a.bnm, a.st, a.loc, a.city, a.dst, a.stcd, a.pncd]
+  if (typeof pradr.addr === 'string' && pradr.addr.trim()) return pradr.addr.trim();
+  const a = (pradr.addr && typeof pradr.addr === 'object') ? pradr.addr : pradr;
+  return [
+    a.flno || a.floor_number,
+    a.bno || a.building_number,
+    a.bnm || a.building_name,
+    a.addr1,
+    a.addr2,
+    a.st || a.street,
+    a.landmark,
+    a.loc || a.locality,
+    a.city,
+    a.dst || a.district,
+    a.stcd || a.state_in_address,
+    a.pncd || a.pincode || a.pinc
+  ]
     .map(v => String(v || '').trim())
     .filter(Boolean)
+    .filter((v, i, arr) => arr.indexOf(v) === i)
     .join(', ');
+};
+
+const extractPradrFields = (pradr, fallbackState = '') => {
+  if (!pradr) return { gstAddress: '', gstCity: '', gstState: fallbackState, gstPincode: '' };
+  const a = (pradr.addr && typeof pradr.addr === 'object') ? pradr.addr : pradr;
+  const gstAddress = decodeHtmlEntities(formatPradrAddress(pradr));
+  const gstCity = decodeHtmlEntities(a.dst || a.district || a.city || a.loc || a.locality || '');
+  const gstState = decodeHtmlEntities(a.stcd || a.state_in_address || fallbackState);
+  let gstPincode = String(a.pncd || a.pincode || a.pinc || '').trim();
+  if (!gstPincode && gstAddress) {
+    const pinMatch = gstAddress.match(/\b([1-9][0-9]{5})\b/);
+    if (pinMatch) gstPincode = pinMatch[1];
+  }
+  return { gstAddress, gstCity, gstState, gstPincode };
+};
+
+const normalizeValidatorPayload = (raw, fallbackState) => {
+  if (!raw || typeof raw !== 'object') return null;
+  const core = raw.company_details || raw.taxpayerInfo || raw.data?.company_details || raw.data || raw.result || raw;
+  if (!core || typeof core !== 'object') return null;
+
+  const legalName = decodeHtmlEntities(core.legal_name || core.lgnm || core.legalName || '');
+  const tradeName = decodeHtmlEntities(core.trade_name || core.tradeNam || core.tradeName || legalName);
+  const gstStatus = decodeHtmlEntities(core.status || core.sts || core.gstnStatus || '');
+  const constitution = decodeHtmlEntities(core.ctb || core.constitution || core.constitution_of_business || '');
+
+  const pradr = core.pradr || core.principal_place_of_business || core.address || null;
+  const addrFields = typeof pradr === 'string'
+    ? {
+        gstAddress: decodeHtmlEntities(pradr),
+        gstCity: decodeHtmlEntities(core.city || core.district || ''),
+        gstState: decodeHtmlEntities(core.state || fallbackState),
+        gstPincode: String(core.pincode || (pradr.match(/\b([1-9][0-9]{5})\b/)?.[1] || '')).trim()
+      }
+    : extractPradrFields(pradr, fallbackState);
+
+  if (!addrFields.gstAddress && !legalName && !tradeName) return null;
+  return {
+    legalName,
+    tradeName,
+    gstStatus,
+    constitution,
+    ...addrFields
+  };
+};
+
+const queryGstinValidatorProvider = async (gstin, fallbackState) => {
+  const apiKey = String(process.env.GSTIN_VALIDATOR_API_KEY || '').trim();
+  if (!apiKey) return null;
+
+  const provider = String(process.env.GSTIN_VALIDATOR_PROVIDER || 'gstzen').trim().toLowerCase();
+  const customUrl = String(process.env.GSTIN_VALIDATOR_URL || '').trim();
+  const customHost = String(process.env.GSTIN_VALIDATOR_HOST || '').trim();
+  const method = String(process.env.GSTIN_VALIDATOR_METHOD || '').trim().toUpperCase();
+
+  let reqConfig = null;
+  if (provider === 'gstzen') {
+    reqConfig = {
+      method: 'POST',
+      url: customUrl || 'https://my.gstzen.in/api/gstin-validator/',
+      headers: { Token: apiKey, 'Content-Type': 'application/json' },
+      data: { gstin }
+    };
+  } else if (provider === 'gstinapi') {
+    reqConfig = {
+      method: 'GET',
+      url: (customUrl || `https://www.gstinapi.in/v1/gstin/${gstin}`).replace('{gstin}', gstin),
+      headers: { 'x-api-key': apiKey }
+    };
+  } else if (provider === 'gstincheck') {
+    reqConfig = {
+      method: 'GET',
+      url: `https://sheet.gstincheck.co.in/check/${encodeURIComponent(apiKey)}/${encodeURIComponent(gstin)}`
+    };
+  } else if (provider === 'rapidapi' && customUrl) {
+    const resolvedHost = customHost || new URL(customUrl.replace('{gstin}', gstin)).hostname;
+    reqConfig = {
+      method: method === 'POST' ? 'POST' : 'GET',
+      url: customUrl.replace('{gstin}', gstin),
+      headers: {
+        'X-RapidAPI-Key': apiKey,
+        'X-RapidAPI-Host': resolvedHost,
+        'Content-Type': 'application/json'
+      },
+      ...(method === 'POST' ? { data: { gstin } } : {})
+    };
+  } else if (customUrl) {
+    reqConfig = {
+      method: method === 'POST' ? 'POST' : 'GET',
+      url: customUrl.replace('{gstin}', gstin),
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'x-api-key': apiKey,
+        Token: apiKey,
+        'Content-Type': 'application/json'
+      },
+      ...(method === 'POST' ? { data: { gstin } } : {})
+    };
+  }
+
+  if (!reqConfig) return null;
+
+  try {
+    const apiRes = await axios({ ...reqConfig, timeout: 8000 });
+    const parsed = normalizeValidatorPayload(apiRes.data, fallbackState);
+    if (parsed) {
+      return { ...parsed, source: `gstin_validator_${provider}` };
+    }
+  } catch (e) {
+    console.warn(`GSTIN Validator (${provider}) lookup failed:`, e.response?.status || e.message);
+  }
+  return null;
 };
 
 const decodeHtmlEntities = (str) => String(str || '')
@@ -5385,6 +5515,7 @@ exports.lookupGstin = async (req, res) => {
   const state = GST_STATE_CODES[stateCode] || 'India';
   const pan = gstin.slice(2, 12);
   const googleSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(`${gstin} GST address`)}`;
+  const forceRefresh = String(req.query?.refresh || '').toLowerCase() === 'true';
 
   let legalName = '';
   let tradeName = '';
@@ -5392,55 +5523,122 @@ exports.lookupGstin = async (req, res) => {
   let gstCity = '';
   let gstState = state;
   let gstPincode = '';
+  let gstStatus = '';
+  let constitution = '';
+  let cached = false;
   let source = 'format_verified';
 
-  // 0. Check existing CRM Store / Dealer records first (instant cache hit)
-  try {
-    const StoreModel = mongoose.model('Store');
-    const DealerModel = mongoose.model('Dealer');
-    const [existingStore, existingDealer] = await Promise.all([
-      StoreModel.findOne({ gstNumber: gstin, $or: [{ gstAddress: { $nin: [null, ''] } }, { address: { $nin: [null, ''] } }] })
-        .select('name gstLegalName gstAddress gstCity gstState gstPincode address city state pincode')
-        .lean(),
-      DealerModel.findOne({ gstNumber: gstin, $or: [{ gstAddress: { $nin: [null, ''] } }, { address: { $nin: [null, ''] } }] })
-        .select('companyName gstAddress address city state pincode')
-        .lean()
-    ]);
-    if (existingStore && (existingStore.gstAddress || existingStore.address)) {
-      legalName = existingStore.gstLegalName || existingStore.name || '';
-      tradeName = existingStore.name || '';
-      gstAddress = existingStore.gstAddress || existingStore.address || '';
-      gstCity = existingStore.gstCity || existingStore.city || '';
-      gstState = existingStore.gstState || existingStore.state || state;
-      gstPincode = existingStore.gstPincode || existingStore.pincode || '';
-      if (gstAddress) source = 'crm_cache';
-    } else if (existingDealer && (existingDealer.gstAddress || existingDealer.address)) {
-      legalName = existingDealer.companyName || '';
-      tradeName = existingDealer.companyName || '';
-      gstAddress = existingDealer.gstAddress || existingDealer.address || '';
-      gstCity = existingDealer.city || '';
-      gstState = existingDealer.state || state;
-      gstPincode = existingDealer.pincode || '';
-      if (gstAddress) source = 'crm_cache';
+  // 0A. Check persistent GstinLookupCache (unless refresh=true)
+  if (!forceRefresh) {
+    try {
+      const GstinCacheModel = mongoose.models.GstinLookupCache;
+      if (GstinCacheModel) {
+        const cacheHit = await GstinCacheModel.findOne({ gstin }).lean();
+        const isFresh = cacheHit?.fetchedAt && (Date.now() - new Date(cacheHit.fetchedAt).getTime()) < GSTIN_CACHE_TTL_MS;
+        if (cacheHit && isFresh && cacheHit.gstAddress) {
+          return res.json({
+            success: true,
+            data: {
+              gstin,
+              stateCode,
+              state,
+              pan,
+              legalName: cacheHit.legalName || '',
+              tradeName: cacheHit.tradeName || '',
+              gstAddress: cacheHit.gstAddress || '',
+              gstCity: cacheHit.gstCity || '',
+              gstState: cacheHit.gstState || state,
+              gstPincode: cacheHit.gstPincode || '',
+              gstStatus: cacheHit.gstStatus || '',
+              constitution: cacheHit.constitution || '',
+              addressFound: true,
+              cached: true,
+              source: 'gst_cache',
+              googleSearchUrl,
+              valid: true
+            }
+          });
+        }
+      }
+    } catch (e) {
+      // non-fatal
     }
-  } catch (e) {
-    // non-fatal
   }
 
-  // 1. Official GSTIN Check API (if GSTIN_CHECK_API_KEY is configured)
+  // 0B. Check existing CRM Store / Dealer records (instant cache hit)
+  if (!forceRefresh) {
+    try {
+      const StoreModel = mongoose.models.Store;
+      const DealerModel = mongoose.models.Dealer;
+      const [existingStore, existingDealer] = await Promise.all([
+        StoreModel ? StoreModel.findOne({ gstNumber: gstin, $or: [{ gstAddress: { $nin: [null, ''] } }, { address: { $nin: [null, ''] } }] })
+          .select('name gstLegalName gstAddress gstCity gstState gstPincode address city state pincode')
+          .lean() : null,
+        DealerModel ? DealerModel.findOne({ gstNumber: gstin, $or: [{ gstAddress: { $nin: [null, ''] } }, { address: { $nin: [null, ''] } }] })
+          .select('companyName gstAddress address city state pincode')
+          .lean() : null
+      ]);
+      if (existingStore && (existingStore.gstAddress || existingStore.address)) {
+        legalName = existingStore.gstLegalName || existingStore.name || '';
+        tradeName = existingStore.name || '';
+        gstAddress = existingStore.gstAddress || existingStore.address || '';
+        gstCity = existingStore.gstCity || existingStore.city || '';
+        gstState = existingStore.gstState || existingStore.state || state;
+        gstPincode = existingStore.gstPincode || existingStore.pincode || '';
+        if (gstAddress) {
+          source = 'crm_cache';
+          cached = true;
+        }
+      } else if (existingDealer && (existingDealer.gstAddress || existingDealer.address)) {
+        legalName = existingDealer.companyName || '';
+        tradeName = existingDealer.companyName || '';
+        gstAddress = existingDealer.gstAddress || existingDealer.address || '';
+        gstCity = existingDealer.city || '';
+        gstState = existingDealer.state || state;
+        gstPincode = existingDealer.pincode || '';
+        if (gstAddress) {
+          source = 'crm_cache';
+          cached = true;
+        }
+      }
+    } catch (e) {
+      // non-fatal
+    }
+  }
+
+  // 1. Primary GSTIN Validator API Adapter (GSTIN_VALIDATOR_API_KEY)
+  if (!gstAddress) {
+    const validatorRes = await queryGstinValidatorProvider(gstin, state);
+    if (validatorRes) {
+      legalName = legalName || validatorRes.legalName || '';
+      tradeName = tradeName || validatorRes.tradeName || '';
+      gstStatus = gstStatus || validatorRes.gstStatus || '';
+      constitution = constitution || validatorRes.constitution || '';
+      if (validatorRes.gstAddress) {
+        gstAddress = validatorRes.gstAddress;
+        gstCity = gstCity || validatorRes.gstCity || '';
+        gstState = validatorRes.gstState || gstState;
+        gstPincode = gstPincode || validatorRes.gstPincode || '';
+        source = validatorRes.source || 'gstin_validator';
+      }
+    }
+  }
+
+  // 2. Official GSTIN Check API (if GSTIN_CHECK_API_KEY is configured)
   const gstinCheckKey = process.env.GSTIN_CHECK_API_KEY;
   if (gstinCheckKey && !gstAddress) {
     try {
       const apiRes = await axios.get(`https://sheet.gstincheck.co.in/check/${gstinCheckKey}/${gstin}`, { timeout: 6000 });
       const d = apiRes.data?.data;
       if (apiRes.data?.flag && d) {
-        legalName = d.lgnm || d.tradeNam || '';
-        tradeName = d.tradeNam || d.lgnm || '';
+        legalName = legalName || d.lgnm || d.tradeNam || '';
+        tradeName = tradeName || d.tradeNam || d.lgnm || '';
+        gstStatus = gstStatus || d.sts || '';
         const addrObj = d.pradr?.addr || {};
         gstAddress = formatPradrAddress(d.pradr);
-        gstCity = addrObj.dst || addrObj.city || addrObj.loc || '';
+        gstCity = gstCity || addrObj.dst || addrObj.city || addrObj.loc || '';
         gstState = addrObj.stcd || state;
-        gstPincode = addrObj.pncd || '';
+        gstPincode = gstPincode || addrObj.pncd || '';
         if (gstAddress) source = 'gstincheck';
       }
     } catch (e) {
@@ -5448,7 +5646,7 @@ exports.lookupGstin = async (req, res) => {
     }
   }
 
-  // 2. AppyFlow GST API (if APPYFLOW_KEY_SECRET is configured)
+  // 3. AppyFlow GST API (if APPYFLOW_KEY_SECRET is configured)
   const appyFlowKey = process.env.APPYFLOW_KEY_SECRET;
   if (appyFlowKey && !gstAddress) {
     try {
@@ -5457,6 +5655,7 @@ exports.lookupGstin = async (req, res) => {
       if (info && !apiRes.data?.error) {
         legalName = legalName || info.lgnm || info.tradeNam || '';
         tradeName = tradeName || info.tradeNam || info.lgnm || '';
+        gstStatus = gstStatus || info.sts || '';
         const addrObj = info.pradr?.addr || {};
         gstAddress = formatPradrAddress(info.pradr);
         gstCity = gstCity || addrObj.dst || addrObj.city || addrObj.loc || '';
@@ -5469,7 +5668,7 @@ exports.lookupGstin = async (req, res) => {
     }
   }
 
-  // 3. Google Custom Search JSON API (if GOOGLE_SEARCH_API_KEY + GOOGLE_SEARCH_CX are configured)
+  // 4. Google Custom Search JSON API (if GOOGLE_SEARCH_API_KEY + GOOGLE_SEARCH_CX are configured)
   const googleSearchKey = process.env.GOOGLE_SEARCH_API_KEY || process.env.GOOGLE_API_KEY;
   const googleSearchCx = process.env.GOOGLE_SEARCH_CX;
   if (googleSearchKey && googleSearchCx && !gstAddress) {
@@ -5499,7 +5698,7 @@ exports.lookupGstin = async (req, res) => {
     }
   }
 
-  // 4. Public Indian GST Directory Lookup (no CAPTCHA, no API key required)
+  // 5. Public Indian GST Directory Lookup (no CAPTCHA, no API key required)
   if (!gstAddress) {
     try {
       const piceRes = await axios.get(`https://piceapp.com/gst-number-search/${gstin}/`, {
@@ -5535,7 +5734,7 @@ exports.lookupGstin = async (req, res) => {
     }
   }
 
-  // 5. Public GSTIN Metadata API (Razorpay public GST endpoint)
+  // 6. Public GSTIN Metadata API (Razorpay public GST endpoint)
   if (!gstAddress || !legalName) {
     try {
       const rpRes = await axios.get(`https://razorpay.com/api/gstin/${gstin}`, {
@@ -5546,6 +5745,8 @@ exports.lookupGstin = async (req, res) => {
       if (details) {
         if (!legalName && details.legal_name?.value) legalName = decodeHtmlEntities(details.legal_name.value);
         if (!tradeName && details.trade_name?.value) tradeName = decodeHtmlEntities(details.trade_name.value);
+        if (!gstStatus && details.status?.value) gstStatus = decodeHtmlEntities(details.status.value);
+        if (!constitution && details.constitution?.value) constitution = decodeHtmlEntities(details.constitution.value);
         if (!gstCity && details.state_jurisdiction?.value) gstCity = decodeHtmlEntities(details.state_jurisdiction.value);
         if (!gstAddress && details.primary_address?.value) {
           gstAddress = decodeHtmlEntities(details.primary_address.value);
@@ -5559,7 +5760,7 @@ exports.lookupGstin = async (req, res) => {
     }
   }
 
-  // 6. Optional Google Places Text Search enrichment ONLY when tradeName/storeName is available & GOOGLE_MAPS_API_KEY is set
+  // 7. Optional Google Places Text Search enrichment ONLY when tradeName/storeName is available & GOOGLE_MAPS_API_KEY is set
   const mapsKey = process.env.GOOGLE_MAPS_API_KEY;
   const queryName = String(req.query?.storeName || tradeName || legalName || '').trim();
   const queryCity = String(req.query?.city || gstCity || '').trim();
@@ -5582,6 +5783,37 @@ exports.lookupGstin = async (req, res) => {
     }
   }
 
+  // Persist into GstinLookupCache when we resolved an address (saves API credits on repeat lookups)
+  if (gstAddress && source !== 'gst_cache' && source !== 'crm_cache') {
+    try {
+      const GstinCacheModel = mongoose.models.GstinLookupCache;
+      if (GstinCacheModel) {
+        await GstinCacheModel.findOneAndUpdate(
+          { gstin },
+          {
+            gstin,
+            stateCode,
+            state,
+            pan,
+            legalName,
+            tradeName,
+            gstAddress,
+            gstCity,
+            gstState,
+            gstPincode,
+            gstStatus,
+            constitution,
+            source,
+            fetchedAt: new Date()
+          },
+          { upsert: true, new: true }
+        );
+      }
+    } catch (e) {
+      // non-fatal
+    }
+  }
+
   return res.json({
     success: true,
     data: {
@@ -5595,7 +5827,10 @@ exports.lookupGstin = async (req, res) => {
       gstCity,
       gstState,
       gstPincode,
+      gstStatus,
+      constitution,
       addressFound: Boolean(gstAddress),
+      cached,
       source,
       googleSearchUrl,
       valid: true
