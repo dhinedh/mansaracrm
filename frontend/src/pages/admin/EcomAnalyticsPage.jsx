@@ -1,10 +1,11 @@
 // src/pages/admin/EcomAnalyticsPage.jsx
 // E-Commerce Analytics Dashboard — connects to mansara-nourish-hub backend & CRM ecom module
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import {
   TrendingUp, Users, ShoppingCart, IndianRupee, Package,
-  RefreshCw, Calendar, AlertTriangle, Star, Clock, Zap
+  RefreshCw, Calendar, AlertTriangle, Star, Clock, Zap, MessageSquare
 } from 'lucide-react';
 
 const getEcomApiUrl = () => {
@@ -95,6 +96,19 @@ export default function EcomAnalyticsPage() {
   const [inactiveCustomers, setInactiveCustomers] = useState([]);
   const [slowMoving, setSlowMoving] = useState([]);
   const [error, setError] = useState('');
+  const [adminNotes, setAdminNotes] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('mansara_ecom_analytics_notes') || '[]'); } catch { return []; }
+  });
+  const [noteInput, setNoteInput] = useState('');
+
+  const handleSaveNote = (e) => {
+    e.preventDefault();
+    if (!noteInput.trim()) return;
+    const next = [{ id: Date.now(), text: noteInput.trim(), createdAt: new Date().toISOString() }, ...adminNotes];
+    setAdminNotes(next);
+    setNoteInput('');
+    try { localStorage.setItem('mansara_ecom_analytics_notes', JSON.stringify(next)); } catch (_) {}
+  };
 
   useEffect(() => { fetchAll(); }, [timeRange]);
 
@@ -150,7 +164,7 @@ export default function EcomAnalyticsPage() {
             <TrendingUp className="w-5 h-5 text-blue-600" />
             E-Commerce Analytics
           </h2>
-          <p className="text-slate-500 text-xs mt-0.5">Live performance metrics from the Mansara online store.</p>
+          <p className="text-slate-500 text-xs mt-0.5">Charts, conversion insights &amp; Admin observations. For CSV/tax logs open <Link to="/admin/ecom/reports" className="text-blue-600 font-bold hover:underline">E-Commerce Reports →</Link></p>
         </div>
         <div className="flex gap-2">
           <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-2">
@@ -325,6 +339,39 @@ export default function EcomAnalyticsPage() {
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* Admin Analytics Observations / Notes */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <h3 className="font-black text-slate-800 text-sm flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-blue-600" />
+              Admin Analytics Notes &amp; Action Comments
+            </h3>
+            <form onSubmit={handleSaveNote} className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                placeholder="Log an analytics observation or promotional action item..."
+                className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer shrink-0"
+              >
+                Add Comment
+              </button>
+            </form>
+            {adminNotes.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {adminNotes.slice(0, 6).map(note => (
+                  <div key={note.id} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-slate-700 font-medium">{note.text}</span>
+                    <span className="text-[10px] text-slate-400 shrink-0">{new Date(note.createdAt).toLocaleDateString('en-IN')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </>
       )}

@@ -20,7 +20,8 @@ import {
   RotateCcw,
   HelpCircle,
   Wallet,
-  Home
+  Home,
+  Calculator
 } from 'lucide-react';
 import axios from 'axios';
 
@@ -64,6 +65,7 @@ export default function DealerLayout() {
       children: [
         { name: 'My Shop', path: '/dealer/stores', icon: Store },
         { name: 'Browse Product', path: '/dealer/products', icon: ShoppingBag },
+        { name: 'Price Simulator', path: '/dealer/pricing', icon: Calculator },
         { name: 'Cart Builder', path: '/dealer/cart', icon: ShoppingCart, badge: items.length },
       ]
     },

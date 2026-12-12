@@ -74,14 +74,15 @@ exports.getAdminAnalytics = async (req, res, next) => {
     const zoneSales = {};
     const zonePlayers = {}; 
     const areaSales = {};
-    const channelSales = { B2B: 0, RETAIL: 0, WEBSITE: 0, E_COMMERCE: 0 };
+    const channelSales = { B2B: 0, RETAIL: 0, WEBSITE: 0, E_COMMERCE: 0, ECOMMERCE: 0, QUICK_COMMERCE: 0 };
 
     invoices.forEach(inv => {
-      const dealerZones = (inv.dealer.zones && inv.dealer.zones.length > 0)
-        ? inv.dealer.zones
-        : (inv.dealer.zone ? [inv.dealer.zone] : ['Unknown']);
-      const area = inv.dealer.area || 'Unknown';
-      const amt = parseFloat(inv.totalAmount);
+      const dealerObj = inv.dealer || null;
+      const dealerZones = (dealerObj?.zones && dealerObj.zones.length > 0)
+        ? dealerObj.zones
+        : (dealerObj?.zone ? [dealerObj.zone] : ['Direct / Retail']);
+      const area = dealerObj?.area || 'Direct / Retail';
+      const amt = parseFloat(inv.totalAmount || 0);
       // Determine effective channel:
       // B2B = warehouse-to-dealer transfer invoice
       // RETAIL = dealer-to-store billing (no B2B channel but has storeId or channel=null)
@@ -91,7 +92,7 @@ exports.getAdminAnalytics = async (req, res, next) => {
       dealerZones.forEach(zone => {
         zoneSales[zone] = (zoneSales[zone] || 0) + amt;
         if (!zonePlayers[zone]) zonePlayers[zone] = {};
-        const co = inv.dealer.companyName || 'Unknown';
+        const co = dealerObj?.companyName || inv.customerName || 'Direct / Retail';
         zonePlayers[zone][co] = (zonePlayers[zone][co] || 0) + amt;
       });
 

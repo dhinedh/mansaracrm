@@ -10,6 +10,7 @@ const router = express.Router();
 router.use(verifyToken);
 
 router.post('/', expenseController.createExpense);
+router.post('/bulk', expenseController.bulkCreateExpenses);
 router.get('/', expenseController.getExpenses);
 router.post('/upload-bill', upload.single('bill'), expenseController.uploadBill);
 router.put('/:id/status', expenseController.updateExpenseStatus);

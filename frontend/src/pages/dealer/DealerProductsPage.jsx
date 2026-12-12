@@ -13,7 +13,8 @@ import {
   ShoppingBag,
   ArrowRight,
   X,
-  Leaf
+  Leaf,
+  Calculator
 } from 'lucide-react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 
@@ -218,16 +219,25 @@ export default function DealerProductsPage() {
     <div className="space-y-6 relative min-h-[80vh]">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-xl font-black text-slate-800 tracking-tight">Stock Inventory Catalog</h2>
-          <p className="text-slate-500 text-xs">Browse available dealer stock levels, verify base pricing, and build invoices.</p>
+          <h2 className="text-xl font-black text-slate-800 tracking-tight">Wholesale &amp; Stock Catalog</h2>
+          <p className="text-slate-500 text-xs">Browse dealer stock levels, wholesale MOQ slabs, simulate pricing, and build invoices.</p>
         </div>
-        <Link
-          to="/dealer/cart"
-          className="inline-flex items-center space-x-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg shadow-rose-200 transition-all self-start sm:self-auto cursor-pointer"
-        >
-          <ShoppingCart className="w-4 h-4" />
-          <span>Build Bill ({items.length} items)</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link
+            to="/dealer/pricing"
+            className="inline-flex items-center space-x-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold px-3.5 py-2.5 rounded-xl transition-all cursor-pointer"
+          >
+            <Calculator className="w-4 h-4 text-rose-600" />
+            <span>Price Simulator</span>
+          </Link>
+          <Link
+            to="/dealer/cart"
+            className="inline-flex items-center space-x-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg shadow-rose-200 transition-all cursor-pointer"
+          >
+            <ShoppingCart className="w-4 h-4" />
+            <span>Build Bill ({items.length} items)</span>
+          </Link>
+        </div>
       </div>
 
       {/* Filter and search controls */}
@@ -326,6 +336,14 @@ export default function DealerProductsPage() {
                         {availableStock} {product.unit}
                       </span>
                     </div>
+                    {product.minOrderQty > 1 && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-slate-400 text-[10px]">Wholesale Pack:</span>
+                        <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded">
+                          MOQ {product.minOrderQty} {product.unit}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 

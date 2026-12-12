@@ -25,7 +25,9 @@ import {
   CheckCircle,
   Briefcase,
   Check,
-  ChevronDown
+  ChevronDown,
+  FileSpreadsheet,
+  Download
 } from 'lucide-react';
 import { useAuthStore, BACKEND_URL } from '../../store/authStore';
 import axiosInstance from 'axios';
@@ -72,6 +74,67 @@ function StatCard({ title, value, sub, icon: Icon, color = 'emerald' }) {
         <p className={`text-2xl font-black ${themes.val} truncate mt-0.5`}>{value}</p>
         {sub && <p className="text-[10px] text-slate-450 truncate mt-0.5">{sub}</p>}
       </div>
+      {/* Mobile Sticky Add Expense Button */}
+      <button
+        type="button"
+        onClick={() => setShowAddModal(true)}
+        className="lg:hidden fixed bottom-20 right-4 z-30 flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3 rounded-full font-black text-xs shadow-xl shadow-emerald-900/25 active:scale-95 cursor-pointer"
+      >
+        <Plus className="w-4 h-4" />
+        <span>Add Expense</span>
+      </button>
+
+      {/* Bulk CSV Upload Modal */}
+      {showBulkModal && (
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-150 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                Bulk Upload Expenses (CSV)
+              </h3>
+              <button type="button" onClick={() => setShowBulkModal(false)} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <button
+                type="button"
+                onClick={handleDownloadBulkTemplate}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Sample CSV Template
+              </button>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Choose CSV File (title,amount,category,date,notes)</label>
+                <input type="file" accept=".csv,text/csv" onChange={handleBulkCsvFile} className="w-full text-xs border border-slate-200 rounded-xl p-2" />
+              </div>
+              {bulkStatusMsg && <p className="text-rose-600 font-semibold">{bulkStatusMsg}</p>}
+              {bulkRows.length > 0 && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 font-bold">
+                  Ready to import {bulkRows.length} expense row(s).
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button type="button" onClick={() => setShowBulkModal(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold cursor-pointer">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkRows.length === 0 || bulkUploading}
+                onClick={handleBulkUploadSubmit}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
+              >
+                {bulkUploading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Import {bulkRows.length > 0 ? `(${bulkRows.length})` : ''}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
@@ -98,6 +161,10 @@ export default function ExpensesPage() {
 
   // Modal forms
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkRows, setBulkRows] = useState([]);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkStatusMsg, setBulkStatusMsg] = useState('');
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
@@ -272,6 +339,64 @@ export default function ExpensesPage() {
     }
   };
 
+  const handleDownloadBulkTemplate = () => {
+    const csv = 'title,amount,category,date,notes\nFuel Reimbursement,850,TRAVEL,2026-12-12,Sales route fuel\nLunch Allowance,220,FOOD,2026-12-12,Field rep meal\n';
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'expenses_bulk_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleBulkCsvFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBulkStatusMsg('');
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      setBulkStatusMsg('CSV must have header row and at least 1 data row.');
+      return;
+    }
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+    const parsed = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',').map(c => c.trim());
+      const row = {};
+      headers.forEach((h, idx) => { row[h] = cols[idx] || ''; });
+      if (row.title && !Number.isNaN(parseFloat(row.amount))) {
+        parsed.push({
+          title: row.title,
+          amount: parseFloat(row.amount),
+          category: (row.category || 'OTHERS').toUpperCase(),
+          date: row.date || new Date().toISOString().split('T')[0],
+          notes: row.notes || 'Bulk CSV upload'
+        });
+      }
+    }
+    setBulkRows(parsed);
+    if (parsed.length === 0) setBulkStatusMsg('No valid rows found. Expect columns: title,amount,category,date,notes');
+  };
+
+  const handleBulkUploadSubmit = async () => {
+    if (bulkRows.length === 0) return;
+    setBulkUploading(true);
+    try {
+      const res = await axiosInstance.post('/expenses/bulk', { expenses: bulkRows });
+      alert(res.data?.message || `Uploaded ${bulkRows.length} expense(s)`);
+      setBulkRows([]);
+      setBulkStatusMsg('');
+      setShowBulkModal(false);
+      await fetchExpenses();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Bulk upload failed');
+    } finally {
+      setBulkUploading(false);
+    }
+  };
+
   const getUploadedImageUrl = (path) => {
     if (!path) return '';
     return `${BACKEND_URL.replace('/api', '')}/${path}`;
@@ -373,13 +498,23 @@ export default function ExpensesPage() {
             Monitor, filter, and track corporate operational overheads, store expenditures, and stall campaign bills.
           </p>
         </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white px-5 py-3 rounded-2xl font-bold text-xs transition-all shadow-lg shadow-emerald-950/20 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Log Expense Entry
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowBulkModal(true)}
+            className="flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/20 px-4 py-3 rounded-2xl font-bold text-xs transition-all cursor-pointer"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-300" />
+            Bulk CSV
+          </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white px-5 py-3 rounded-2xl font-bold text-xs transition-all shadow-lg shadow-emerald-950/20 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Log Expense Entry
+          </button>
+        </div>
       </div>
 
       {/* Analytics KPI Stat Cards */}
@@ -537,7 +672,51 @@ export default function ExpensesPage() {
               <p className="text-slate-450 text-xs mt-1">Try resetting search filters or log a new transaction.</p>
             </div>
           ) : (
-            <div className="bg-white border border-slate-150 rounded-3xl shadow-sm overflow-hidden">
+            <>
+            {/* Mobile Card List (simplified tap view) */}
+            <div className="lg:hidden space-y-2.5">
+              {filteredExpenses.map((exp) => {
+                const cfg = getCategoryStyle(exp.category);
+                const statusVal = exp.status || 'SUBMITTED';
+                const statusBadge = {
+                  SUBMITTED: 'bg-blue-50 text-blue-700 border-blue-100',
+                  APPROVED: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+                  REJECTED: 'bg-rose-50 text-rose-700 border-rose-100'
+                }[statusVal];
+                return (
+                  <button
+                    key={exp.id}
+                    type="button"
+                    onClick={() => setSelectedExpense(exp)}
+                    className={`w-full text-left bg-white border rounded-2xl p-3.5 shadow-xs space-y-1.5 cursor-pointer ${
+                      selectedExpense?.id === exp.id ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-slate-900 truncate">{exp.title}</p>
+                        <p className="text-[10px] text-slate-500">
+                          {new Date(exp.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                          {exp.store ? ` • ${exp.store.name}` : exp.stallSession ? ` • ${exp.stallSession.name}` : ''}
+                        </p>
+                      </div>
+                      <span className="text-sm font-black text-slate-900 shrink-0">₹{exp.amount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`inline-flex px-2 py-0.5 rounded-full font-black text-[9px] uppercase border ${cfg.bg}`}>
+                        {exp.category || cfg.label}
+                      </span>
+                      <span className={`inline-flex px-2 py-0.5 rounded-full font-black text-[9px] uppercase border ${statusBadge}`}>
+                        {statusVal}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden lg:block bg-white border border-slate-150 rounded-3xl shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
@@ -608,6 +787,7 @@ export default function ExpensesPage() {
                 </table>
               </div>
             </div>
+            </>
           )}
         </div>
 
@@ -1042,6 +1222,67 @@ export default function ExpensesPage() {
                 className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition cursor-pointer"
               >
                 Reject Claim
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Sticky Add Expense Button */}
+      <button
+        type="button"
+        onClick={() => setShowAddModal(true)}
+        className="lg:hidden fixed bottom-20 right-4 z-30 flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3 rounded-full font-black text-xs shadow-xl shadow-emerald-900/25 active:scale-95 cursor-pointer"
+      >
+        <Plus className="w-4 h-4" />
+        <span>Add Expense</span>
+      </button>
+
+      {/* Bulk CSV Upload Modal */}
+      {showBulkModal && (
+        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-150 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+                Bulk Upload Expenses (CSV)
+              </h3>
+              <button type="button" onClick={() => setShowBulkModal(false)} className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <button
+                type="button"
+                onClick={handleDownloadBulkTemplate}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Sample CSV Template
+              </button>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Choose CSV File (title,amount,category,date,notes)</label>
+                <input type="file" accept=".csv,text/csv" onChange={handleBulkCsvFile} className="w-full text-xs border border-slate-200 rounded-xl p-2" />
+              </div>
+              {bulkStatusMsg && <p className="text-rose-600 font-semibold">{bulkStatusMsg}</p>}
+              {bulkRows.length > 0 && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 font-bold">
+                  Ready to import {bulkRows.length} expense row(s).
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button type="button" onClick={() => setShowBulkModal(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold cursor-pointer">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkRows.length === 0 || bulkUploading}
+                onClick={handleBulkUploadSubmit}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
+              >
+                {bulkUploading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Import {bulkRows.length > 0 ? `(${bulkRows.length})` : ''}
               </button>
             </div>
           </div>

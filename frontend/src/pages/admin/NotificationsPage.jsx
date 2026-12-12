@@ -9,12 +9,12 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 
 const CATEGORIES = [
-  { id: 'ALL',      label: 'All',          icon: Bell },
-  { id: 'BILLING',  label: 'Billing',      icon: TrendingUp },
-  { id: 'STOCK',    label: 'Stock',        icon: Package },
-  { id: 'ACCOUNT',  label: 'Account',      icon: ShieldAlert },
-  { id: 'REQUESTS', label: 'Requests',     icon: Info },
-  { id: 'SYSTEM',   label: 'System',       icon: AlertCircle },
+  { id: 'ALL',      label: 'All',              icon: Bell },
+  { id: 'ORDERS',   label: 'Orders',           icon: Info },
+  { id: 'DISPATCH', label: 'Dispatch & Stock', icon: Truck },
+  { id: 'BILLING',  label: 'Finance',          icon: TrendingUp },
+  { id: 'ACCOUNT',  label: 'Accounts',         icon: ShieldAlert },
+  { id: 'SYSTEM',   label: 'System',           icon: AlertCircle },
 ];
 
 const TYPE_META = {
@@ -185,33 +185,30 @@ export default function NotificationsPage() {
     }
   };
 
-  // Count per category for tab badges
-  const countFor = (tabId) => {
-    return notifications.filter(n => {
-      const unread = !n.isRead;
-      const m = n.metadata || {};
-      const isQuotation = m.actionType === 'QUOTATION_APPROVAL' || !!m.quotationId || !!m.quotationNo || (n.title && n.title.toLowerCase().includes('quotation approval'));
-      if (tabId === 'ALL')      return unread;
-      if (tabId === 'BILLING')  return unread && (n.type === 'INVOICE_GENERATED' || m.actionType === 'FIELD_INVOICE' || m.actionType === 'PAYMENT_COLLECTION' || isQuotation);
-      if (tabId === 'STOCK')    return unread && (n.type === 'STOCK_TRANSFER' || n.type === 'DELIVERY_UPDATE' || m.actionType === 'STOCK_AUDIT' || m.actionType === 'STOCK_ADJUSTMENT');
-      if (tabId === 'ACCOUNT')  return unread && (n.type === 'ACCOUNT_UPDATE' || m.actionType === 'NEW_STORE_LEAD');
-      if (tabId === 'REQUESTS') return unread && (n.type === 'ORDER_REQUEST' || m.actionType === 'ORDER_REQUEST' || m.actionType === 'MARGIN_REQUEST' || isQuotation || (n.type === 'SYSTEM' && !!(m.requestId || m.returnId || m.ticketId)));
-      if (tabId === 'SYSTEM')   return unread && (n.type === 'SYSTEM' || n.type === 'FIELD_SALES') && !(m.requestId || m.returnId || m.ticketId || m.actionType === 'ORDER_REQUEST' || m.actionType === 'STOCK_AUDIT' || isQuotation);
-      return false;
-    }).length;
-  };
-
-  const filtered = notifications.filter(n => {
+  // Shared category matcher used by both badge counts and list filter
+  const matchesCategory = (n, tabId) => {
+    if (tabId === 'ALL') return true;
     const m = n.metadata || {};
     const isQuotation = m.actionType === 'QUOTATION_APPROVAL' || !!m.quotationId || !!m.quotationNo || (n.title && n.title.toLowerCase().includes('quotation approval'));
-    if (showUnreadOnly && n.isRead) return false;
-    if (activeTab === 'ALL')      return true;
-    if (activeTab === 'BILLING')  return n.type === 'INVOICE_GENERATED' || m.actionType === 'FIELD_INVOICE' || m.actionType === 'PAYMENT_COLLECTION' || isQuotation;
-    if (activeTab === 'STOCK')    return n.type === 'STOCK_TRANSFER' || n.type === 'DELIVERY_UPDATE' || m.actionType === 'STOCK_AUDIT' || m.actionType === 'STOCK_ADJUSTMENT';
-    if (activeTab === 'ACCOUNT')  return n.type === 'ACCOUNT_UPDATE' || m.actionType === 'NEW_STORE_LEAD';
-    if (activeTab === 'REQUESTS') return n.type === 'ORDER_REQUEST' || m.actionType === 'ORDER_REQUEST' || m.actionType === 'MARGIN_REQUEST' || isQuotation || (n.type === 'SYSTEM' && !!(m.requestId || m.returnId || m.ticketId));
-    if (activeTab === 'SYSTEM')   return (n.type === 'SYSTEM' || n.type === 'FIELD_SALES') && !(m.requestId || m.returnId || m.ticketId || m.actionType === 'ORDER_REQUEST' || m.actionType === 'STOCK_AUDIT' || isQuotation);
+    const isOrderOrApproval = n.type === 'ORDER_REQUEST' || m.actionType === 'ORDER_REQUEST' || m.actionType === 'MARGIN_REQUEST' || isQuotation || !!m.fieldOrderId || (n.type === 'SYSTEM' && !!(m.requestId || m.ticketId));
+    const isDispatchOrStock = n.type === 'STOCK_TRANSFER' || n.type === 'DELIVERY_UPDATE' || m.actionType === 'STOCK_AUDIT' || m.actionType === 'STOCK_ADJUSTMENT' || !!m.dispatchId || !!m.returnId;
+    const isBilling = n.type === 'INVOICE_GENERATED' || m.actionType === 'FIELD_INVOICE' || m.actionType === 'PAYMENT_COLLECTION';
+    const isAccount = n.type === 'ACCOUNT_UPDATE' || m.actionType === 'NEW_STORE_LEAD';
+
+    if (tabId === 'ORDERS')   return isOrderOrApproval;
+    if (tabId === 'DISPATCH') return isDispatchOrStock;
+    if (tabId === 'BILLING')  return isBilling || isQuotation;
+    if (tabId === 'ACCOUNT')  return isAccount;
+    if (tabId === 'SYSTEM')   return !isOrderOrApproval && !isDispatchOrStock && !isBilling && !isAccount;
     return true;
+  };
+
+  // Count per category for tab badges
+  const countFor = (tabId) => notifications.filter(n => !n.isRead && matchesCategory(n, tabId)).length;
+
+  const filtered = notifications.filter(n => {
+    if (showUnreadOnly && n.isRead) return false;
+    return matchesCategory(n, activeTab);
   });
 
   const unreadTotal = notifications.filter(n => !n.isRead).length;
@@ -380,27 +377,27 @@ export default function NotificationsPage() {
                     <div
                       key={n.id}
                       onClick={() => handleNotificationClick(n)}
-                      className={`flex items-start gap-4 px-5 py-4 border-b border-slate-100 last:border-0 cursor-pointer transition-all group ${
+                      className={`flex items-start gap-3 sm:gap-4 px-3.5 py-3 sm:px-5 sm:py-4 border-b border-slate-100 last:border-0 cursor-pointer transition-all group ${
                         n.isRead
                           ? 'hover:bg-slate-50/50'
                           : 'bg-rose-50/20 hover:bg-rose-50/40 border-l-4 border-l-rose-500'
                       }`}
                     >
                       {/* Unread dot */}
-                      <div className="pt-1 w-3 shrink-0 flex flex-col items-center">
+                      <div className="pt-1.5 w-2 sm:w-3 shrink-0 flex flex-col items-center">
                         {!n.isRead && (
                           <div className={`w-2 h-2 rounded-full ${meta.dot}`} />
                         )}
                       </div>
 
-                      {/* Icon */}
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${n.isRead ? 'bg-slate-50' : 'bg-white shadow-sm border border-slate-100'}`}>
+                      {/* Icon (desktop / tablet) */}
+                      <div className={`hidden sm:flex w-9 h-9 rounded-xl items-center justify-center shrink-0 ${n.isRead ? 'bg-slate-50' : 'bg-white shadow-sm border border-slate-100'}`}>
                         <Icon className="w-4 h-4 text-slate-500" />
                       </div>
 
                       {/* Body */}
                       <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center flex-wrap gap-2">
+                        <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
                           <span className={`inline-flex items-center text-[9px] font-black px-2 py-0.5 rounded-full border uppercase tracking-wide ${meta.color}`}>
                             {meta.label}
                           </span>
@@ -410,27 +407,31 @@ export default function NotificationsPage() {
                             </span>
                           )}
                           {destLabel && (
-                            <span className="text-[9px] font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded-md">
+                            <span className="hidden sm:inline-block text-[9px] font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded-md">
                               {destLabel}
                             </span>
                           )}
                         </div>
-                        <h4 className={`text-xs font-bold ${n.isRead ? 'text-slate-600' : 'text-slate-800'}`}>
+                        <h4 className={`text-xs font-bold leading-snug ${n.isRead ? 'text-slate-600' : 'text-slate-900'}`}>
                           {n.title}
                         </h4>
-                        <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">
+                        <p className="hidden sm:block text-[11px] text-slate-500 leading-relaxed line-clamp-2">
+                          {n.message}
+                        </p>
+                        <p className="sm:hidden text-[11px] text-slate-500 leading-snug line-clamp-1">
                           {n.message}
                         </p>
                         <span className="block text-[9px] text-slate-400 font-semibold">
                           {new Date(n.createdAt).toLocaleString('en-IN', {
-                            day: '2-digit', month: 'short', year: 'numeric',
+                            day: '2-digit', month: 'short',
                             hour: '2-digit', minute: '2-digit'
                           })}
+                          {destLabel ? ` • ${destLabel.replace('→ ', '')}` : ''}
                         </span>
                       </div>
 
-                      {/* Actions */}
-                      <div className="flex items-center space-x-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {/* Actions (visible on mobile tap, hover-revealed on desktop) */}
+                      <div className="flex items-center space-x-1 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                         {!n.isRead && (
                           <button
                             onClick={e => { e.stopPropagation(); handleMarkRead(n.id); }}

@@ -14,10 +14,12 @@ import {
 /* ─── colour tokens ──────────────────────────────── */
 const ZONE_COLORS  = ['#be123c','#0d9488','#ea580c','#6366f1','#f59e0b','#10b981','#7c3aed'];
 const CHAN_COLORS  = {
-  B2B:        '#be123c',
-  RETAIL:     '#0d9488',
-  WEBSITE:    '#6366f1',
-  E_COMMERCE: '#f59e0b',
+  B2B:            '#be123c',
+  RETAIL:         '#0d9488',
+  WEBSITE:        '#6366f1',
+  E_COMMERCE:     '#f59e0b',
+  ECOMMERCE:      '#7c3aed',
+  QUICK_COMMERCE: '#ea580c',
 };
 
 const fmt  = (n) => `₹${parseFloat(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -25,10 +27,12 @@ const pct  = (a, total) => total > 0 ? ((a / total) * 100).toFixed(1) : '0.0';
 
 /* ─── channel metadata ───────────────────────────── */
 const CHANNEL_META = {
-  B2B:        { label: 'B2B (Dealer)',   icon: Truck,       color: '#be123c', bg: 'bg-rose-50',    border: 'border-rose-100',    text: 'text-rose-700',    live: true  },
-  RETAIL:     { label: 'Retail / Store', icon: ShoppingBag, color: '#0d9488', bg: 'bg-teal-50',    border: 'border-teal-100',    text: 'text-teal-700',    live: true  },
-  WEBSITE:    { label: 'Website Orders', icon: Globe,       color: '#6366f1', bg: 'bg-indigo-50',  border: 'border-indigo-100',  text: 'text-indigo-700',  live: false },
-  E_COMMERCE: { label: 'E-Commerce',    icon: ShoppingCart, color: '#f59e0b', bg: 'bg-amber-50',   border: 'border-amber-100',   text: 'text-amber-700',   live: false },
+  B2B:            { label: 'B2B (Dealer)',    icon: Truck,        color: '#be123c', bg: 'bg-rose-50',    border: 'border-rose-100',    text: 'text-rose-700',    live: true  },
+  RETAIL:         { label: 'Retail / Store',  icon: ShoppingBag,  color: '#0d9488', bg: 'bg-teal-50',    border: 'border-teal-100',    text: 'text-teal-700',    live: true  },
+  WEBSITE:        { label: 'Website Orders',  icon: Globe,        color: '#6366f1', bg: 'bg-indigo-50',  border: 'border-indigo-100',  text: 'text-indigo-700',  live: false },
+  E_COMMERCE:     { label: 'E-Commerce',      icon: ShoppingCart, color: '#f59e0b', bg: 'bg-amber-50',   border: 'border-amber-100',   text: 'text-amber-700',   live: false },
+  ECOMMERCE:      { label: 'Marketplaces',    icon: ShoppingCart, color: '#7c3aed', bg: 'bg-violet-50',  border: 'border-violet-100',  text: 'text-violet-700',  live: true  },
+  QUICK_COMMERCE: { label: 'Quick Commerce',  icon: Zap,          color: '#ea580c', bg: 'bg-orange-50',  border: 'border-orange-100',  text: 'text-orange-700',  live: true  },
 };
 
 /* ─── custom tooltip ─────────────────────────────── */
@@ -84,6 +88,7 @@ const StatCard = ({ label, value, sub, icon: Icon, accent = 'rose', className = 
 export default function AdminAnalyticsPage() {
   const [data, setData]       = useState(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState('');
   const [zoneFilter, setZoneFilter] = useState('ALL');
   const [activeSection, setActiveSection] = useState('overview');
 
@@ -91,11 +96,13 @@ export default function AdminAnalyticsPage() {
 
   const fetchAnalytics = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await axios.get('/analytics/admin');
       setData(res.data.data);
     } catch (err) {
       console.error(err);
+      setError(err.response?.data?.message || 'Failed to load executive analytics.');
     } finally {
       setLoading(false);
     }
@@ -134,6 +141,20 @@ export default function AdminAnalyticsPage() {
       <div className="flex items-center justify-center min-h-[60vh] gap-3 text-slate-400">
         <RefreshCw className="w-5 h-5 animate-spin" />
         <span className="text-sm font-bold">Loading Business Intelligence...</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center space-y-3 max-w-lg mx-auto my-8">
+        <p className="text-sm font-black text-rose-800">{error}</p>
+        <button
+          onClick={fetchAnalytics}
+          className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer hover:bg-rose-700"
+        >
+          Retry
+        </button>
       </div>
     );
   }

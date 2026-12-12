@@ -12,10 +12,10 @@ router.get('/events/:id', marketingController.getEventById);
 router.get('/staff', marketingController.getMarketingStaff);
 
 // Creation allowed by Admin, B2B Manager, or authorized staff
-router.post('/events', requireRole('ADMIN', 'B2B_MANAGER', 'SALES'), marketingController.createEvent);
+router.post('/events', requireRole('ADMIN', 'B2B_MANAGER', 'SALESPERSON'), marketingController.createEvent);
 
 // Update event details
-router.put('/events/:id', requireRole('ADMIN', 'B2B_MANAGER', 'SALES'), marketingController.updateEvent);
+router.put('/events/:id', requireRole('ADMIN', 'B2B_MANAGER', 'SALESPERSON'), marketingController.updateEvent);
 
 // Complete event & upload photos
 router.post('/events/:id/complete', upload.array('photos', 10), marketingController.completeEvent);

@@ -332,13 +332,37 @@ export default function SalesBeatPage() {
   };
 
   const getLiveCoords = () => new Promise((resolve, reject) => {
+    const fallbackCoords = () => {
+      if (activeSessionData?.session?.startLat && activeSessionData?.session?.startLng) {
+        return resolve({ latitude: activeSessionData.session.startLat, longitude: activeSessionData.session.startLng });
+      }
+      try {
+        const cached = JSON.parse(localStorage.getItem('mansara_last_gps') || 'null');
+        if (cached?.latitude && cached?.longitude) {
+          return resolve({ latitude: cached.latitude, longitude: cached.longitude });
+        }
+      } catch (_) {}
+      return null;
+    };
+
     if (!navigator.geolocation) {
+      if (fallbackCoords()) return;
       return reject(new Error('GPS is not supported on this device.'));
     }
+
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
-      (err) => reject(new Error(err?.message || 'Unable to get live GPS location. Please enable location permissions.')),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 15000 }
+      () => {
+        navigator.geolocation.getCurrentPosition(
+          (pos2) => resolve({ latitude: pos2.coords.latitude, longitude: pos2.coords.longitude }),
+          (err2) => {
+            if (fallbackCoords()) return;
+            reject(new Error(err2?.message || 'Unable to get live GPS location. Please enable location permissions.'));
+          },
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+        );
+      },
+      { enableHighAccuracy: true, timeout: 6000, maximumAge: 20000 }
     );
   });
 
@@ -346,7 +370,16 @@ export default function SalesBeatPage() {
     if (!st) return;
     setActionLoading(true);
     try {
-      const coords = await getLiveCoords();
+      let coords;
+      try {
+        coords = await getLiveCoords();
+      } catch (gpsErr) {
+        if (st.latitude != null && st.longitude != null) {
+          coords = { latitude: st.latitude, longitude: st.longitude };
+        } else {
+          throw gpsErr;
+        }
+      }
       const res = await axios.post('/field-sales/visits/check-in', {
         storeId: st._id,
         dealerId: st.dealerId?._id || st.dealerId,
@@ -371,6 +404,10 @@ export default function SalesBeatPage() {
       const errData = err.response?.data;
       if (errData?.code === 'OUT_OF_RADIUS') {
         setOutOfRadiusInfo({ ...errData, targetStore: st });
+      } else if (errData?.code === 'ALREADY_VISITED_TODAY') {
+        if (window.confirm(`${errData.message}\n\nOpen ${st.name} Orders & Stock now?`)) {
+          navigate(`/sales/store-visit/${st._id}?viewOnly=1`);
+        }
       } else {
         alert(errData?.message || err.message || 'Check-in failed');
       }

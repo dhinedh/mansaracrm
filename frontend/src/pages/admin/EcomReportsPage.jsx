@@ -1,6 +1,7 @@
 // src/pages/admin/EcomReportsPage.jsx
 // E-Commerce Sales Reports — connects to mansara-nourish-hub backend & CRM ecom module
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import {
   BarChart3, Download, RefreshCw, TrendingUp,
@@ -115,7 +116,9 @@ export default function EcomReportsPage() {
             <BarChart3 className="w-5 h-5 text-blue-600" />
             E-Commerce Reports
           </h2>
-          <p className="text-slate-500 text-xs mt-0.5">Sales, order, and customer analytics for the online store.</p>
+          <p className="text-slate-500 text-xs mt-0.5">
+            Order-level logs &amp; CSV exports for accounting. Need charts or trend commentary? Open <Link to="/admin/ecom/analytics" className="text-blue-600 font-bold hover:underline">E-Commerce Analytics →</Link>
+          </p>
         </div>
         <div className="flex gap-2 items-center">
           <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-2">

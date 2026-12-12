@@ -111,11 +111,31 @@ exports.getCombos = async (req, res, next) => {
 exports.createCombo = async (req, res, next) => {
   try {
     const { name, description, price, comboPrice, products, active } = req.body;
-    
+    if (!name || comboPrice === undefined) {
+      return res.status(400).json({ success: false, message: 'Combo name and comboPrice are required.' });
+    }
+
+    const CategoryModel = mongoose.model('Category');
+    let comboCat = await CategoryModel.findOne({ slug: 'combos' }).lean();
+    if (!comboCat) {
+      comboCat = await CategoryModel.findOne().lean();
+    }
+    if (!comboCat) {
+      const createdCat = await CategoryModel.create({
+        name: 'Combos',
+        slug: 'combos',
+        description: 'Bundled product combos',
+        isActive: true
+      });
+      comboCat = createdCat.toObject();
+    }
+
     // Generate SKU and slug
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const slugBase = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'combo';
     const randomNum = Math.floor(Math.random() * 1000);
+    const slug = `${slugBase}-${Date.now() % 10000}`;
     const sku = `CMB-${Date.now()}-${randomNum}`;
+    const resolvedPrice = parseFloat(price || comboPrice);
 
     // Create combo which is a Product discriminator
     const combo = await Combo.create({
@@ -123,12 +143,15 @@ exports.createCombo = async (req, res, next) => {
       slug,
       sku,
       description: description || name,
-      price: parseFloat(price || comboPrice),
+      price: resolvedPrice,
+      mrp: resolvedPrice,
       comboPrice: parseFloat(comboPrice),
-      products,
+      products: Array.isArray(products) ? products : [],
       isActive: active !== undefined ? active : true,
-      category: new mongoose.Types.ObjectId(), // Placeholders for required Product fields
-      image: req.body.image || '/logo.png'
+      category: comboCat._id,
+      categoryId: comboCat._id,
+      image: req.body.image || '/logo.png',
+      imageUrl: req.body.image || '/logo.png'
     });
 
     res.status(201).json({ success: true, message: 'Combo created successfully', combo });
@@ -248,6 +271,31 @@ exports.approveReview = async (req, res, next) => {
     review.isApproved = isApproved;
     await review.save();
     res.json({ success: true, message: `Review ${isApproved ? 'approved' : 'unapproved'} successfully`, review });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.replyToReview = async (req, res, next) => {
+  try {
+    const commentText = String(req.body.text ?? req.body.reply ?? req.body.adminResponse ?? '').trim();
+    if (!commentText) {
+      return res.status(400).json({ success: false, message: 'Reply text is required.' });
+    }
+    const review = await Review.findById(req.params.id);
+    if (!review) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    review.adminResponse = {
+      text: commentText,
+      date: new Date()
+    };
+    await review.save();
+    const populated = await Review.findById(review._id)
+      .populate('user', 'name email')
+      .populate('product', 'name sku imageUrl')
+      .lean();
+    res.json({ success: true, message: 'Admin reply saved successfully', review: populated });
   } catch (error) {
     next(error);
   }

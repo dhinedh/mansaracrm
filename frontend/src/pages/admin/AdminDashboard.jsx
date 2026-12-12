@@ -8,58 +8,76 @@ import {
   Globe, ShoppingCart, Image, MessageSquare, Settings, PackageSearch,
   Boxes, Package, DollarSign, AlertCircle, BookOpen, UserCog,
   LayoutGrid, MapPin, X, Store, Receipt, Gift, Calculator,
-  ShieldCheck, Calendar, Search
+  ShieldCheck, Calendar, Search, ArrowRightLeft
 } from 'lucide-react';
 
+// ─── Top Quick Shortcuts & Finance Strip (Desktop Quick Bar per S.No 35) ─────
+const topShortcuts = [
+  { name: 'Price Simulator', path: '/admin/price-simulator', icon: Calculator, bg: 'bg-rose-50 text-rose-600' },
+  { name: 'Dealers',         path: '/admin/dealers',         icon: Users,      bg: 'bg-rose-50 text-rose-600' },
+  { name: 'Products',        path: '/admin/products',        icon: ShoppingBag,bg: 'bg-sky-50 text-sky-600' },
+  { name: 'Stock Mgmt',      path: '/admin/inventory',       icon: Warehouse,  bg: 'bg-teal-50 text-teal-600' },
+  { name: 'Inventories',     path: '/admin/inventories',     icon: Boxes,      bg: 'bg-amber-50 text-amber-700' },
+  { name: 'Dispatches',      path: '/admin/dispatches',      icon: Truck,      bg: 'bg-indigo-50 text-indigo-600' },
+  { name: 'Invoice Ledger',  path: '/admin/invoice-ledger',  icon: FileText,   bg: 'bg-rose-50 text-rose-600' },
+  { name: 'Expenses',        path: '/admin/expenses',        icon: Receipt,    bg: 'bg-emerald-50 text-emerald-700' },
+  { name: 'Offer Expenses',  path: '/admin/offers',          icon: Gift,       bg: 'bg-orange-50 text-orange-600' },
+];
 
+// ─── Mobile Simplified Groups (S.No 33 & 34) ──────────────────────────────────
+const mobileOperationsTiles = [
+  { name: 'Inventory Upload', path: '/admin/inventories',    icon: Boxes,          color: '#92400e', bg: '#fef3c7' },
+  { name: 'Stock Upload',     path: '/admin/inventory',      icon: Warehouse,      color: '#0f766e', bg: '#f0fdfa' },
+  { name: 'Formula & Work',   path: '/admin/material-issue', icon: ArrowRightLeft, color: '#be185d', bg: '#fdf2f8' },
+  { name: 'Ops Expenses',     path: '/admin/expenses',       icon: Receipt,        color: '#047857', bg: '#ecfdf5' },
+];
 
-// ─── Module Tiles Config ──────────────────────────────────────────────────────
+const mobileMarketingTiles = [
+  { name: 'Mktg Calendar',    path: '/admin/marketing-calendar', icon: Calendar, color: '#7c3aed', bg: '#faf5ff' },
+  { name: 'Retail Outlets',   path: '/admin/retail-stores',      icon: Store,    color: '#059669', bg: '#ecfdf5' },
+  { name: 'Offer Expenses',   path: '/admin/offers',             icon: Gift,     color: '#c2410c', bg: '#fff7ed' },
+];
+
+// ─── Module Tiles Config (Zone Map, Dealers, Products, Stock & Inventory moved out of repetitive grid) ──
 const crmModules = [
-  { name: 'Dealers',       path: '/admin/dealers',             icon: Users,         color: '#e11d48', bg: '#fff1f2', desc: 'Manage distributor partners' },
-  { name: 'Price Simulator', path: '/admin/price-simulator',   icon: Calculator,    color: '#e11d48', bg: '#fff1f2', desc: 'Margin calculator & pricing suite', hideOnMobile: true },
-  { name: 'Products',      path: '/admin/products',            icon: ShoppingBag,   color: '#0369a1', bg: '#e0f2fe', desc: 'Product catalog & pricing', hideOnMobile: true },
-  { name: 'Categories',    path: '/admin/categories',          icon: Tag,           color: '#7c3aed', bg: '#ede9fe', desc: 'Product groupings' },
-  { name: 'Inventories',   path: '/admin/inventories',         icon: Boxes,         color: '#92400e', bg: '#fef3c7', desc: 'Raw materials, hold & scrap inventory' },
-  { name: 'Stock Mgmt',    path: '/admin/inventory',           icon: Warehouse,     color: '#0f766e', bg: '#f0fdfa', desc: 'Finished warehouse goods & return receive', hideOnMobile: true },
-  { name: 'Order Requests',path: '/admin/requests',            icon: FileText,      color: '#be185d', bg: '#fdf2f8', desc: 'Pending order queue' },
-  { name: 'Returns Log',   path: '/admin/reports?tab=returns', icon: RotateCcw,     color: '#b45309', bg: '#fffbeb', desc: 'Combined returns report inside Reports' },
-  { name: 'Support Desk',  path: '/admin/services',            icon: HelpCircle,    color: '#065f46', bg: '#ecfdf5', desc: 'Customer service tickets' },
-  { name: 'Reports',       path: '/admin/reports',             icon: BarChart3,     color: '#6d28d9', bg: '#f5f3ff', desc: 'Business reports & exports' },
-  { name: 'Forecasting',   path: '/admin/forecasting',         icon: TrendingUp,    color: '#0e7490', bg: '#ecfeff', desc: 'Demand & sales forecast' },
-  { name: 'Analytics',     path: '/admin/analytics',           icon: BarChart3,     color: '#7c3aed', bg: '#faf5ff', desc: 'Deep data analytics' },
-  { name: 'Notifications', path: '/admin/notifications',       icon: Bell,          color: '#dc2626', bg: '#fef2f2', desc: 'System alerts & messages' },
-  { name: 'Channels',      path: '/admin/channel-integration', icon: Cable,         color: '#0891b2', bg: '#ecfeff', desc: 'Platform integrations' },
-  { name: 'R&D Lab',       path: '/admin/rnd',                 icon: Microscope,    color: '#475569', bg: '#f8fafc', desc: 'Research & development' },
-  { name: 'Zone Map',      path: '/admin/zone-map',            icon: MapPin,        color: '#16a34a', bg: '#f0fdf4', desc: 'Territory assignments' },
-  { name: 'Invoice Ledger', path: '/admin/invoice-ledger',      icon: FileText,      color: '#e11d48', bg: '#fff1f2', desc: 'B2B & B2C tax invoices ledger' },
-  { name: 'Expenses',       path: '/admin/expenses',            icon: Receipt,       color: '#047857', bg: '#ecfdf5', desc: 'General business expense ledger' },
-  { name: 'Offer Exp',      path: '/admin/offers',              icon: Gift,          color: '#c2410c', bg: '#fff7ed', desc: 'Promotional gift tracking' },
-  { name: 'Privileges',     path: '/admin/users',               icon: UserCog,       color: '#0f766e', bg: '#f0fdfa', desc: 'Manage access privileges & roles' },
+  { name: 'Categories',     path: '/admin/categories',          icon: Tag,           color: '#7c3aed', bg: '#ede9fe', desc: 'Product groupings', hideOnMobile: true },
+  { name: 'Order Requests', path: '/admin/requests',            icon: FileText,      color: '#be185d', bg: '#fdf2f8', desc: 'Pending order queue' },
+  { name: 'Dispatches',     path: '/admin/dispatches',          icon: Truck,         color: '#1d4ed8', bg: '#eff6ff', desc: 'Delivery assignments & tracking' },
+  { name: 'Delivery Team',  path: '/admin/delivery-persons',    icon: Users,         color: '#0f766e', bg: '#f0fdfa', desc: 'Manage delivery staff accounts', hideOnMobile: true },
+  { name: 'Returns Log',    path: '/admin/reports?tab=returns', icon: RotateCcw,     color: '#b45309', bg: '#fffbeb', desc: 'Combined returns report inside Reports', hideOnMobile: true },
+  { name: 'Support Desk',   path: '/admin/services',            icon: HelpCircle,    color: '#065f46', bg: '#ecfdf5', desc: 'Customer service tickets', hideOnMobile: true },
+  { name: 'Reports Hub',    path: '/admin/reports',             icon: BarChart3,     color: '#6d28d9', bg: '#f5f3ff', desc: 'Business reports & exports' },
+  { name: 'Forecasting',    path: '/admin/forecasting',         icon: TrendingUp,    color: '#0e7490', bg: '#ecfeff', desc: 'Demand & sales forecast', hideOnMobile: true },
+  { name: 'Analytics',      path: '/admin/analytics',           icon: BarChart3,     color: '#7c3aed', bg: '#faf5ff', desc: 'Deep data analytics', hideOnMobile: true },
+  { name: 'Notifications',  path: '/admin/notifications',       icon: Bell,          color: '#dc2626', bg: '#fef2f2', desc: 'System alerts & messages' },
+  { name: 'Channels',       path: '/admin/channel-integration', icon: Cable,         color: '#0891b2', bg: '#ecfeff', desc: 'Sales & vendor channel hub', hideOnMobile: true },
+  { name: 'R&D Lab',        path: '/admin/rnd',                 icon: Microscope,    color: '#475569', bg: '#f8fafc', desc: 'Research & development', hideOnMobile: true },
+  { name: 'Privileges',     path: '/admin/users',               icon: UserCog,       color: '#0f766e', bg: '#f0fdfa', desc: 'Manage access privileges & roles', hideOnMobile: true },
 ];
 
 const fieldModules = [
-  { name: 'Sales Executives', path: '/admin/sales-team',       icon: Users,        color: '#e11d48', bg: '#fff1f2', desc: 'Roster, credentials & monthly targets' },
-  { name: 'Beats & Routes',   path: '/admin/beats',            icon: MapPin,       color: '#2563eb', bg: '#eff6ff', desc: 'Territory beats & retail store mapping' },
+  { name: 'Sales Executives', path: '/admin/sales-team',       icon: Users,        color: '#e11d48', bg: '#fff1f2', desc: 'Roster, credentials & monthly targets', hideOnMobile: true },
+  { name: 'Beats & Routes',   path: '/admin/beats',            icon: MapPin,       color: '#2563eb', bg: '#eff6ff', desc: 'Territory beats & retail store mapping', hideOnMobile: true },
   { name: 'Collections',      path: '/admin/sales-collections',icon: Receipt,      color: '#d97706', bg: '#fffbeb', desc: 'Cash/UPI payments & settlement ledger' },
   { name: 'Approvals Hub',    path: '/admin/sales-approvals',  icon: ShieldCheck,  color: '#dc2626', bg: '#fef2f2', desc: 'Margins, quotations & order amendments' },
-  { name: 'Store Visits',     path: '/admin/store-visits',     icon: Truck,        color: '#16a34a', bg: '#f0fdf4', desc: 'Manage store check-ins & spot billing' },
-  { name: 'DAR Audit',        path: '/admin/sales-dar',        icon: Calendar,     color: '#7c3aed', bg: '#faf5ff', desc: 'Daily activity reports & shift verification' },
-  { name: 'Performance',      path: '/admin/sales-performance',icon: TrendingUp,   color: '#0891b2', bg: '#ecfeff', desc: 'MTD target tracking & rep leaderboards' },
-  { name: 'Competitor Intel', path: '/admin/competitor-intel', icon: Search,       color: '#4f46e5', bg: '#eef2ff', desc: 'Market pricing & scheme tracking' },
-  { name: 'B2C Stalls',       path: '/admin/stalls',           icon: Store,        color: '#be185d', bg: '#fdf2f8', desc: 'Direct-to-customer stall events & billing' },
-  { name: 'B2C Stores',       path: '/admin/b2c-stores',       icon: ShoppingBag,  color: '#059669', bg: '#ecfdf5', desc: 'Retail outlets directory & ledger' },
+  { name: 'Store Visits',     path: '/admin/store-visits',     icon: Truck,        color: '#16a34a', bg: '#f0fdf4', desc: 'Manage store check-ins & spot billing', hideOnMobile: true },
+  { name: 'DAR Audit',        path: '/admin/sales-dar',        icon: Calendar,     color: '#7c3aed', bg: '#faf5ff', desc: 'Daily activity reports & shift verification', hideOnMobile: true },
+  { name: 'Performance',      path: '/admin/sales-performance',icon: TrendingUp,   color: '#0891b2', bg: '#ecfeff', desc: 'MTD target tracking & rep leaderboards', hideOnMobile: true },
+  { name: 'Competitor Intel', path: '/admin/competitor-intel', icon: Search,       color: '#4f46e5', bg: '#eef2ff', desc: 'Market pricing & scheme tracking', hideOnMobile: true },
+  { name: 'B2C Stalls',       path: '/admin/stalls',           icon: Store,        color: '#be185d', bg: '#fdf2f8', desc: 'Direct-to-customer stall events & billing', hideOnMobile: true },
+  { name: 'B2C Stores',       path: '/admin/b2c-stores',       icon: ShoppingBag,  color: '#059669', bg: '#ecfdf5', desc: 'Retail outlets directory & ledger', hideOnMobile: true },
 ];
 
 const ecomModules = [
   { name: 'Website Orders', path: '/admin/ecom/orders',    icon: ShoppingCart,  color: '#059669', bg: '#ecfdf5', desc: 'Online customer orders' },
-  { name: 'Customers',      path: '/admin/ecom/customers', icon: Users,         color: '#7c3aed', bg: '#faf5ff', desc: 'B2C customer database' },
-  { name: 'Combos',         path: '/admin/ecom/combos',    icon: PackageSearch, color: '#dc2626', bg: '#fef2f2', desc: 'Product bundle deals' },
-  { name: 'Banners',        path: '/admin/ecom/banners',   icon: Image,         color: '#d97706', bg: '#fffbeb', desc: 'Homepage visuals' },
-  { name: 'Reviews',        path: '/admin/ecom/reviews',   icon: MessageSquare, color: '#0891b2', bg: '#ecfeff', desc: 'Customer feedback' },
-  { name: 'Web Content',    path: '/admin/ecom/content',   icon: BookOpen,      color: '#4f46e5', bg: '#eef2ff', desc: 'Pages & descriptions' },
-  { name: 'Store Settings', path: '/admin/ecom/settings',  icon: Settings,      color: '#475569', bg: '#f8fafc', desc: 'E-com configuration' },
-  { name: 'Ecom Reports',   path: '/admin/ecom/reports',   icon: BarChart3,     color: '#065f46', bg: '#ecfdf5', desc: 'Online sales reports' },
-  { name: 'Ecom Analytics', path: '/admin/ecom/analytics', icon: TrendingUp,    color: '#1d4ed8', bg: '#eff6ff', desc: 'Traffic & conversion' },
+  { name: 'Customers',      path: '/admin/ecom/customers', icon: Users,         color: '#7c3aed', bg: '#faf5ff', desc: 'B2C customer database', hideOnMobile: true },
+  { name: 'Combos',         path: '/admin/ecom/combos',    icon: PackageSearch, color: '#dc2626', bg: '#fef2f2', desc: 'Product bundle deals', hideOnMobile: true },
+  { name: 'Banners',        path: '/admin/ecom/banners',   icon: Image,         color: '#d97706', bg: '#fffbeb', desc: 'Homepage visuals', hideOnMobile: true },
+  { name: 'Reviews',        path: '/admin/ecom/reviews',   icon: MessageSquare, color: '#0891b2', bg: '#ecfeff', desc: 'Customer feedback', hideOnMobile: true },
+  { name: 'Web Content',    path: '/admin/ecom/content',   icon: BookOpen,      color: '#4f46e5', bg: '#eef2ff', desc: 'Pages & descriptions', hideOnMobile: true },
+  { name: 'Store Settings', path: '/admin/ecom/settings',  icon: Settings,      color: '#475569', bg: '#f8fafc', desc: 'E-com configuration', hideOnMobile: true },
+  { name: 'Ecom Reports',   path: '/admin/ecom/reports',   icon: BarChart3,     color: '#065f46', bg: '#ecfdf5', desc: 'Online sales reports', hideOnMobile: true },
+  { name: 'Ecom Analytics', path: '/admin/ecom/analytics', icon: TrendingUp,    color: '#1d4ed8', bg: '#eff6ff', desc: 'Traffic & conversion', hideOnMobile: true },
 ];
 
 // ─── App Tile Component ───────────────────────────────────────────────────────
@@ -245,23 +263,72 @@ export default function AdminDashboard() {
         )}
       </div>
 
+      {/* Top Quick Bar & Finance Shortcuts (Desktop + Simplified Tablet) */}
+      <div className="hidden lg:flex flex-wrap items-center gap-2 bg-white border border-slate-150 px-4 py-3 rounded-2xl shadow-sm">
+        <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 mr-2">Quick Access &amp; Finance</span>
+        {topShortcuts.map(sc => {
+          const Icon = sc.icon;
+          return (
+            <button
+              key={sc.name}
+              type="button"
+              onClick={() => navigate(sc.path)}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-150 hover:border-rose-300 bg-slate-50/70 hover:bg-white text-xs font-bold text-slate-700 hover:text-slate-900 transition-all cursor-pointer"
+            >
+              <span className={`p-1 rounded-lg ${sc.bg}`}>
+                <Icon className="w-3.5 h-3.5" />
+              </span>
+              <span>{sc.name}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Simplified Mobile Groups: Operations & Marketing (lg:hidden) */}
+      <div className="lg:hidden space-y-3">
+        <div className="bg-white border border-slate-200 p-3.5 rounded-2xl shadow-xs space-y-2.5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h2 className="text-[11px] font-black text-emerald-700 uppercase tracking-wider">Mobile — Operations</h2>
+            <span className="text-[9px] font-bold text-slate-400">Stock &amp; Production</span>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {mobileOperationsTiles.map(m => (
+              <AppTile key={m.name} module={m} onClick={() => navigate(m.path)} />
+            ))}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 p-3.5 rounded-2xl shadow-xs space-y-2.5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h2 className="text-[11px] font-black text-violet-700 uppercase tracking-wider">Mobile — Marketing</h2>
+            <span className="text-[9px] font-bold text-slate-400">Calendar &amp; Outlets</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {mobileMarketingTiles.map(m => (
+              <AppTile key={m.name} module={m} onClick={() => navigate(m.path)} />
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* CRM Modules Section */}
-      <div className="bg-white border border-slate-150 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
-        <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+      <div className="bg-white border border-slate-150 p-3.5 sm:p-6 rounded-2xl shadow-sm space-y-3 sm:space-y-4">
+        <div className="border-b border-slate-100 pb-2.5 sm:pb-3 flex items-center justify-between">
           <h2 className="text-xs font-black text-rose-700 uppercase tracking-widest flex items-center gap-2">
             <LayoutGrid className="w-4 h-4" /> CRM Management Modules
           </h2>
-          <span className="text-[10px] text-slate-400 font-semibold">{crmModules.length} Modules</span>
+          <span className="hidden lg:inline text-[10px] text-slate-400 font-semibold">{crmModules.length} Modules</span>
+          <span className="lg:hidden text-[10px] text-slate-400 font-semibold">{crmModules.filter(m => !m.hideOnMobile).length} Core</span>
         </div>
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-2.5 sm:gap-4">
+        <div className="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-2 sm:gap-4">
           {crmModules.map(m => (
             <AppTile key={m.name} module={m} onClick={() => navigate(m.path)} badge={m.name === 'Notifications' ? unreadNotifications : 0} />
           ))}
         </div>
       </div>
 
-      {/* E-Commerce Section */}
-      <div className="bg-white border border-slate-150 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+      {/* E-Commerce Section (Desktop Home — available via Menu on mobile) */}
+      <div className="hidden lg:block bg-white border border-slate-150 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
         <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
           <h2 className="text-xs font-black text-blue-700 uppercase tracking-widest flex items-center gap-2">
             <LayoutGrid className="w-4 h-4" /> E-Commerce Modules

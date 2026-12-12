@@ -15,6 +15,23 @@ import {
 } from 'lucide-react';
 import { BACKEND_URL } from '../../store/authStore';
 
+const STOREFRONT_BASE = (import.meta.env.VITE_STOREFRONT_URL || 'https://mansarafoods.com').replace(/\/$/, '');
+
+const resolveBannerImageUrl = (raw) => {
+  if (!raw) return '';
+  const str = String(raw).trim();
+  if (!str) return '';
+  if (str.startsWith('http://') || str.startsWith('https://') || str.startsWith('data:')) return str;
+  const normalized = str.startsWith('/') ? str : `/${str}`;
+  if (normalized.startsWith('/uploads/')) {
+    return `${BACKEND_URL.replace(/\/api\/?$/, '')}${normalized}`;
+  }
+  if (normalized.startsWith('/hero-') || normalized.startsWith('/products/') || normalized.startsWith('/combos/') || normalized.startsWith('/assets/') || normalized.startsWith('/logo')) {
+    return `${STOREFRONT_BASE}${normalized}`;
+  }
+  return `${BACKEND_URL.replace(/\/api\/?$/, '')}${normalized}`;
+};
+
 export default function EcomBannersPage() {
   const [banners, setBanners] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -240,10 +257,13 @@ export default function EcomBannersPage() {
               <div className="h-40 bg-slate-50 border-b border-slate-100 flex items-center justify-center overflow-hidden">
                 {banner.image ? (
                   <img
-                    src={banner.image.startsWith('http') || banner.image.startsWith('data:') ? banner.image : `${BACKEND_URL}${banner.image.startsWith('/') ? '' : '/'}${banner.image}`}
+                    src={resolveBannerImageUrl(banner.image)}
                     alt={banner.title}
                     className="object-cover h-full w-full"
-                    onError={(e) => { e.target.src = 'https://placehold.co/600x300?text=Banner+Image'; }}
+                    onError={(e) => {
+                      e.target.onerror = null;
+                      e.target.src = `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect width="100%" height="100%" fill="#f8fafc"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#64748b" font-family="sans-serif" font-size="16">${banner.title || 'Mansara Banner'}</text></svg>`)}`;
+                    }}
                   />
                 ) : (
                   <div className="text-slate-300 flex flex-col items-center space-y-1">

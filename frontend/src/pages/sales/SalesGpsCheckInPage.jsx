@@ -91,6 +91,8 @@ export default function SalesGpsCheckInPage() {
   const [newShopCity, setNewShopCity] = useState('');
   const [newShopPincode, setNewShopPincode] = useState('');
   const [newShopCategory, setNewShopCategory] = useState('RETAIL');
+  const [newShopDealerId, setNewShopDealerId] = useState('');
+  const [dealers, setDealers] = useState([]);
   const [newShopGst, setNewShopGst] = useState('');
   const [newShopGstAddress, setNewShopGstAddress] = useState('');
   const [newShopGstLegalName, setNewShopGstLegalName] = useState('');
@@ -297,6 +299,9 @@ export default function SalesGpsCheckInPage() {
       fetchShops(currentCoords.latitude, currentCoords.longitude);
     }
     fetchVisitedTodayStores();
+    axios.get('/dealers', { params: { limit: 300 } })
+      .then((res) => setDealers(res.data?.data || []))
+      .catch(() => {});
     acquireGPS();
   }, []);
 
@@ -506,6 +511,7 @@ export default function SalesGpsCheckInPage() {
     setNewShopOwner('');
     setNewShopPhone('');
     setNewShopCategory('RETAIL');
+    setNewShopDealerId('');
     setNewShopGst('');
     setNewShopGstAddress('');
     setNewShopGstLegalName('');
@@ -602,6 +608,7 @@ export default function SalesGpsCheckInPage() {
         gstState: newShopGstState.trim() || undefined,
         gstPincode: newShopGstPincode.trim() || undefined,
         category: newShopCategory,
+        dealerId: newShopDealerId || undefined,
         latitude: lat,
         longitude: lng,
         source: 'GPS_FIELD_APP'
@@ -1001,6 +1008,26 @@ export default function SalesGpsCheckInPage() {
                   </select>
                 </div>
               </div>
+
+              {dealers.length > 0 && (
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-700 uppercase mb-1">
+                    Allocate Dealer / Distributor (Mansara Link)
+                  </label>
+                  <select
+                    value={newShopDealerId}
+                    onChange={(e) => setNewShopDealerId(e.target.value)}
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="">Direct / Unassigned (Auto by Zone)</option>
+                    {dealers.map((d) => (
+                      <option key={d._id || d.id} value={d._id || d.id}>
+                        {d.companyName} {d.zone ? `(${d.zone})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1">

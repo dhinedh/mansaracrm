@@ -38,10 +38,20 @@ exports.getOfferItems = async (req, res, next) => {
   }
 };
 
-// Distribute promotional items to a store, event, or general marketing
+// Distribute promotional items to a store, dealer, salesperson, event, or general marketing
 exports.distributeOfferItem = async (req, res, next) => {
   try {
-    const { offerItemId, quantity, date, distributedToType, storeId, stallSessionId, notes } = req.body;
+    const {
+      offerItemId,
+      quantity,
+      date,
+      distributedToType,
+      storeId,
+      dealerId,
+      salespersonId,
+      stallSessionId,
+      notes
+    } = req.body;
 
     if (!offerItemId || !quantity || !distributedToType) {
       return res.status(400).json({ success: false, message: 'Promotional item, quantity, and distribution type are required.' });
@@ -75,8 +85,10 @@ exports.distributeOfferItem = async (req, res, next) => {
         quantity: distQty,
         date: date ? new Date(date) : new Date(),
         distributedToType,
-        storeId: distributedToType === 'STORE' ? storeId : null,
-        stallSessionId: distributedToType === 'EVENT' ? stallSessionId : null,
+        storeId: storeId || null,
+        dealerId: dealerId || null,
+        salespersonId: salespersonId || null,
+        stallSessionId: distributedToType === 'EVENT' ? (stallSessionId || null) : null,
         notes: notes || ''
       }
     });
@@ -94,11 +106,13 @@ exports.distributeOfferItem = async (req, res, next) => {
 // Retrieve distribution logs list
 exports.getOfferDistributions = async (req, res, next) => {
   try {
-    const { offerItemId, storeId, stallSessionId } = req.query;
+    const { offerItemId, storeId, dealerId, salespersonId, stallSessionId } = req.query;
 
     const where = {};
     if (offerItemId) where.offerItemId = offerItemId;
     if (storeId) where.storeId = storeId;
+    if (dealerId) where.dealerId = dealerId;
+    if (salespersonId) where.salespersonId = salespersonId;
     if (stallSessionId) where.stallSessionId = stallSessionId;
 
     const distributions = await prisma.offerDistribution.findMany({
@@ -107,6 +121,8 @@ exports.getOfferDistributions = async (req, res, next) => {
       include: {
         offerItem: true,
         store: true,
+        dealer: true,
+        salesperson: { select: { id: true, name: true, email: true, role: true } },
         stallSession: true
       }
     });

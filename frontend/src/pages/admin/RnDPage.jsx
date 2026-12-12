@@ -1,5 +1,7 @@
 // src/pages/admin/RnDPage.jsx
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import axios from 'axios';
 import {
   Microscope,
   Plus,
@@ -100,6 +102,13 @@ export default function RnDPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [batchCalcKg, setBatchCalcKg] = useState(selectedFormulation?.targetBatchKg || 500);
+  const [liveMaterials, setLiveMaterials] = useState([]);
+  const [liveProducts, setLiveProducts] = useState([]);
+
+  useEffect(() => {
+    axios.get('/raw-materials').then(r => setLiveMaterials(r.data?.data || [])).catch(() => {});
+    axios.get('/products', { params: { limit: 200 } }).then(r => setLiveProducts(r.data?.data || [])).catch(() => {});
+  }, []);
 
   // New Formulation Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -351,7 +360,7 @@ export default function RnDPage() {
               </div>
 
               {/* Recipe Composition Summary */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-xl">
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">FSSAI Status</span>
                   <span className="text-xs font-bold text-slate-800 flex items-center gap-1 mt-0.5">
@@ -365,6 +374,13 @@ export default function RnDPage() {
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Est. Shelf Life</span>
                   <span className="text-xs font-bold text-slate-800 mt-0.5 block">{selectedFormulation.shelfLifeDays} Days</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Live Inventory Link</span>
+                  <div className="text-xs font-bold text-emerald-700 mt-0.5">
+                    {liveMaterials.length} Raw Lots • {liveProducts.length} SKUs{' '}
+                    <Link to="/admin/material-issue" className="underline text-rose-600 ml-1">Issue →</Link>
+                  </div>
                 </div>
               </div>
 

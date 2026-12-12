@@ -26,6 +26,8 @@ export default function OffersPage() {
   const [items, setItems] = useState([]);
   const [distributions, setDistributions] = useState([]);
   const [stores, setStores] = useState([]);
+  const [dealers, setDealers] = useState([]);
+  const [salespersons, setSalespersons] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -45,6 +47,8 @@ export default function OffersPage() {
   const [distDate, setDistDate] = useState(new Date().toISOString().split('T')[0]);
   const [distributedToType, setDistributedToType] = useState('STORE');
   const [storeId, setStoreId] = useState('');
+  const [dealerId, setDealerId] = useState('');
+  const [salespersonId, setSalespersonId] = useState('');
   const [stallSessionId, setStallSessionId] = useState('');
   const [notes, setNotes] = useState('');
   const [submittingDist, setSubmittingDist] = useState(false);
@@ -56,16 +60,21 @@ export default function OffersPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [itemsRes, distRes, storesRes, sessionsRes] = await Promise.all([
+      const [itemsRes, distRes, storesRes, sessionsRes, dealersRes, teamRes] = await Promise.all([
         axiosInstance.get('/offers/items'),
         axiosInstance.get('/offers/distributions'),
         axiosInstance.get('/stores'),
-        axiosInstance.get('/stalls/sessions')
+        axiosInstance.get('/stalls/sessions'),
+        axiosInstance.get('/dealers', { params: { limit: 300 } }).catch(() => ({ data: { data: [] } })),
+        axiosInstance.get('/field-sales/admin/team').catch(() => ({ data: { data: [] } }))
       ]);
-      setItems(itemsRes.data.data);
-      setDistributions(distRes.data.data);
-      setStores(storesRes.data.data);
-      setSessions(sessionsRes.data.data);
+      setItems(itemsRes.data.data || []);
+      setDistributions(distRes.data.data || []);
+      setStores(storesRes.data.data || []);
+      setSessions(sessionsRes.data.data || []);
+      setDealers(dealersRes.data?.data || []);
+      const teamRows = (teamRes.data?.data || []).map(row => row.user).filter(Boolean);
+      setSalespersons(teamRows);
       setError(null);
     } catch (err) {
       setError('Failed to fetch promotional offers data.');
@@ -121,7 +130,9 @@ export default function OffersPage() {
         quantity: reqQty,
         date: distDate,
         distributedToType,
-        storeId: distributedToType === 'STORE' ? storeId : null,
+        storeId: storeId || null,
+        dealerId: dealerId || null,
+        salespersonId: salespersonId || null,
         stallSessionId: distributedToType === 'EVENT' ? stallSessionId : null,
         notes
       });
@@ -129,6 +140,8 @@ export default function OffersPage() {
       setSelectedItemId('');
       setDistQuantity('');
       setStoreId('');
+      setDealerId('');
+      setSalespersonId('');
       setStallSessionId('');
       setNotes('');
       setShowDistModal(false);
@@ -250,7 +263,31 @@ export default function OffersPage() {
             <p className="text-slate-500 text-xs mt-1">Register items like Headsets, Kits, or Gifts to track costs and stocks.</p>
           </div>
         ) : (
-          <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+          <>
+          {/* Mobile Cards */}
+          <div className="lg:hidden space-y-2.5">
+            {items.map((item) => (
+              <div key={item.id} className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <strong className="text-xs text-slate-900 font-black block truncate">{item.name}</strong>
+                    {item.description && <span className="text-[10px] text-slate-500 block truncate">{item.description}</span>}
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] shrink-0 ${
+                    item.quantity > 10 ? 'bg-emerald-50 text-emerald-800' : item.quantity > 0 ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-800'
+                  }`}>
+                    {item.quantity} left
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-600 pt-1 border-t border-slate-100">
+                  <span>Unit: ₹{item.purchaseCost.toLocaleString()}</span>
+                  <span className="font-black text-slate-900">Value: ₹{(item.initialQuantity * item.purchaseCost).toLocaleString()}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden lg:block bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
@@ -285,6 +322,7 @@ export default function OffersPage() {
               </table>
             </div>
           </div>
+          </>
         )
       ) : (
         // DISTRIBUTION TAB
@@ -295,7 +333,32 @@ export default function OffersPage() {
             <p className="text-slate-500 text-xs mt-1">Distribute items to Stores or events by clicking "Distribute Item" above.</p>
           </div>
         ) : (
-          <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+          <>
+          {/* Mobile Cards */}
+          <div className="lg:hidden space-y-2.5">
+            {distributions.map((d) => (
+              <div key={d.id} className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <strong className="text-xs text-slate-900 font-black block truncate">{d.offerItem?.name || 'Item'}</strong>
+                    <span className="text-[10px] text-slate-500">{new Date(d.date).toLocaleDateString('en-IN')}</span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-black text-[10px] shrink-0">
+                    {d.quantity} units
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-700 space-y-0.5">
+                  {d.dealer && <p>Dealer: <strong>{d.dealer.companyName}</strong></p>}
+                  {d.store && <p>Store: <strong>{d.store.name}</strong></p>}
+                  {d.salesperson && <p>Sales Rep: <strong>{d.salesperson.name}</strong></p>}
+                  {d.stallSession && <p>Event: <strong>{d.stallSession.name}</strong></p>}
+                  {!d.dealer && !d.store && !d.salesperson && !d.stallSession && <p className="text-slate-500">General Marketing</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden lg:block bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
@@ -318,11 +381,22 @@ export default function OffersPage() {
                         )}
                       </td>
                       <td className="p-3 text-center font-black text-slate-800">{d.quantity}</td>
-                      <td className="p-3 text-slate-700">
-                        {d.distributedToType === 'STORE' && d.store && (
+                      <td className="p-3 text-slate-700 space-y-0.5">
+                        {d.dealer && (
+                          <span className="flex items-center gap-1">
+                            <Building2 className="w-3.5 h-3.5 text-violet-500" />
+                            Dealer: <strong>{d.dealer.companyName}</strong>
+                          </span>
+                        )}
+                        {d.store && (
                           <span className="flex items-center gap-1">
                             <Store className="w-3.5 h-3.5 text-slate-400" />
                             Store: <strong>{d.store.name}</strong>
+                          </span>
+                        )}
+                        {d.salesperson && (
+                          <span className="flex items-center gap-1 text-[11px] text-indigo-700">
+                            Rep: <strong>{d.salesperson.name}</strong>
                           </span>
                         )}
                         {d.distributedToType === 'EVENT' && d.stallSession && (
@@ -331,7 +405,7 @@ export default function OffersPage() {
                             Event: <strong>{d.stallSession.name}</strong>
                           </span>
                         )}
-                        {d.distributedToType === 'GENERAL' && (
+                        {!d.dealer && !d.store && !d.salesperson && !d.stallSession && (
                           <span className="text-slate-550 font-medium">General Marketing</span>
                         )}
                       </td>
@@ -342,6 +416,7 @@ export default function OffersPage() {
               </table>
             </div>
           </div>
+          </>
         )
       )}
 
@@ -486,20 +561,41 @@ export default function OffersPage() {
                   onChange={(e) => {
                     setDistributedToType(e.target.value);
                     setStoreId('');
+                    setDealerId('');
+                    setSalespersonId('');
                     setStallSessionId('');
                   }}
                   required
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl font-semibold text-sm bg-white focus:outline-none focus:ring-1 focus:ring-amber-500 text-slate-750"
                 >
                   <option value="STORE">STORE-WISE</option>
+                  <option value="DEALER">DEALER-WISE</option>
+                  <option value="SALESPERSON">SALES / MARKETING PERSON</option>
                   <option value="EVENT">EVENT-WISE</option>
                   <option value="GENERAL">GENERAL MARKETING</option>
                 </select>
               </div>
 
+              {(distributedToType === 'DEALER' || distributedToType === 'STORE') && (
+                <div>
+                  <label className="block uppercase tracking-wider mb-1">
+                    {distributedToType === 'DEALER' ? 'Select Dealer *' : 'Associate Dealer (Optional)'}
+                  </label>
+                  <select
+                    value={dealerId}
+                    onChange={(e) => setDealerId(e.target.value)}
+                    required={distributedToType === 'DEALER'}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-xl font-semibold text-sm bg-white focus:outline-none focus:ring-1 focus:ring-amber-500 text-slate-750"
+                  >
+                    <option value="">-- Choose Dealer --</option>
+                    {dealers.map(d => <option key={d.id || d._id} value={d.id || d._id}>{d.companyName}</option>)}
+                  </select>
+                </div>
+              )}
+
               {distributedToType === 'STORE' && (
                 <div>
-                  <label className="block uppercase tracking-wider mb-1">Select Store</label>
+                  <label className="block uppercase tracking-wider mb-1">Select Store *</label>
                   <select
                     value={storeId}
                     onChange={(e) => setStoreId(e.target.value)}
@@ -511,6 +607,25 @@ export default function OffersPage() {
                   </select>
                 </div>
               )}
+
+              <div>
+                <label className="block uppercase tracking-wider mb-1">
+                  {distributedToType === 'SALESPERSON' ? 'Select Sales / Marketing Person *' : 'Sales / Marketing Person (Optional)'}
+                </label>
+                <select
+                  value={salespersonId}
+                  onChange={(e) => setSalespersonId(e.target.value)}
+                  required={distributedToType === 'SALESPERSON'}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-xl font-semibold text-sm bg-white focus:outline-none focus:ring-1 focus:ring-amber-500 text-slate-750"
+                >
+                  <option value="">-- Choose Sales / Marketing Person --</option>
+                  {salespersons.map(sp => (
+                    <option key={sp.id || sp._id} value={sp.id || sp._id}>
+                      {sp.name || sp.email}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               {distributedToType === 'EVENT' && (
                 <div>

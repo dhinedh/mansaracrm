@@ -29,6 +29,9 @@ export default function EcomOrdersPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedOrderIds, setSelectedOrderIds] = useState(new Set());
@@ -278,7 +281,12 @@ export default function EcomOrdersPage() {
       (o.deliveryAddress?.phone || '').includes(searchLower);
     
     const matchesStatus = statusFilter ? o.orderStatus === statusFilter : true;
-    return matchesSearch && matchesStatus;
+    const payVal = String(o.paymentMethod || '').toUpperCase();
+    const matchesPayment = paymentFilter ? payVal === paymentFilter : true;
+    const orderDt = o.createdAt ? new Date(o.createdAt) : null;
+    const matchesStart = !startDate || (orderDt && orderDt >= new Date(startDate + 'T00:00:00'));
+    const matchesEnd = !endDate || (orderDt && orderDt <= new Date(endDate + 'T23:59:59'));
+    return matchesSearch && matchesStatus && matchesPayment && matchesStart && matchesEnd;
   });
 
   return (
@@ -333,27 +341,62 @@ export default function EcomOrdersPage() {
       )}
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-4 bg-white p-4 border border-slate-150 rounded-2xl shadow-sm">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 bg-white p-4 border border-slate-150 rounded-2xl shadow-sm">
+        <div className="relative lg:col-span-2">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search by Order ID, customer, phone..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none transition-all"
+            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none transition-all"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-4 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none transition-all font-semibold text-slate-600 cursor-pointer"
+          className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none transition-all font-semibold text-slate-600 cursor-pointer"
         >
           <option value="">All Statuses</option>
           {statusOptions.map(opt => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>
+        <select
+          value={paymentFilter}
+          onChange={(e) => setPaymentFilter(e.target.value)}
+          className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none transition-all font-semibold text-slate-600 cursor-pointer"
+        >
+          <option value="">All Payments</option>
+          <option value="RAZORPAY">Razorpay / Online</option>
+          <option value="COD">Cash on Delivery</option>
+          <option value="UPI">UPI</option>
+        </select>
+        <input
+          type="date"
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+          title="From Date"
+          className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none font-semibold text-slate-600"
+        />
+        <div className="flex gap-1.5">
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            title="To Date"
+            className="flex-1 px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none font-semibold text-slate-600"
+          />
+          {(search || statusFilter || paymentFilter || startDate || endDate) && (
+            <button
+              type="button"
+              onClick={() => { setSearch(''); setStatusFilter(''); setPaymentFilter(''); setStartDate(''); setEndDate(''); }}
+              className="px-2.5 py-2 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer shrink-0"
+            >
+              Reset
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Grid List */}

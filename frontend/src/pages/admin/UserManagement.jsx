@@ -168,6 +168,10 @@ export default function UserManagement() {
         return <span className={`${base} bg-emerald-50 text-emerald-750 border-emerald-150`}>Support Agent</span>;
       case 'FINANCE_OFFICER':
         return <span className={`${base} bg-amber-50 text-amber-750 border-amber-150`}>Finance Officer</span>;
+      case 'OPERATIONS_MANAGER':
+        return <span className={`${base} bg-teal-50 text-teal-700 border-teal-200`}>Operations</span>;
+      case 'MARKETING_MANAGER':
+        return <span className={`${base} bg-pink-50 text-pink-700 border-pink-200`}>Marketing</span>;
       default:
         return <span className={`${base} bg-slate-50 text-slate-700 border-slate-200`}>Viewer</span>;
     }
@@ -234,7 +238,41 @@ export default function UserManagement() {
           <p className="font-bold text-slate-400 text-sm">No staff users found.</p>
         </div>
       ) : (
-        <div className="bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden">
+        <>
+        {/* Simplified Mobile Staff Cards */}
+        <div className="lg:hidden space-y-2.5">
+          {filteredStaff.map((u) => (
+            <div key={u.id} className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-slate-900 truncate">{u.name}</p>
+                  <p className="text-[10px] text-slate-500 truncate">{u.email}</p>
+                </div>
+                {getRoleBadge(u.staffRole)}
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <button
+                  onClick={() => handleToggleActive(u)}
+                  className={`text-[9px] font-black px-2.5 py-1 rounded-full uppercase border cursor-pointer ${
+                    u.isActive ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100'
+                  }`}
+                >
+                  {u.isActive ? 'Active' : 'Inactive'}
+                </button>
+                <div className="flex items-center gap-1.5">
+                  <button onClick={() => openEdit(u)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[10px] font-bold cursor-pointer">
+                    Edit
+                  </button>
+                  <button onClick={() => handleDelete(u.id)} className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-bold cursor-pointer">
+                    Delete
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden lg:block bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left border-collapse min-w-[700px]">
               <thead>
@@ -320,6 +358,7 @@ export default function UserManagement() {
             </table>
           </div>
         </div>
+        </>
       )}
 
       {/* Create User Modal */}
@@ -398,6 +437,8 @@ export default function UserManagement() {
                     <option value="B2B_MANAGER">B2B Manager (Inventory/Dealers/Billing)</option>
                     <option value="ECOM_MANAGER">E-Com Manager (Web shop content/Orders)</option>
                     <option value="FINANCE_OFFICER">Finance Officer (Billing Ledgers/Reports)</option>
+                    <option value="OPERATIONS_MANAGER">Operations Manager (Stock &amp; Multi Inventory)</option>
+                    <option value="MARKETING_MANAGER">Marketing Manager (Calendar &amp; Field Leads)</option>
                     <option value="SUPPORT_AGENT">Support Agent (Customer Support Desk)</option>
                     <option value="VIEWER">Viewer (Read-only Dashboard access)</option>
                   </select>
@@ -490,6 +531,8 @@ export default function UserManagement() {
                     <option value="B2B_MANAGER">B2B Manager (Inventory/Dealers/Billing)</option>
                     <option value="ECOM_MANAGER">E-Com Manager (Web shop content/Orders)</option>
                     <option value="FINANCE_OFFICER">Finance Officer (Billing Ledgers/Reports)</option>
+                    <option value="OPERATIONS_MANAGER">Operations Manager (Stock &amp; Multi Inventory)</option>
+                    <option value="MARKETING_MANAGER">Marketing Manager (Calendar &amp; Field Leads)</option>
                     <option value="SUPPORT_AGENT">Support Agent (Customer Support Desk)</option>
                     <option value="VIEWER">Viewer (Read-only Dashboard access)</option>
                   </select>

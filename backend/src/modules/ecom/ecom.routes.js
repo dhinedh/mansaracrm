@@ -37,6 +37,7 @@ router.delete('/banners/:id', ecomController.deleteBanner);
 // Reviews
 router.get('/reviews', ecomController.getReviews);
 router.put('/reviews/:id/approve', ecomController.approveReview);
+router.put('/reviews/:id/reply', ecomController.replyToReview);
 router.delete('/reviews/:id', ecomController.deleteReview);
 
 // Blog

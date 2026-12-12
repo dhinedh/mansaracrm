@@ -372,73 +372,82 @@ export default function ChannelIntegrationPage() {
       )}
 
       {activeSection === 'channels' && (
-        <div className="space-y-5">
-          <div className="bg-amber-50/50 border border-amber-100 p-5 rounded-2xl flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+        <div className="space-y-6">
+          {/* Sales Channels */}
+          <div className="space-y-3">
             <div>
-              <p className="font-bold text-amber-900 text-xs">Under Development — Channel Router Architecture</p>
-              <p className="text-slate-600 text-[11px] mt-1 leading-relaxed">
-                Channel Integration will serve as the master gateway connecting Mansara Foods' central inventory database 
-                directly to external platforms. When enabled, stock adjustments in the Cockpit will update listings instantly across channels.
-              </p>
+              <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">Sales Channels</h3>
+              <p className="text-[11px] text-slate-500">All customer &amp; trade revenue streams tied into central Finished Stock &amp; Invoice Ledger.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {[
+                { name: 'E-Commerce Marketplaces', desc: 'Amazon, Flipkart, Meesho & JioMart orders linked to central SKU stock & Invoice Ledger.', status: 'Channel Ready', color: 'indigo', link: '/admin/invoice-ledger', badge: 'Amazon • Flipkart • Meesho' },
+                { name: 'Quick Commerce', desc: 'Blinkit, Swiggy Instamart & Zepto dark-store replenishment & PO dispatch tracking.', status: 'Channel Ready', color: 'amber', link: '/admin/invoice-ledger', badge: 'Blinkit • Instamart' },
+                { name: 'Self Storefront Website', desc: 'mansarafoods.com online D2C orders synced to E-Com Orders & B2C Dealer promotion.', status: 'Live', color: 'emerald', link: '/admin/ecom/orders', badge: 'Website Orders' },
+                { name: 'WhatsApp Enquiry', desc: 'Direct WhatsApp inquiry capture converted to Sales Quotations & B2B/B2C dispatches.', status: 'Live', color: 'emerald', link: '/admin/requests', badge: 'Order Requests' },
+                { name: 'B2C Retail Stores', desc: 'Modern trade & supermarket retail billing with GST Billing Address & Store Stock.', status: 'Live', color: 'rose', link: '/admin/b2c-stores', badge: 'Retail Stores' },
+                { name: 'B2B Dealers Network', desc: 'Authorized distributors & wholesale partners with FIFO dispatch & credit limits.', status: 'Live', color: 'rose', link: '/admin/dealers', badge: 'Distributors' },
+                { name: 'Stalls & Events', desc: 'Pop-up stalls & exhibition sales synced with finished stock & offer distributions.', status: 'Live', color: 'violet', link: '/admin/stalls', badge: 'Field Events' },
+              ].map((ch) => {
+                const badgeCls = {
+                  indigo: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                  amber: 'bg-amber-50 text-amber-700 border-amber-200',
+                  emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                  rose: 'bg-rose-50 text-rose-700 border-rose-200',
+                  violet: 'bg-violet-50 text-violet-700 border-violet-200'
+                }[ch.color] || 'bg-slate-50 text-slate-700 border-slate-200';
+                return (
+                <a
+                  key={ch.name}
+                  href={ch.link}
+                  className="bg-white border border-slate-200 hover:border-rose-300 p-4 rounded-2xl shadow-xs space-y-2 flex flex-col justify-between transition-all"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-black text-slate-800 text-xs">{ch.name}</h4>
+                      <span className={`px-2 py-0.5 rounded-full font-black text-[9px] uppercase border ${badgeCls}`}>
+                        {ch.status}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-relaxed">{ch.desc}</p>
+                  </div>
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-bold text-slate-600">
+                    <span>{ch.badge}</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-rose-600" />
+                  </div>
+                </a>
+              );})}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            {[
-              {
-                name: 'Self Storefront Website',
-                desc: 'Sync direct B2C sales from mansarafoods.com to adjust central stock counts. B2C customers can be promoted to CRM Dealer accounts.',
-                icon: Globe,
-                status: 'Active (B2C Bridge)',
-                statusColor: 'emerald',
-                feature: 'B2C → Dealer bridge live'
-              },
-              {
-                name: 'Amazon Seller Portal',
-                desc: 'Auto-update FBA/FBM listing quantities and pull order receipts into billing.',
-                icon: ShoppingBag,
-                status: 'Scheduled',
-                statusColor: 'amber',
-                feature: 'Coming Q3 2025'
-              },
-              {
-                name: 'Dealers B2B Portal',
-                desc: 'Link wholesale stock levels for dealers to review live before placing PO requests.',
-                icon: Store,
-                status: 'Active (B2B)',
-                statusColor: 'rose',
-                feature: 'Core CRM module'
-              }
-            ].map((c) => {
-              const Icon = c.icon;
-              const sc = c.statusColor;
-              const statusClasses = {
-                emerald: 'bg-emerald-50 border-emerald-100 text-emerald-700',
-                amber: 'bg-amber-50 border-amber-100 text-amber-700',
-                rose: 'bg-rose-50 border-rose-100 text-rose-700'
-              };
-              return (
-                <div key={c.name} className="bg-white border border-slate-150 p-6 rounded-2xl shadow-sm space-y-3 flex flex-col justify-between">
-                  <div className="space-y-2">
-                    <div className="flex items-center space-x-2">
-                      <div className="p-2 bg-rose-50 rounded-lg text-rose-600">
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <h3 className="font-bold text-slate-800 text-xs">{c.name}</h3>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">{c.desc}</p>
-                    <p className="text-[10px] font-bold text-indigo-600">{c.feature}</p>
+          {/* Vendor Channels */}
+          <div className="space-y-3">
+            <div>
+              <h3 className="text-sm font-black text-slate-800 uppercase tracking-wider">Vendor &amp; Supply Channels</h3>
+              <p className="text-[11px] text-slate-500">Upstream procurement channels linked to Multi-Inventory raw materials &amp; warehouse stock.</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+              {[
+                { name: 'Raw Material Procurement', desc: 'Vendor purchase orders inwarded directly into Multi-Inventory raw material batches.', link: '/admin/procurement', tag: 'Linked: Inventories' },
+                { name: 'Vendor Price Analysis', desc: 'Compare supplier quotes and historical rates across grains, packaging, and spice lots.', link: '/admin/vendors/price-analysis', tag: 'Linked: Multi-Inventory' },
+                { name: 'Warehouse Stock Sync', desc: 'Material Issue production batches converted into FIFO Finished Stock across channels.', link: '/admin/inventory', tag: 'Linked: Finished Stock' }
+              ].map((vc) => (
+                <a
+                  key={vc.name}
+                  href={vc.link}
+                  className="bg-white border border-slate-200 hover:border-emerald-300 p-4 rounded-2xl shadow-xs space-y-2 flex flex-col justify-between transition-all"
+                >
+                  <div>
+                    <h4 className="font-black text-slate-800 text-xs">{vc.name}</h4>
+                    <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{vc.desc}</p>
                   </div>
-                  <div className="pt-3 border-t border-slate-100 mt-4 flex items-center justify-between text-[9px]">
-                    <span className="text-slate-400 font-medium">Integration Status:</span>
-                    <span className={`${statusClasses[sc]} px-2 py-0.5 rounded-full font-black uppercase tracking-wider border`}>
-                      {c.status}
-                    </span>
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] font-bold text-emerald-700">
+                    <span>{vc.tag}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </div>
-                </div>
-              );
-            })}
+                </a>
+              ))}
+            </div>
           </div>
         </div>
       )}

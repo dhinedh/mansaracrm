@@ -53,8 +53,18 @@ function StatusBadge({ inv, onClose }) {
   return <span className={`${base} bg-slate-50 text-slate-700`}>{inv.status}</span>;
 }
 
-function ChannelBadge({ channel, invoiceNo }) {
+function ChannelBadge({ channel, subChannel, invoiceNo }) {
   const invNo = invoiceNo || '';
+  if (channel === 'QUICK_COMMERCE') return (
+    <span className="text-[8px] font-black text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded uppercase tracking-wide inline-flex items-center gap-1">
+      <Store className="w-2.5 h-2.5" /> {subChannel || 'Quick Commerce'}
+    </span>
+  );
+  if (channel === 'ECOMMERCE' || channel === 'E_COMMERCE' || channel === 'WEBSITE') return (
+    <span className="text-[8px] font-black text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded uppercase tracking-wide inline-flex items-center gap-1">
+      <Globe className="w-2.5 h-2.5" /> {subChannel || (channel === 'WEBSITE' ? 'Website' : 'E-Commerce')}
+    </span>
+  );
   if (invNo.includes('/DL/') || channel === 'B2B') return (
     <span className="text-[8px] font-black text-violet-700 bg-violet-50 border border-violet-100 px-1.5 py-0.5 rounded uppercase tracking-wide inline-flex items-center gap-1">
       <Building2 className="w-2.5 h-2.5" /> Dealer
@@ -1135,11 +1145,13 @@ export default function AdminInvoiceLedger() {
   // ── Helper to resolve invoice category ─────────────────────────────────────
   const getInvoiceCategory = (inv) => {
     const invNo = inv.invoiceNo || '';
+    if (inv.channel === 'ECOMMERCE' || inv.channel === 'E_COMMERCE') return 'ECOMMERCE';
+    if (inv.channel === 'QUICK_COMMERCE') return 'QUICK_COMMERCE';
     if (invNo.includes('/DL/')) return 'DEALER';
     if (invNo.includes('/RT/') || invNo.includes('/RET/')) return 'RETAILER';
     if (invNo.includes('/DC/')) return 'CUSTOMER';
     if (inv.channel === 'RETAIL') return 'RETAILER';
-    if (inv.channel === 'WEBSITE' || inv.channel === 'E_COMMERCE' || inv.channel === 'CUSTOMER') return 'CUSTOMER';
+    if (inv.channel === 'WEBSITE' || inv.channel === 'CUSTOMER') return 'CUSTOMER';
     if (inv.dealerId || inv.dealer) return 'DEALER';
     return 'DEALER';
   };
@@ -1148,7 +1160,9 @@ export default function AdminInvoiceLedger() {
     all: invoices.length,
     dealer: invoices.filter(i => getInvoiceCategory(i) === 'DEALER').length,
     retailer: invoices.filter(i => getInvoiceCategory(i) === 'RETAILER').length,
-    customer: invoices.filter(i => getInvoiceCategory(i) === 'CUSTOMER').length
+    customer: invoices.filter(i => getInvoiceCategory(i) === 'CUSTOMER').length,
+    ecommerce: invoices.filter(i => getInvoiceCategory(i) === 'ECOMMERCE').length,
+    quickCommerce: invoices.filter(i => getInvoiceCategory(i) === 'QUICK_COMMERCE').length
   };
 
   // ── Filter Logic ──────────────────────────────────────────────────────────
@@ -1352,6 +1366,40 @@ export default function AdminInvoiceLedger() {
                     {categoryCounts.customer}
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => { setSelectedType('ECOMMERCE'); setSelectedChannel('ECOMMERCE'); }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer ${
+                    selectedType === 'ECOMMERCE'
+                      ? 'bg-indigo-700 text-white shadow-sm'
+                      : 'text-indigo-700 hover:bg-indigo-50'
+                  }`}
+                >
+                  <span>Ecommerce</span>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                    selectedType === 'ECOMMERCE' ? 'bg-indigo-800 text-indigo-200' : 'bg-indigo-100 text-indigo-700'
+                  }`}>
+                    {categoryCounts.ecommerce}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => { setSelectedType('QUICK_COMMERCE'); setSelectedChannel('QUICK_COMMERCE'); }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer ${
+                    selectedType === 'QUICK_COMMERCE'
+                      ? 'bg-amber-600 text-white shadow-sm'
+                      : 'text-amber-700 hover:bg-amber-50'
+                  }`}
+                >
+                  <span>Quick Commerce</span>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                    selectedType === 'QUICK_COMMERCE' ? 'bg-amber-700 text-amber-100' : 'bg-amber-100 text-amber-700'
+                  }`}>
+                    {categoryCounts.quickCommerce}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -1375,9 +1423,9 @@ export default function AdminInvoiceLedger() {
                 value={selectedType !== 'ALL' ? selectedType : (selectedChannel || '')} 
                 onChange={e => {
                   const val = e.target.value;
-                  if (val === 'ALL' || val === 'DEALER' || val === 'RETAILER' || val === 'CUSTOMER') {
+                  if (['ALL', 'DEALER', 'RETAILER', 'CUSTOMER', 'ECOMMERCE', 'QUICK_COMMERCE'].includes(val)) {
                     setSelectedType(val);
-                    setSelectedChannel('');
+                    setSelectedChannel(val === 'ECOMMERCE' || val === 'QUICK_COMMERCE' ? val : '');
                   } else {
                     setSelectedChannel(val);
                   }
@@ -1388,6 +1436,8 @@ export default function AdminInvoiceLedger() {
                 <option value="DEALER">Dealer / Wholesale (B2B)</option>
                 <option value="RETAILER">Retailer / Store (RT)</option>
                 <option value="CUSTOMER">Direct Customer (DC)</option>
+                <option value="ECOMMERCE">Ecommerce (Amazon / Flipkart)</option>
+                <option value="QUICK_COMMERCE">Quick Commerce (Blinkit / Instamart)</option>
               </select>
               <select value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)}
                 className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none font-semibold text-slate-600 cursor-pointer">
@@ -1454,7 +1504,7 @@ export default function AdminInvoiceLedger() {
                           </div>
                         </td>
                         <td className="p-4">
-                          <ChannelBadge channel={inv.channel || 'B2B'} invoiceNo={inv.invoiceNo} />
+                          <ChannelBadge channel={inv.channel || 'B2B'} subChannel={inv.subChannel} invoiceNo={inv.invoiceNo} />
                         </td>
                         <td className="p-4">
                           <div className="flex items-center space-x-2">

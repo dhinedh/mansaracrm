@@ -553,6 +553,7 @@ export default function App() {
           <Route path="dashboard" element={<DealerDashboard />} />
           <Route path="stores" element={<StoresPage />} />
           <Route path="products" element={<DealerProductsPage />} />
+          <Route path="pricing" element={<PriceSimulatorPage />} />
           <Route path="cart" element={<CartPage />} />
           <Route path="ledgers" element={<MyLedgersPage />} />
           <Route path="invoices" element={<Navigate to="/dealer/ledgers" state={{ activeTab: 'invoices' }} replace />} />

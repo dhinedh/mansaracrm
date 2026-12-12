@@ -47,19 +47,32 @@ import {
   ArrowRightLeft,
   Layers,
   UploadCloud,
-  History
+  History,
+  Wallet
 } from 'lucide-react';
 import axios from 'axios';
 
 // ─── Menu Items Configuration ────────────────────────────────────────────────
 const getOverviewMenuItems = (unreadNotifications) => [
-  { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'VIEWER'] },
+  { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER', 'VIEWER'] },
   {
     name: 'Notifications',
     path: '/admin/notifications',
     icon: Bell,
     badge: unreadNotifications,
-    allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'VIEWER']
+    allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER', 'VIEWER']
+  },
+  { name: 'Price Simulator', path: '/admin/price-simulator', icon: Calculator, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER'] },
+  { name: 'Dealers', path: '/admin/dealers', icon: Users, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'R&D', path: '/admin/rnd', icon: Microscope, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER'] },
+  {
+    name: 'Products',
+    icon: ShoppingBag,
+    allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER'],
+    subItems: [
+      { name: 'All Products', path: '/admin/products', icon: ShoppingBag },
+      { name: 'Categories', path: '/admin/categories', icon: Tag }
+    ]
   },
 ];
 
@@ -75,27 +88,18 @@ const getEcomMenuItems = () => [
   { name: 'Store Settings', path: '/admin/ecom/settings', icon: Settings, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
 ];
 
-const getRndMenuItems = () => [
-  { name: 'R&D', path: '/admin/rnd', icon: Microscope, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
-  { name: 'Raw Material Category', path: '/admin/raw-material-categories', icon: Layers, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
-  {
-    name: 'Products',
-    icon: ShoppingBag,
-    allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'],
-    subItems: [
-      { name: 'All Products', path: '/admin/products', icon: ShoppingBag },
-      { name: 'Categories', path: '/admin/categories', icon: Tag }
-    ]
-  },
+const getInventoryMenuItems = () => [
+  { name: 'Raw Material Category', path: '/admin/raw-material-categories', icon: Layers, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER'] },
+  { name: 'Multi Inventory', path: '/admin/inventories', icon: Boxes, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER'] },
 ];
 
-const getInventoryMenuItems = () => [
-  { name: 'Inventories (Raw & Hold)', path: '/admin/inventories', icon: Boxes, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
-  { name: 'Material Issue for Products', path: '/admin/material-issue', icon: ArrowRightLeft, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+const getOperationsMenuItems = () => [
+  { name: 'Material Issue for Products', path: '/admin/material-issue', icon: ArrowRightLeft, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER'] },
+  { name: 'Add Stock for the Day', path: '/admin/inventory?tab=inward', icon: PackageSearch, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER'] },
 ];
 
 const getStockMenuItems = () => [
-  { name: 'Stock Management (Finished)', path: '/admin/inventory', icon: Warehouse, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+  { name: 'Stock Management', path: '/admin/inventory', icon: Warehouse, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'OPERATIONS_MANAGER'] },
 ];
 
 const getVendorMenuItems = () => [
@@ -132,22 +136,16 @@ const getSalesMarketingMenuItems = (licensing) => {
       icon: Users,
       allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'],
       subItems: [
-        { name: 'Dealers', path: '/admin/dealers', icon: Users },
-        { name: 'Agreement Templates', path: '/admin/agreement-templates', icon: FileSignature },
         { name: 'Order Requests', path: '/admin/requests', icon: FileText },
-        { name: 'Dispatch Management', path: '/admin/dispatches', icon: Truck }
+        { name: 'Dispatch Management', path: '/admin/dispatches', icon: Truck },
+        { name: 'Delivery Persons', path: '/admin/delivery-persons', icon: Users },
+        { name: 'Zone Map', path: '/admin/zone-map', icon: MapPin },
       ]
-    },
-    {
-      name: 'Price Simulator',
-      path: '/admin/price-simulator',
-      icon: Calculator,
-      allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'FINANCE_OFFICER']
     },
     {
       name: 'Field Sales',
       icon: Store,
-      allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'],
+      allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER'],
       subItems: fieldSubItems
     }
   ];
@@ -155,10 +153,10 @@ const getSalesMarketingMenuItems = (licensing) => {
 
 const getFinanceMenuItems = () => [
   { name: 'Invoice Ledger', path: '/admin/invoice-ledger', icon: FileText, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
-  { name: 'Invoice Template', path: '/admin/invoice-template', icon: SlidersHorizontal, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
-  { name: 'Agreement Templates', path: '/admin/agreement-templates', icon: FileSignature, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
-  { name: 'Expenses Log', path: '/admin/expenses', icon: Receipt, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
-  { name: 'Offer Expenses', path: '/admin/offers', icon: Gift, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
+  { name: 'Expenses Log', path: '/admin/expenses', icon: Receipt, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER'] },
+  { name: 'Salary Module', path: '/admin/expenses?category=SALARY', icon: Wallet, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
+  { name: 'Offer Expenses', path: '/admin/offers', icon: Gift, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'MARKETING_MANAGER'] },
+  { name: 'Stall Expenses', path: '/admin/expenses?tab=stalls', icon: Store, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'MARKETING_MANAGER'] },
 ];
 
 const getSupportMenuItems = () => [
@@ -180,15 +178,16 @@ const getIntegrationMenuItems = () => [
 const getSystemMenuItems = () => [
   { name: 'Bulk Data Upload', path: '/admin/bulk-upload', icon: UploadCloud, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
   { name: 'Audit Trail & History', path: '/admin/audit-history', icon: History, allowedStaffRoles: ['ADMIN'] },
-  { name: 'Delivery Persons', path: '/admin/delivery-persons', icon: Truck, allowedStaffRoles: ['ADMIN'] },
   { name: 'Privilege Management', path: '/admin/users', icon: Settings, allowedStaffRoles: ['ADMIN'] },
   { name: 'Store Settings', path: '/admin/ecom/settings', icon: Settings, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Invoice Template', path: '/admin/invoice-template', icon: SlidersHorizontal, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
+  { name: 'Agreement Templates', path: '/admin/agreement-templates', icon: FileSignature, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
 ];
 
 const getAllMenuItems = (unreadNotifications, licensing = { enableB2cStall: true, enableFieldSales: true }) => [
   ...getOverviewMenuItems(unreadNotifications),
-  ...getRndMenuItems(),
   ...getInventoryMenuItems(),
+  ...getOperationsMenuItems(),
   ...getVendorMenuItems(),
   ...getStockMenuItems(),
   ...getSalesMarketingMenuItems(licensing),
@@ -325,8 +324,8 @@ function SidebarNav({ submenusOpen, toggleSubmenu, onLinkClick, unreadNotificati
 
   const overviewItems = getOverviewMenuItems(unreadNotifications);
   const ecomItems = getEcomMenuItems();
-  const rndItems = getRndMenuItems();
   const inventoryItems = getInventoryMenuItems();
+  const operationsItems = getOperationsMenuItems();
   const stockItems = getStockMenuItems();
   const vendorItems = getVendorMenuItems();
   const salesMarketingItems = getSalesMarketingMenuItems(licensing);
@@ -337,13 +336,13 @@ function SidebarNav({ submenusOpen, toggleSubmenu, onLinkClick, unreadNotificati
   const systemItems = getSystemMenuItems();
 
   const sections = [
-    { label: 'Overview', items: overviewItems, color: 'slate' },
-    { label: 'R&D Department', items: rndItems, color: 'rose' },
+    { label: 'Core & Standalone', items: overviewItems, color: 'slate' },
     { label: 'Inventory', items: inventoryItems, color: 'slate' },
+    { label: 'Operations', items: operationsItems, color: 'slate' },
     { label: 'Vendor & Procurement', items: vendorItems, color: 'slate' },
-    { label: 'Stock Management', items: stockItems, color: 'slate' },
+    { label: 'Stock', items: stockItems, color: 'slate' },
     { label: 'Sales & Marketing', items: salesMarketingItems, color: 'rose' },
-    { label: 'Finance & Accounting', items: financeItems, color: 'slate' },
+    { label: 'Finance Accounting', items: financeItems, color: 'slate' },
     { label: 'E-Commerce (Online Store)', items: ecomItems, color: 'blue' },
     { label: 'Customer Support', items: supportItems, color: 'slate' },
     { label: 'Analytics & Reports', items: analyticsItems, color: 'blue' },

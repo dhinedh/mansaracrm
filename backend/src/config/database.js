@@ -674,7 +674,8 @@ const InvoiceSchema = new Schema({
   customerAddress: { type: String },
   customerGstAddress: { type: String },
   customerGst: { type: String },
-  channel: { type: String, enum: ['B2B', 'RETAIL', 'STORE', 'CUSTOMER', 'DIRECT', 'WEBSITE', 'E_COMMERCE'], default: 'B2B' },
+  channel: { type: String, enum: ['B2B', 'RETAIL', 'STORE', 'CUSTOMER', 'DIRECT', 'WEBSITE', 'E_COMMERCE', 'ECOMMERCE', 'QUICK_COMMERCE', 'STALL', 'MARKETPLACE'], default: 'B2B' },
+  subChannel: { type: String },
   subtotal: { type: Number, required: true },
   totalDiscount: { type: Number, default: 0 },
   totalGst: { type: Number, required: true },
@@ -1431,6 +1432,8 @@ const ExpenseSchema = new Schema({
   dealerId: { type: Schema.Types.ObjectId, ref: 'Dealer', index: true },
   storeId: { type: Schema.Types.ObjectId, ref: 'Store', index: true },
   stallSessionId: { type: Schema.Types.ObjectId, ref: 'StallSession', index: true },
+  submittedBy: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  staffName: { type: String },
   billUrl: String,
   notes: String,
   status: { type: String, enum: ['SUBMITTED', 'APPROVED', 'REJECTED'], default: 'SUBMITTED' },
@@ -1475,8 +1478,10 @@ const OfferDistributionSchema = new Schema({
   offerItemId: { type: Schema.Types.ObjectId, ref: 'OfferItem', required: true, index: true },
   quantity: { type: Number, required: true, min: 1 },
   date: { type: Date, default: Date.now, required: true },
-  distributedToType: { type: String, enum: ['STORE', 'EVENT', 'GENERAL'], required: true },
+  distributedToType: { type: String, enum: ['STORE', 'EVENT', 'GENERAL', 'DEALER', 'SALESPERSON'], required: true },
   storeId: { type: Schema.Types.ObjectId, ref: 'Store', index: true },
+  dealerId: { type: Schema.Types.ObjectId, ref: 'Dealer', index: true },
+  salespersonId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
   stallSessionId: { type: Schema.Types.ObjectId, ref: 'StallSession', index: true },
   notes: String
 }, {
@@ -1495,6 +1500,20 @@ OfferDistributionSchema.virtual('offerItem', {
 OfferDistributionSchema.virtual('store', {
   ref: 'Store',
   localField: 'storeId',
+  foreignField: '_id',
+  justOne: true
+});
+
+OfferDistributionSchema.virtual('dealer', {
+  ref: 'Dealer',
+  localField: 'dealerId',
+  foreignField: '_id',
+  justOne: true
+});
+
+OfferDistributionSchema.virtual('salesperson', {
+  ref: 'User',
+  localField: 'salespersonId',
   foreignField: '_id',
   justOne: true
 });

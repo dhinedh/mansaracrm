@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useNavigate } from 'react-router-dom';
+import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
 
 export default function StoresPage() {
   const navigate = useNavigate();
@@ -32,6 +33,9 @@ export default function StoresPage() {
   // Form states
   const [name, setName] = useState('');
   const [gstNumber, setGstNumber] = useState('');
+  const [gstAddress, setGstAddress] = useState('');
+  const [gstLookupLoading, setGstLookupLoading] = useState(false);
+  const [gstLookupStatus, setGstLookupStatus] = useState('');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [state, setState] = useState('');
@@ -96,7 +100,7 @@ export default function StoresPage() {
 
     try {
       const res = await axios.post('/stores', {
-        name, gstNumber, address, city, state, pincode, zone, phone, marginPercent, classification, revisitDate: revisitDate || null
+        name, gstNumber, gstAddress: gstAddress.trim() || undefined, address, city, state, pincode, zone, phone, marginPercent, classification, revisitDate: revisitDate || null, source: 'DEALER_REGISTRATION'
       });
       const waSent = res.data?.data?.whatsappNotificationSent;
       setMessage({ 
@@ -318,9 +322,55 @@ export default function StoresPage() {
                   <label className="block text-slate-500 font-bold mb-1">Shop / Outlet Name *</label>
                   <input type="text" required value={name} onChange={e => setName(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none" />
                 </div>
-                <div>
-                  <label className="block text-slate-500 font-bold mb-1">GST Number (optional)</label>
-                  <input type="text" value={gstNumber} onChange={e => setGstNumber(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none" />
+                <div className="sm:col-span-2 p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <label className="block text-slate-600 font-bold">GST Number &amp; GST Billing Address (optional)</label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      maxLength={15}
+                      value={gstNumber}
+                      onChange={e => setGstNumber(e.target.value.toUpperCase())}
+                      placeholder="e.g. 33AABCU9603R1ZM"
+                      className="flex-1 min-w-[160px] p-2.5 bg-white border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none font-mono uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={!isValidGstin(gstNumber) || gstLookupLoading}
+                      onClick={async () => {
+                        setGstLookupLoading(true);
+                        setGstLookupStatus('');
+                        const r = await lookupGstinDetails(gstNumber, { storeName: name, city });
+                        setGstLookupLoading(false);
+                        if (!r.ok) { alert(r.error); return; }
+                        if (r.data.gstAddress) setGstAddress(r.data.gstAddress);
+                        if (r.data.gstCity && !city) setCity(r.data.gstCity);
+                        if (r.data.gstState && !state) setState(r.data.gstState);
+                        if (r.data.gstPincode && !pincode) setPincode(r.data.gstPincode);
+                        setGstLookupStatus(r.data.gstAddress ? `Fetched GST address (${r.data.state})` : `Valid GSTIN (${r.data.state})`);
+                      }}
+                      className="px-3 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white rounded-xl font-bold text-xs cursor-pointer"
+                    >
+                      {gstLookupLoading ? 'Finding...' : 'Find GST Addr'}
+                    </button>
+                    {gstNumber.trim().length >= 5 && (
+                      <a
+                        href={getGoogleGstSearchUrl(gstNumber, name)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-slate-700 font-bold text-xs"
+                      >
+                        Google
+                      </a>
+                    )}
+                  </div>
+                  {gstLookupStatus && <p className="text-[10px] text-rose-700 font-semibold">{gstLookupStatus}</p>}
+                  <textarea
+                    rows="2"
+                    value={gstAddress}
+                    onChange={e => setGstAddress(e.target.value)}
+                    placeholder="Official GST registered address for billing/invoices"
+                    className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-rose-500"
+                  />
                 </div>
                 <div>
                   <label className="block text-slate-500 font-bold mb-1">Contact Number (optional)</label>
@@ -436,9 +486,55 @@ export default function StoresPage() {
                   <label className="block text-slate-500 font-bold mb-1">Shop / Outlet Name *</label>
                   <input type="text" required value={name} onChange={e => setName(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none" />
                 </div>
-                <div>
-                  <label className="block text-slate-500 font-bold mb-1">GST Number (optional)</label>
-                  <input type="text" value={gstNumber} onChange={e => setGstNumber(e.target.value)} className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none" />
+                <div className="sm:col-span-2 p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                  <label className="block text-slate-600 font-bold">GST Number &amp; GST Billing Address (optional)</label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      maxLength={15}
+                      value={gstNumber}
+                      onChange={e => setGstNumber(e.target.value.toUpperCase())}
+                      placeholder="e.g. 33AABCU9603R1ZM"
+                      className="flex-1 min-w-[160px] p-2.5 bg-white border border-slate-200 focus:border-rose-500 rounded-xl focus:outline-none font-mono uppercase"
+                    />
+                    <button
+                      type="button"
+                      disabled={!isValidGstin(gstNumber) || gstLookupLoading}
+                      onClick={async () => {
+                        setGstLookupLoading(true);
+                        setGstLookupStatus('');
+                        const r = await lookupGstinDetails(gstNumber, { storeName: name, city });
+                        setGstLookupLoading(false);
+                        if (!r.ok) { alert(r.error); return; }
+                        if (r.data.gstAddress) setGstAddress(r.data.gstAddress);
+                        if (r.data.gstCity && !city) setCity(r.data.gstCity);
+                        if (r.data.gstState && !state) setState(r.data.gstState);
+                        if (r.data.gstPincode && !pincode) setPincode(r.data.gstPincode);
+                        setGstLookupStatus(r.data.gstAddress ? `Fetched GST address (${r.data.state})` : `Valid GSTIN (${r.data.state})`);
+                      }}
+                      className="px-3 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white rounded-xl font-bold text-xs cursor-pointer"
+                    >
+                      {gstLookupLoading ? 'Finding...' : 'Find GST Addr'}
+                    </button>
+                    {gstNumber.trim().length >= 5 && (
+                      <a
+                        href={getGoogleGstSearchUrl(gstNumber, name)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-slate-700 font-bold text-xs"
+                      >
+                        Google
+                      </a>
+                    )}
+                  </div>
+                  {gstLookupStatus && <p className="text-[10px] text-rose-700 font-semibold">{gstLookupStatus}</p>}
+                  <textarea
+                    rows="2"
+                    value={gstAddress}
+                    onChange={e => setGstAddress(e.target.value)}
+                    placeholder="Official GST registered address for billing/invoices"
+                    className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-rose-500"
+                  />
                 </div>
                 <div>
                   <label className="block text-slate-500 font-bold mb-1">Contact Number (optional)</label>

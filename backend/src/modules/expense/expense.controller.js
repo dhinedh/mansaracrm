@@ -26,12 +26,67 @@ exports.createExpense = async (req, res, next) => {
         dealerId,
         storeId: storeId || null,
         stallSessionId: stallSessionId || null,
+        submittedBy: req.user?.id || null,
+        staffName: req.user?.name || req.user?.email || null,
         billUrl: billUrl || '',
         notes: notes || ''
       }
     });
 
     res.status(201).json({ success: true, message: 'Expense recorded successfully', data: expense });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Bulk upload general expenses (CSV / spreadsheet batch)
+exports.bulkCreateExpenses = async (req, res, next) => {
+  try {
+    const rows = Array.isArray(req.body?.expenses) ? req.body.expenses : [];
+    if (rows.length === 0) {
+      return res.status(400).json({ success: false, message: 'expenses array is required and cannot be empty.' });
+    }
+
+    const created = [];
+    const errors = [];
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || {};
+      const title = String(row.title || '').trim();
+      const category = String(row.category || 'GENERAL').trim() || 'GENERAL';
+      const parsedAmount = parseFloat(row.amount);
+      if (!title || Number.isNaN(parsedAmount) || parsedAmount < 0) {
+        errors.push({ row: i + 1, message: 'Invalid title or amount' });
+        continue;
+      }
+      let dealerId = null;
+      if (req.user.role === 'DEALER') {
+        dealerId = req.user.dealer?.id || null;
+      } else if (row.dealerId) {
+        dealerId = row.dealerId;
+      }
+      const doc = await prisma.expense.create({
+        data: {
+          title,
+          amount: parsedAmount,
+          date: row.date ? new Date(row.date) : new Date(),
+          category,
+          dealerId,
+          storeId: row.storeId || null,
+          stallSessionId: row.stallSessionId || null,
+          submittedBy: req.user?.id || null,
+          staffName: req.user?.name || req.user?.email || null,
+          billUrl: row.billUrl || '',
+          notes: row.notes || 'Bulk imported'
+        }
+      });
+      created.push(doc);
+    }
+
+    res.status(201).json({
+      success: true,
+      message: `Imported ${created.length} expense(s)${errors.length ? ` (${errors.length} skipped)` : ''}`,
+      data: { createdCount: created.length, skippedCount: errors.length, errors, items: created }
+    });
   } catch (error) {
     next(error);
   }
