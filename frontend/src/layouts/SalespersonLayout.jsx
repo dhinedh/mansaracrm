@@ -30,9 +30,9 @@ export default function SalespersonLayout() {
   const [menuSearch, setMenuSearch] = useState('');
 
   const isDashboard = location.pathname === '/sales/dashboard' || location.pathname === '/sales';
-  const isBeatActive = location.pathname === '/sales/beat';
-  const isCheckInActive = location.pathname === '/sales/checkin' || location.pathname === '/sales/visits' || location.pathname.startsWith('/sales/store-visit');
-  const isOrdersActive = location.pathname === '/sales/orders' || location.pathname === '/sales/quotations' || location.pathname === '/sales/tracking' || location.pathname === '/sales/amendments';
+  const isBillingActive = location.pathname === '/sales/orders' || location.pathname === '/sales/pricing' || location.pathname === '/sales/quotations' || location.pathname === '/sales/amendments';
+  const isProductStockActive = location.pathname === '/sales/catalogue' || location.pathname === '/sales/stock' || location.pathname === '/sales/schemes';
+  const isSummaryActive = location.pathname === '/sales/dar' || location.pathname === '/sales/performance' || location.pathname === '/sales/collections' || location.pathname === '/sales/follow-ups';
 
   // Monitor network connectivity
   useEffect(() => {
@@ -473,52 +473,52 @@ export default function SalespersonLayout() {
           <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Home</span>
         </Link>
 
-        {/* 2. Beat */}
+        {/* 2. Invoice Billing (Price Simulator) */}
         <Link
-          to="/sales/beat"
+          to="/sales/pricing"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
-            isBeatActive
+            isBillingActive
               ? 'text-amber-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
-          <div className={`p-1 rounded-lg transition-colors ${isBeatActive ? 'bg-amber-50 text-amber-600' : ''}`}>
-            <Navigation className="w-5 h-5" />
+          <div className={`p-1 rounded-lg transition-colors ${isBillingActive ? 'bg-amber-50 text-amber-600' : ''}`}>
+            <Receipt className="w-5 h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Beat</span>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Invoice Billing</span>
         </Link>
 
-        {/* 3. Check-In */}
+        {/* 3. Product & Stock */}
         <Link
-          to="/sales/checkin"
+          to="/sales/catalogue"
           onClick={() => setMobileMenuOpen(false)}
           className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
-            isCheckInActive
+            isProductStockActive
               ? 'text-amber-600 font-bold'
               : 'text-slate-500 hover:text-slate-800 font-medium'
           }`}
         >
-          <div className={`p-1 rounded-lg transition-colors ${isCheckInActive ? 'bg-amber-50 text-amber-600' : ''}`}>
-            <MapPin className="w-5 h-5" />
-          </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Check-In</span>
-        </Link>
-
-        {/* 4. Orders */}
-        <Link
-          to="/sales/orders"
-          onClick={() => setMobileMenuOpen(false)}
-          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
-            isOrdersActive
-              ? 'text-amber-600 font-bold'
-              : 'text-slate-500 hover:text-slate-800 font-medium'
-          }`}
-        >
-          <div className={`p-1 rounded-lg transition-colors ${isOrdersActive ? 'bg-amber-50 text-amber-600' : ''}`}>
+          <div className={`p-1 rounded-lg transition-colors ${isProductStockActive ? 'bg-amber-50 text-amber-600' : ''}`}>
             <ShoppingBag className="w-5 h-5" />
           </div>
-          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Orders</span>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Product & Stock</span>
+        </Link>
+
+        {/* 4. Report */}
+        <Link
+          to="/sales/dar"
+          onClick={() => setMobileMenuOpen(false)}
+          className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-200 active:scale-95 ${
+            isSummaryActive
+              ? 'text-amber-600 font-bold'
+              : 'text-slate-500 hover:text-slate-800 font-medium'
+          }`}
+        >
+          <div className={`p-1 rounded-lg transition-colors ${isSummaryActive ? 'bg-amber-50 text-amber-600' : ''}`}>
+            <BarChart3 className="w-5 h-5" />
+          </div>
+          <span className="text-[10px] tracking-tight leading-tight mt-0.5 truncate max-w-full">Report</span>
         </Link>
 
         {/* 5. Menu */}
