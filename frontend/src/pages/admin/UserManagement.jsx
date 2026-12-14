@@ -384,7 +384,7 @@ export default function UserManagement() {
                 { role: 'B2B_MANAGER', access: 'Dealers, Products, Raw & Finished Stock, R&D, Material Issue, Order Requests, Dispatches, Sales Team, Approvals, Expenses, Offers' },
                 { role: 'OPERATIONS_MANAGER', access: 'Products, Categories, Raw Inventory, Multi Inventory, Material Issue, Stock Management, R&D Lab, Expenses Log' },
                 { role: 'MARKETING_MANAGER', access: 'Marketing Calendar, Retail Stores & Outlets, Field Sales Views, Offer Expenses, Expenses Log' },
-                { role: 'FINANCE_OFFICER', access: 'Price Simulator, Invoice Ledger, Expenses, Salary Module, Offer & Stall Expenses, Vendors, Procurement, Reports, Forecasting, Analytics' },
+                { role: 'FINANCE_OFFICER', access: 'Price Simulator, Invoice Ledger, Expenses, Salary Module, Offer & Stall Expenses, Vendors, Procurement, Reports, Forecasting, Analytics, E-Com Reports & Analytics' },
                 { role: 'ECOM_MANAGER', access: 'Website Orders, Online Customers, Combos, Hero Banners, Customer Reviews, Web Content, E-Com Reports & Analytics, Store Settings' },
                 { role: 'SUPPORT_AGENT', access: 'Dashboard, Notifications, Customer Support Tickets' },
                 { role: 'DELIVERY_PERSON', access: 'Mobile Delivery Dashboard, Assigned Dispatches, FIFO Stock Confirmation, Delivery Proof Upload, Manual Returns (/delivery/*)' },

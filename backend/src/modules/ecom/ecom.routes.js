@@ -1,7 +1,7 @@
 // src/modules/ecom/ecom.routes.js
 const express = require('express');
 const ecomController = require('./ecom.controller');
-const { verifyToken, requireRole } = require('../../middleware/auth');
+const { verifyToken, requireRole, requireStaffRole } = require('../../middleware/auth');
 
 const router = express.Router();
 
@@ -11,12 +11,17 @@ const router = express.Router();
 router.get('/public/products', ecomController.getPublicProducts);
 router.get('/public/categories', ecomController.getPublicCategories);
 
-// All routes below are protected and require admin role
+// All routes below require authenticated admin staff token
 router.use(verifyToken);
-router.use(requireRole('ADMIN'));
 
-// Orders
-router.get('/orders', ecomController.getOrders);
+// Global layout reads licensing settings across all staff roles; Finance Officer can read ecom orders for reports
+router.get('/settings', requireRole('ADMIN'), ecomController.getSettings);
+router.get('/orders', requireStaffRole('ADMIN', 'ECOM_MANAGER', 'FINANCE_OFFICER'), ecomController.getOrders);
+
+// Remaining E-Commerce management routes require ADMIN or ECOM_MANAGER
+router.use(requireStaffRole('ADMIN', 'ECOM_MANAGER'));
+
+// Orders (write/detail)
 router.get('/orders/:id', ecomController.getOrderById);
 router.put('/orders/:id/status', ecomController.updateOrderStatus);
 router.put('/orders/:id/confirm', ecomController.confirmOrder);
@@ -67,7 +72,6 @@ router.get('/b2c/customers', ecomController.getB2CCustomers);
 router.post('/b2c/customers/:id/promote', ecomController.promoteToDealer);
 
 // Website Settings
-router.get('/settings', ecomController.getSettings);
 router.put('/settings', ecomController.updateSettings);
 
 module.exports = router;

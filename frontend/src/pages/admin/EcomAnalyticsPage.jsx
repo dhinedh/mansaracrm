@@ -18,32 +18,63 @@ const getEcomApiUrl = () => {
 const ECOM_API = getEcomApiUrl();
 const getEcomToken = () => localStorage.getItem('mansara_token') || localStorage.getItem('mansara-token') || '';
 
-// Minimal bar chart using pure CSS/SVG
-function MiniBar({ data, valueKey, labelKey, color = '#3b82f6' }) {
+// Interactive bar chart with tap/click selection for desktop & mobile touch
+function MiniBar({ data, valueKey, labelKey, color = '#3b82f6', formatValue = (v) => v?.toLocaleString?.() ?? v }) {
+  const [selectedIdx, setSelectedIdx] = useState(null);
   if (!data || data.length === 0) return <p className="text-xs text-slate-400 text-center py-4">No data</p>;
-  const max = Math.max(...data.map(d => d[valueKey] || 0));
+  const slice = data.slice(-14);
+  const max = Math.max(...slice.map(d => d[valueKey] || 0));
+  const activeBar = selectedIdx !== null && slice[selectedIdx] ? slice[selectedIdx] : slice[slice.length - 1];
   return (
-    <div className="flex items-end gap-1 h-32 px-1">
-      {data.slice(0, 14).map((d, i) => {
-        const h = max > 0 ? Math.max(4, ((d[valueKey] || 0) / max) * 100) : 4;
-        return (
-          <div key={i} className="flex-1 flex flex-col items-center gap-1 group relative">
-            <div className="absolute bottom-full mb-1 opacity-0 group-hover:opacity-100 bg-slate-800 text-white text-[9px] rounded px-1.5 py-0.5 whitespace-nowrap z-10 transition-opacity">
-              {d[labelKey]}: {d[valueKey]?.toLocaleString?.() ?? d[valueKey]}
-            </div>
-            <div
-              className="w-full rounded-t-sm transition-all"
-              style={{ height: `${h}%`, backgroundColor: color }}
-            />
+    <div className="space-y-3">
+      <div className="flex items-end gap-1.5 h-36 px-1">
+        {slice.map((d, i) => {
+          const val = d[valueKey] || 0;
+          const h = max > 0 ? Math.max(6, (val / max) * 100) : 6;
+          const isSelected = selectedIdx === i;
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setSelectedIdx(isSelected ? null : i)}
+              className="flex-1 h-full flex flex-col justify-end items-center gap-1 group relative cursor-pointer focus:outline-none"
+              title={`${d[labelKey]}: ${formatValue(val)}`}
+            >
+              <div className="absolute -top-6 opacity-0 group-hover:opacity-100 bg-slate-800 text-white text-[9px] rounded px-1.5 py-0.5 whitespace-nowrap z-10 pointer-events-none transition-opacity">
+                {d[labelKey]}: {formatValue(val)}
+              </div>
+              <div
+                className={`w-full rounded-t-md transition-all ${isSelected ? 'ring-2 ring-slate-900 ring-offset-1 opacity-100' : 'opacity-85 hover:opacity-100'}`}
+                style={{ height: `${h}%`, backgroundColor: isSelected ? '#1d4ed8' : color }}
+              />
+              <span className="text-[8px] text-slate-400 font-semibold truncate w-full text-center">
+                {String(d[labelKey] || '').slice(5)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {activeBar && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 text-[11px]">
+          <span className="font-bold text-slate-700">
+            {selectedIdx !== null ? 'Selected Date:' : 'Latest Point:'}{' '}
+            <span className="font-mono text-blue-700">{activeBar[labelKey]}</span>
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="font-black text-slate-800">{formatValue(activeBar[valueKey] || 0)}</span>
+            {activeBar.ordersCount !== undefined && (
+              <span className="text-slate-500 font-semibold">{activeBar.ordersCount} order(s)</span>
+            )}
           </div>
-        );
-      })}
+        </div>
+      )}
     </div>
   );
 }
 
-// Minimal donut using SVG
-function DonutChart({ data, valueKey, nameKey }) {
+// Interactive Donut Chart with clickable slices & legend selection
+function DonutChart({ data, valueKey, nameKey, formatValue = (v) => v?.toLocaleString?.() ?? v, onSelectAction, actionLabel }) {
+  const [activeIdx, setActiveIdx] = useState(null);
   if (!data || data.length === 0) return <p className="text-xs text-slate-400 text-center py-4">No data</p>;
   const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
   const total = data.reduce((s, d) => s + (d[valueKey] || 0), 0);
@@ -63,23 +94,67 @@ function DonutChart({ data, valueKey, nameKey }) {
     const pathD = angle >= 359.9
       ? `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx - 0.01} ${cy - r} Z`
       : `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
-    return { pathD, color: COLORS[i % COLORS.length], name: d[nameKey], value: d[valueKey], frac };
+    return { pathD, color: COLORS[i % COLORS.length], name: d[nameKey] || 'Other', value: d[valueKey] || 0, frac, raw: d };
   });
+
+  const activeSlice = activeIdx !== null ? slices[activeIdx] : null;
+
   return (
-    <div className="flex items-center gap-4">
-      <svg viewBox="0 0 100 100" className="w-28 h-28 flex-shrink-0">
-        {slices.map((s, i) => <path key={i} d={s.pathD} fill={s.color} />)}
-        <circle cx="50" cy="50" r="25" fill="white" />
-      </svg>
-      <div className="space-y-1.5 flex-1 min-w-0">
-        {slices.map((s, i) => (
-          <div key={i} className="flex items-center gap-2 text-[10px]">
-            <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
-            <span className="text-slate-600 truncate">{s.name}</span>
-            <span className="font-bold text-slate-800 ml-auto">{(s.frac * 100).toFixed(0)}%</span>
-          </div>
-        ))}
+    <div className="space-y-3">
+      <div className="flex items-center gap-4">
+        <svg viewBox="0 0 100 100" className="w-28 h-28 flex-shrink-0">
+          {slices.map((s, i) => (
+            <path
+              key={i}
+              d={s.pathD}
+              fill={s.color}
+              opacity={activeIdx === null || activeIdx === i ? 1 : 0.35}
+              className="cursor-pointer transition-opacity duration-150"
+              onClick={() => setActiveIdx(activeIdx === i ? null : i)}
+            />
+          ))}
+          <circle cx="50" cy="50" r="25" fill="white" />
+          <text x="50" y="48" textAnchor="middle" className="fill-slate-800 text-[10px] font-black">
+            {activeSlice ? `${(activeSlice.frac * 100).toFixed(0)}%` : slices.length}
+          </text>
+          <text x="50" y="58" textAnchor="middle" className="fill-slate-400 text-[5.5px] font-bold">
+            {activeSlice ? String(activeSlice.name).slice(0, 10) : 'SEGMENTS'}
+          </text>
+        </svg>
+        <div className="space-y-1 flex-1 min-w-0">
+          {slices.map((s, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setActiveIdx(activeIdx === i ? null : i)}
+              className={`w-full flex items-center gap-2 text-[11px] px-2 py-1 rounded-lg transition-colors cursor-pointer ${
+                activeIdx === i ? 'bg-blue-50 text-blue-800 font-bold' : 'hover:bg-slate-50 text-slate-600'
+              }`}
+            >
+              <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
+              <span className="truncate text-left">{s.name}</span>
+              <span className="font-bold text-slate-800 ml-auto shrink-0">{(s.frac * 100).toFixed(0)}%</span>
+            </button>
+          ))}
+        </div>
       </div>
+
+      {activeSlice && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50/70 border border-blue-100 rounded-xl px-3 py-2 text-[11px]">
+          <span className="font-bold text-slate-800">
+            {activeSlice.name}: <span className="text-blue-700 font-black">{formatValue(activeSlice.value)}</span>
+          </span>
+          {onSelectAction && (
+            <button
+              type="button"
+              onClick={() => onSelectAction(activeSlice)}
+              className="text-[10px] font-black text-blue-700 hover:underline cursor-pointer"
+            >
+              {actionLabel || 'Inspect'}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -96,6 +171,9 @@ export default function EcomAnalyticsPage() {
   const [inactiveCustomers, setInactiveCustomers] = useState([]);
   const [slowMoving, setSlowMoving] = useState([]);
   const [error, setError] = useState('');
+  const [trendMetric, setTrendMetric] = useState('revenue'); // revenue | orders
+  const [selectedStockBucket, setSelectedStockBucket] = useState(null);
+  const [selectedProductIdx, setSelectedProductIdx] = useState(null);
   const [adminNotes, setAdminNotes] = useState([]);
   const [noteInput, setNoteInput] = useState('');
   const [noteCategory, setNoteCategory] = useState('GENERAL');
@@ -275,85 +353,174 @@ export default function EcomAnalyticsPage() {
 
           {/* Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Sales Trend */}
+            {/* Interactive Sales Trend */}
             <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h3 className="font-black text-slate-800 text-sm flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-blue-600" /> Sales Trend
                 </h3>
-                <span className="text-[10px] text-slate-400">{salesData.length} data points</span>
+                <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-xl text-[10px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setTrendMetric('revenue')}
+                    className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${trendMetric === 'revenue' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'}`}
+                  >
+                    Revenue (₹)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTrendMetric('orders')}
+                    className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${trendMetric === 'orders' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-500'}`}
+                  >
+                    Orders
+                  </button>
+                </div>
               </div>
               <MiniBar
-                data={salesData.map(d => ({ label: d._id || d.date, value: d.totalSales || d.total || 0 }))}
-                valueKey="value" labelKey="label" color="#3b82f6"
+                data={salesData.map(d => ({
+                  label: d._id || d.date,
+                  value: trendMetric === 'orders' ? (d.ordersCount || 0) : (d.totalSales || d.total || 0),
+                  ordersCount: d.ordersCount
+                }))}
+                valueKey="value"
+                labelKey="label"
+                color={trendMetric === 'orders' ? '#10b981' : '#3b82f6'}
+                formatValue={(v) => trendMetric === 'orders' ? `${v} orders` : `₹${Number(v || 0).toLocaleString('en-IN')}`}
               />
             </div>
 
-            {/* Stock Health */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
-              <h3 className="font-black text-slate-800 text-sm mb-4 flex items-center gap-2">
-                <Package className="w-4 h-4 text-emerald-600" /> Stock Health
-              </h3>
-              <div className="space-y-3">
-                {[
-                  { label: 'In Stock', value: stockData.inStock, color: 'emerald' },
-                  { label: 'Low Stock', value: stockData.lowStock, color: 'amber' },
-                  { label: 'Out of Stock', value: stockData.outOfStock, color: 'rose' },
-                ].map(item => {
-                  const total = (stockData.inStock || 0) + (stockData.lowStock || 0) + (stockData.outOfStock || 0);
-                  const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
-                  const barColors = { emerald: 'bg-emerald-500', amber: 'bg-amber-500', rose: 'bg-rose-500' };
-                  const textColors = { emerald: 'text-emerald-700', amber: 'text-amber-700', rose: 'text-rose-700' };
-                  return (
-                    <div key={item.label}>
-                      <div className="flex justify-between text-[11px] font-semibold mb-1">
-                        <span className="text-slate-600">{item.label}</span>
-                        <span className={textColors[item.color]}>{item.value} SKUs</span>
-                      </div>
-                      <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                        <div className={`h-full ${barColors[item.color]} rounded-full transition-all`} style={{ width: `${pct}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
+            {/* Interactive Stock Health */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+              <div>
+                <h3 className="font-black text-slate-800 text-sm mb-4 flex items-center gap-2">
+                  <Package className="w-4 h-4 text-emerald-600" /> Stock Health
+                </h3>
+                <div className="space-y-2.5">
+                  {[
+                    { key: 'in', label: 'In Stock', value: stockData.inStock, color: 'emerald' },
+                    { key: 'low', label: 'Low Stock', value: stockData.lowStock, color: 'amber' },
+                    { key: 'out', label: 'Out of Stock', value: stockData.outOfStock, color: 'rose' },
+                  ].map(item => {
+                    const total = (stockData.inStock || 0) + (stockData.lowStock || 0) + (stockData.outOfStock || 0);
+                    const pct = total > 0 ? Math.round((item.value / total) * 100) : 0;
+                    const barColors = { emerald: 'bg-emerald-500', amber: 'bg-amber-500', rose: 'bg-rose-500' };
+                    const textColors = { emerald: 'text-emerald-700', amber: 'text-amber-700', rose: 'text-rose-700' };
+                    const active = selectedStockBucket?.key === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => setSelectedStockBucket(active ? null : { ...item, pct })}
+                        className={`w-full text-left p-2 rounded-xl transition-colors cursor-pointer ${active ? 'bg-slate-100' : 'hover:bg-slate-50'}`}
+                      >
+                        <div className="flex justify-between text-[11px] font-semibold mb-1">
+                          <span className="text-slate-600">{item.label}</span>
+                          <span className={textColors[item.color]}>{item.value} SKUs ({pct}%)</span>
+                        </div>
+                        <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div className={`h-full ${barColors[item.color]} rounded-full transition-all`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+              {selectedStockBucket && (
+                <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-slate-700">{selectedStockBucket.label}: {selectedStockBucket.value} SKUs</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNoteCategory('INVENTORY');
+                      setNoteInput(`Inventory check: ${selectedStockBucket.label} has ${selectedStockBucket.value} SKUs (${selectedStockBucket.pct}%)`);
+                    }}
+                    className="font-black text-blue-600 hover:underline cursor-pointer"
+                  >
+                    + Note
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Category + Payment Row */}
+          {/* Interactive Category + Payment Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
               <h3 className="font-black text-slate-800 text-sm mb-4">Sales by Category</h3>
-              <DonutChart data={categoryData} valueKey="revenue" nameKey="_id" />
+              <DonutChart
+                data={categoryData}
+                valueKey="revenue"
+                nameKey="_id"
+                formatValue={(v) => `₹${Number(v || 0).toLocaleString('en-IN')}`}
+                actionLabel="+ Log Admin Note"
+                onSelectAction={(slice) => {
+                  setNoteCategory('PRODUCTS');
+                  setNoteInput(`Category "${slice.name}" contributed ₹${Number(slice.value || 0).toLocaleString('en-IN')} (${(slice.frac * 100).toFixed(0)}%)`);
+                }}
+              />
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
               <h3 className="font-black text-slate-800 text-sm mb-4">Payment Methods</h3>
-              <DonutChart data={paymentData} valueKey="count" nameKey="_id" />
+              <DonutChart
+                data={paymentData}
+                valueKey="count"
+                nameKey="_id"
+                formatValue={(v) => `${v} orders`}
+                actionLabel="+ Log Admin Note"
+                onSelectAction={(slice) => {
+                  setNoteCategory('REVENUE');
+                  setNoteInput(`Payment channel "${slice.name}" processed ${slice.value} orders (${(slice.frac * 100).toFixed(0)}%)`);
+                }}
+              />
             </div>
           </div>
 
           {/* Insights Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Top Products */}
+            {/* Interactive Top Products */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
               <h3 className="font-black text-slate-800 text-sm mb-4 flex items-center gap-2">
                 <Star className="w-4 h-4 text-amber-500" /> Top Products
               </h3>
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {topProducts.length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-4">No data</p>
-                ) : topProducts.map((p, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 font-black text-[10px] flex items-center justify-center flex-shrink-0">
-                      {i + 1}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-slate-800 truncate">{p.name}</p>
-                      <p className="text-[10px] text-slate-400">{p.totalSold || p.sold || 0} units</p>
-                    </div>
-                    <span className="font-black text-slate-700 text-xs">₹{(p.revenue || 0).toLocaleString('en-IN')}</span>
+                ) : topProducts.map((p, i) => {
+                  const isSel = selectedProductIdx === i;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setSelectedProductIdx(isSel ? null : i)}
+                      className={`w-full flex items-center gap-3 p-2 rounded-xl text-left transition-colors cursor-pointer ${isSel ? 'bg-blue-50 border border-blue-100' : 'hover:bg-slate-50'}`}
+                    >
+                      <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 font-black text-[10px] flex items-center justify-center flex-shrink-0">
+                        {i + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-bold text-slate-800 truncate">{p.name}</p>
+                        <p className="text-[10px] text-slate-400">{p.totalSold || p.sold || 0} units</p>
+                      </div>
+                      <span className="font-black text-slate-700 text-xs">₹{(p.revenue || 0).toLocaleString('en-IN')}</span>
+                    </button>
+                  );
+                })}
+                {selectedProductIdx !== null && topProducts[selectedProductIdx] && (
+                  <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-600 font-semibold truncate">{topProducts[selectedProductIdx].name}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prod = topProducts[selectedProductIdx];
+                        setNoteCategory('PRODUCTS');
+                        setNoteInput(`Top SKU "${prod.name}": ${prod.totalSold || prod.sold || 0} units, ₹${(prod.revenue || 0).toLocaleString('en-IN')}`);
+                      }}
+                      className="font-black text-blue-600 hover:underline shrink-0 cursor-pointer"
+                    >
+                      + Tag in Note
+                    </button>
                   </div>
-                ))}
+                )}
               </div>
             </div>
 

@@ -2,7 +2,7 @@
 const express = require('express');
 const { body } = require('express-validator');
 const authController = require('./auth.controller');
-const { verifyToken, requireRole } = require('../../middleware/auth');
+const { verifyToken, requireRole, requireStaffRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validator');
 
 const router = express.Router();
@@ -52,19 +52,19 @@ router.post('/register-dealer', verifyToken, requireRole('ADMIN', 'SALESPERSON')
 ]), authController.registerDealer);
 
 // Admin-only staff user CRUD routes
-router.post('/staff/create', verifyToken, requireRole('ADMIN'), validate([
+router.post('/staff/create', verifyToken, requireStaffRole('ADMIN'), validate([
   body('email').trim().isEmail().withMessage('Please enter a valid email'),
   body('name').notEmpty().withMessage('Name is required'),
-  body('staffRole').isIn(['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'VIEWER']).withMessage('Invalid staff role')
+  body('staffRole').isIn(['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER', 'VIEWER']).withMessage('Invalid staff role')
 ]), authController.createStaffUser);
 
-router.get('/staff', verifyToken, requireRole('ADMIN'), authController.getStaffUsers);
+router.get('/staff', verifyToken, requireStaffRole('ADMIN', 'FINANCE_OFFICER'), authController.getStaffUsers);
 
-router.put('/staff/:id', verifyToken, requireRole('ADMIN'), validate([
+router.put('/staff/:id', verifyToken, requireStaffRole('ADMIN'), validate([
   body('name').optional().notEmpty().withMessage('Name cannot be empty'),
-  body('staffRole').optional().isIn(['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'VIEWER']).withMessage('Invalid staff role')
+  body('staffRole').optional().isIn(['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER', 'VIEWER']).withMessage('Invalid staff role')
 ]), authController.updateStaffUser);
 
-router.delete('/staff/:id', verifyToken, requireRole('ADMIN'), authController.deleteStaffUser);
+router.delete('/staff/:id', verifyToken, requireStaffRole('ADMIN'), authController.deleteStaffUser);
 
 module.exports = router;

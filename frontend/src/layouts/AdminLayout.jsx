@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation, Outlet } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
+import { hasStaffAccess } from '../utils/permissions';
 import {
   LayoutDashboard,
   Users,
@@ -83,8 +84,8 @@ const getEcomMenuItems = () => [
   { name: 'Hero Banners', path: '/admin/ecom/banners', icon: Image, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
   { name: 'Customer Reviews', path: '/admin/ecom/reviews', icon: MessageSquare, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
   { name: 'Web Content', path: '/admin/ecom/content', icon: FileText, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Ecom Reports', path: '/admin/ecom/reports', icon: BarChart3, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Ecom Analytics', path: '/admin/ecom/analytics', icon: TrendingUp, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
+  { name: 'Ecom Reports', path: '/admin/ecom/reports', icon: BarChart3, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER', 'FINANCE_OFFICER'] },
+  { name: 'Ecom Analytics', path: '/admin/ecom/analytics', icon: TrendingUp, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER', 'FINANCE_OFFICER'] },
   { name: 'Store Settings', path: '/admin/ecom/settings', icon: Settings, isEcom: true, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
 ];
 
@@ -174,8 +175,6 @@ const getAnalyticsMenuItems = () => [
   { name: 'Reports', path: '/admin/reports', icon: BarChart3, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
   { name: 'Forecasting', path: '/admin/forecasting', icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
   { name: 'Analytics', path: '/admin/analytics', icon: BarChart3, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
-  { name: 'Ecom Reports', path: '/admin/ecom/reports', icon: BarChart3, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
-  { name: 'Ecom Analytics', path: '/admin/ecom/analytics', icon: TrendingUp, allowedStaffRoles: ['ADMIN', 'ECOM_MANAGER'] },
 ];
 
 const getIntegrationMenuItems = () => [
@@ -356,20 +355,36 @@ function SidebarNav({ submenusOpen, toggleSubmenu, onLinkClick, unreadNotificati
   const integrationItems = getIntegrationMenuItems();
   const systemItems = getSystemMenuItems();
 
+  const currentUser = { role: 'ADMIN', staffRole };
+
+  const filterByRole = (items) => {
+    return (items || [])
+      .filter(item => hasStaffAccess(currentUser, item.allowedStaffRoles))
+      .map(item => {
+        if (!item.subItems) return item;
+        const allowedSubs = item.subItems.filter(sub =>
+          hasStaffAccess(currentUser, sub.allowedStaffRoles || item.allowedStaffRoles)
+        );
+        if (allowedSubs.length === 0) return null;
+        return { ...item, subItems: allowedSubs };
+      })
+      .filter(Boolean);
+  };
+
   const sections = [
-    { label: 'Core & Standalone', items: overviewItems, color: 'slate' },
-    { label: 'Inventory', items: inventoryItems, color: 'slate' },
-    { label: 'Operations', items: operationsItems, color: 'slate' },
-    { label: 'Vendor & Procurement', items: vendorItems, color: 'slate' },
-    { label: 'Stock', items: stockItems, color: 'slate' },
-    { label: 'Sales & Marketing', items: salesMarketingItems, color: 'rose' },
-    { label: 'Finance Accounting', items: financeItems, color: 'slate' },
-    { label: 'E-Commerce (Online Store)', items: ecomItems, color: 'blue' },
-    { label: 'Customer Support', items: supportItems, color: 'slate' },
-    { label: 'Analytics & Reports', items: analyticsItems, color: 'blue' },
-    { label: 'Integrations', items: integrationItems, color: 'slate' },
-    { label: 'System & Settings', items: systemItems, color: 'slate' }
-  ];
+    { label: 'Core & Standalone', items: filterByRole(overviewItems), color: 'slate' },
+    { label: 'Inventory', items: filterByRole(inventoryItems), color: 'slate' },
+    { label: 'Operations', items: filterByRole(operationsItems), color: 'slate' },
+    { label: 'Vendor & Procurement', items: filterByRole(vendorItems), color: 'slate' },
+    { label: 'Stock', items: filterByRole(stockItems), color: 'slate' },
+    { label: 'Sales & Marketing', items: filterByRole(salesMarketingItems), color: 'rose' },
+    { label: 'Finance Accounting', items: filterByRole(financeItems), color: 'slate' },
+    { label: 'E-Commerce (Online Store)', items: filterByRole(ecomItems), color: 'blue' },
+    { label: 'Customer Support', items: filterByRole(supportItems), color: 'slate' },
+    { label: 'Analytics & Reports', items: filterByRole(analyticsItems), color: 'blue' },
+    { label: 'Integrations', items: filterByRole(integrationItems), color: 'slate' },
+    { label: 'System & Settings', items: filterByRole(systemItems), color: 'slate' }
+  ].filter(section => section.items.length > 0);
 
   const query = navSearch.toLowerCase().trim();
 

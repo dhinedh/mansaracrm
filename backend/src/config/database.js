@@ -43,7 +43,7 @@ const UserSchema = new Schema({
   address: { type: String, default: '' },
   profilePhoto: { type: String, default: '' },
   role: { type: String, enum: ['ADMIN', 'DEALER', 'SALESPERSON', 'DELIVERY_PERSON'], default: 'DEALER' },
-  staffRole: { type: String, enum: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'VIEWER'], default: 'ADMIN' },
+  staffRole: { type: String, enum: ['ADMIN', 'ECOM_MANAGER', 'B2B_MANAGER', 'SUPPORT_AGENT', 'FINANCE_OFFICER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER', 'VIEWER'], default: 'ADMIN' },
   isActive: { type: Boolean, default: true },
   lastLogin: { type: Date },
   passwordReset: { type: String },
