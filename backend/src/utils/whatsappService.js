@@ -483,8 +483,48 @@ This OTP is valid for 10 minutes. Please do not share this OTP with anyone.
   const botUrl = process.env.WHATSAPP_BOT_URL || 'https://whatapp-automation-kxml.onrender.com';
   const whatsappUrl = `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(messageText)}`;
 
-  // 1. Direct Meta Cloud API (Instant, verified)
+  // 1. Direct Meta Cloud API — try approved AUTHENTICATION OTP template (mansara_login_otp) first, fallback to sales_team_alert
   if (metaToken && phoneId) {
+    const cleanOtp = String(otp || '').trim();
+    try {
+      const authRes = await axios({
+        method: 'POST',
+        url: `https://graph.facebook.com/v20.0/${phoneId}/messages`,
+        headers: {
+          'Authorization': `Bearer ${metaToken}`,
+          'Content-Type': 'application/json'
+        },
+        data: {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: normalizedPhone,
+          type: 'template',
+          template: {
+            name: 'mansara_login_otp',
+            language: { code: 'en_US' },
+            components: [
+              {
+                type: 'body',
+                parameters: [{ type: 'text', text: cleanOtp }]
+              },
+              {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: cleanOtp }]
+              }
+            ]
+          }
+        },
+        timeout: 5000
+      });
+      const wamid = authRes.data?.messages?.[0]?.id || 'accepted';
+      console.log(`[WHATSAPP SERVICE] ✓ Accepted Meta AUTH OTP (mansara_login_otp) to ${normalizedPhone} via phoneId=${phoneId} (wamid=${wamid})`);
+      return { success: true, method: 'meta_cloud_api', template: 'mansara_login_otp', wamid, data: authRes.data, whatsappUrl, messageText };
+    } catch (otpTplErr) {
+      console.warn(`[WHATSAPP SERVICE] mansara_login_otp failed (falling back to sales_team_alert):`, otpTplErr.response?.data || otpTplErr.message);
+    }
+
     try {
       const metaRes = await axios({
         method: 'POST',
@@ -507,8 +547,8 @@ This OTP is valid for 10 minutes. Please do not share this OTP with anyone.
                 parameters: [
                   { type: 'text', text: name || 'Partner' },
                   { type: 'text', text: 'Password Reset OTP' },
-                  { type: 'text', text: phone },
-                  { type: 'text', text: `Your Password Reset OTP is: ${otp}. Valid for 10 minutes.` }
+                  { type: 'text', text: String(phone) },
+                  { type: 'text', text: `Your Password Reset OTP is: ${cleanOtp}. Valid for 10 minutes.` }
                 ]
               }
             ]
@@ -516,8 +556,9 @@ This OTP is valid for 10 minutes. Please do not share this OTP with anyone.
         },
         timeout: 5000
       });
-      console.log(`[WHATSAPP SERVICE] ✓ Delivered Meta approved WhatsApp OTP to ${normalizedPhone}`);
-      return { success: true, method: 'meta_cloud_api', data: metaRes.data, whatsappUrl, messageText };
+      const wamid = metaRes.data?.messages?.[0]?.id || 'accepted';
+      console.log(`[WHATSAPP SERVICE] ✓ Accepted Meta fallback OTP (sales_team_alert) to ${normalizedPhone} via phoneId=${phoneId} (wamid=${wamid})`);
+      return { success: true, method: 'meta_cloud_api', template: 'sales_team_alert', wamid, data: metaRes.data, whatsappUrl, messageText };
     } catch (metaErr) {
       console.warn(`[WHATSAPP SERVICE] Meta API error:`, metaErr.response?.data || metaErr.message);
     }
