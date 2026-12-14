@@ -2386,46 +2386,50 @@ async function runDatabaseMigrations() {
     console.log(`[Migration] Checking defaults and margin rules for ${dealers.length} dealers...`);
     
     for (const dealer of dealers) {
-      // 1. Ensure dealer has default margin rule (10%)
-      const hasDefaultMargin = await Margin.findOne({ dealerId: dealer._id, isDefault: true });
-      if (!hasDefaultMargin) {
-        await Margin.create({
-          dealerId: dealer._id,
-          marginPercent: 10.0,
-          isDefault: true
-        });
-        console.log(`[Migration] Created default margin rule (10%) for dealer: ${dealer.companyName}`);
-      }
+      try {
+        // 1. Ensure dealer has default margin rule (10%)
+        const hasDefaultMargin = await Margin.findOne({ dealerId: dealer._id, isDefault: true });
+        if (!hasDefaultMargin) {
+          await Margin.create({
+            dealerId: dealer._id,
+            marginPercent: 10.0,
+            isDefault: true
+          });
+          console.log(`[Migration] Created default margin rule (10%) for dealer: ${dealer.companyName}`);
+        }
 
-      // 2. Ensure all schema default fields (including any future fields) are present and persisted
-      let modified = false;
-      const schema = Dealer.schema;
-      
-      for (const path in schema.paths) {
-        if (['_id', '__v', 'createdAt', 'updatedAt'].includes(path)) continue;
+        // 2. Ensure all schema default fields (including any future fields) are present and persisted
+        let modified = false;
+        const schema = Dealer.schema;
         
-        const schemaType = schema.paths[path];
-        
-        if (dealer._doc[path] === undefined) {
-          let defaultValue = undefined;
-          if (schemaType.defaultValue !== undefined) {
-            defaultValue = typeof schemaType.defaultValue === 'function'
-              ? schemaType.defaultValue()
-              : schemaType.defaultValue;
-          } else if (schemaType.instance === 'Array') {
-            defaultValue = [];
-          }
+        for (const path in schema.paths) {
+          if (['_id', '__v', 'createdAt', 'updatedAt'].includes(path)) continue;
           
-          if (defaultValue !== undefined) {
-            dealer.set(path, defaultValue);
-            modified = true;
+          const schemaType = schema.paths[path];
+          
+          if (dealer._doc[path] === undefined) {
+            let defaultValue = undefined;
+            if (schemaType.defaultValue !== undefined) {
+              defaultValue = typeof schemaType.defaultValue === 'function'
+                ? schemaType.defaultValue()
+                : schemaType.defaultValue;
+            } else if (schemaType.instance === 'Array') {
+              defaultValue = [];
+            }
+            
+            if (defaultValue !== undefined) {
+              dealer.set(path, defaultValue);
+              modified = true;
+            }
           }
         }
-      }
-      
-      if (modified) {
-        await dealer.save();
-        console.log(`[Migration] Updated missing schema fields for dealer: ${dealer.companyName}`);
+        
+        if (modified) {
+          await dealer.save({ validateBeforeSave: false });
+          console.log(`[Migration] Updated missing schema fields for dealer: ${dealer.companyName}`);
+        }
+      } catch (dealerErr) {
+        console.warn(`[Migration] Skipped dealer migration for ${dealer.companyName || dealer._id}: ${dealerErr.message}`);
       }
     }
     
@@ -2433,31 +2437,35 @@ async function runDatabaseMigrations() {
     const StallSession = mongoose.model('StallSession');
     const sessions = await StallSession.find({});
     for (const sess of sessions) {
-      let modified = false;
-      const schema = StallSession.schema;
-      for (const path in schema.paths) {
-        if (['_id', '__v', 'createdAt', 'updatedAt'].includes(path)) continue;
-        const schemaType = schema.paths[path];
-        if (sess._doc[path] === undefined) {
-          let defaultValue = undefined;
-          if (schemaType.defaultValue !== undefined) {
-            defaultValue = typeof schemaType.defaultValue === 'function'
-              ? schemaType.defaultValue()
-              : schemaType.defaultValue;
-          } else if (schemaType.instance === 'Array') {
-            defaultValue = [];
-          } else if (path === 'expenses') {
-            defaultValue = { store: 0, travel: 0, food: 0, hotel: 0, offer: 0, billUrl: '' };
-          }
-          if (defaultValue !== undefined) {
-            sess.set(path, defaultValue);
-            modified = true;
+      try {
+        let modified = false;
+        const schema = StallSession.schema;
+        for (const path in schema.paths) {
+          if (['_id', '__v', 'createdAt', 'updatedAt'].includes(path)) continue;
+          const schemaType = schema.paths[path];
+          if (sess._doc[path] === undefined) {
+            let defaultValue = undefined;
+            if (schemaType.defaultValue !== undefined) {
+              defaultValue = typeof schemaType.defaultValue === 'function'
+                ? schemaType.defaultValue()
+                : schemaType.defaultValue;
+            } else if (schemaType.instance === 'Array') {
+              defaultValue = [];
+            } else if (path === 'expenses') {
+              defaultValue = { store: 0, travel: 0, food: 0, hotel: 0, offer: 0, billUrl: '' };
+            }
+            if (defaultValue !== undefined) {
+              sess.set(path, defaultValue);
+              modified = true;
+            }
           }
         }
-      }
-      if (modified) {
-        await sess.save();
-        console.log(`[Migration] Updated missing schema fields for StallSession: ${sess.name}`);
+        if (modified) {
+          await sess.save({ validateBeforeSave: false });
+          console.log(`[Migration] Updated missing schema fields for StallSession: ${sess.name}`);
+        }
+      } catch (sessErr) {
+        console.warn(`[Migration] Skipped StallSession migration for ${sess.name || sess._id}: ${sessErr.message}`);
       }
     }
     
