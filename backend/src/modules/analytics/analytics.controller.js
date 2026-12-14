@@ -1888,3 +1888,715 @@ exports.getWorkflowReports = async (req, res, next) => {
     next(error);
   }
 };
+
+// =========================================================================
+// PRODUCT-WISE MOVING AVERAGE SALES & PURCHASE FORECASTING (ZERO MOCK CURVES)
+// =========================================================================
+
+const MONTH_SHORT_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const buildTrailingMonthGrid = (monthsCount = 6, refDate = new Date()) => {
+  const count = monthsCount === 12 ? 12 : 6;
+  const base = new Date(refDate.getFullYear(), refDate.getMonth(), 1);
+  const months = [];
+  for (let offset = count - 1; offset >= 0; offset--) {
+    const dt = new Date(base.getFullYear(), base.getMonth() - offset, 1);
+    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    const label = `${MONTH_SHORT_NAMES[dt.getMonth()]} ${String(dt.getFullYear()).slice(-2)}`;
+    months.push({ key, label, year: dt.getFullYear(), month: dt.getMonth() });
+  }
+  const startBound = new Date(months[0].year, months[0].month, 1, 0, 0, 0, 0);
+  const endBound = new Date(base.getFullYear(), base.getMonth() + 1, 0, 23, 59, 59, 999);
+  return { months, startBound, endBound, base };
+};
+
+const toMonthKey = (dateVal) => {
+  if (!dateVal) return null;
+  const d = new Date(dateVal);
+  if (isNaN(d.getTime())) return null;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const computeMovingAverageSeries = (actuals = [], windowSize = 3, forecastMonths = 3, baseMonthDate = new Date()) => {
+  const w = Math.max(2, Math.min(6, Number(windowSize) || 3));
+  const maValues = actuals.map((_, idx) => {
+    const startIdx = Math.max(0, idx - w + 1);
+    const slice = actuals.slice(startIdx, idx + 1);
+    const avg = slice.reduce((s, v) => s + Number(v || 0), 0) / Math.max(1, slice.length);
+    return Math.round(avg * 10) / 10;
+  });
+
+  // Iterative simple moving average projection for upcoming forecastMonths
+  const rolling = [...actuals];
+  const forecasts = [];
+  for (let f = 1; f <= forecastMonths; f++) {
+    const tail = rolling.slice(-w);
+    const pred = tail.length > 0
+      ? Math.round((tail.reduce((s, v) => s + Number(v || 0), 0) / tail.length) * 10) / 10
+      : 0;
+    const roundedPred = Math.max(0, Math.round(pred));
+    const fDt = new Date(baseMonthDate.getFullYear(), baseMonthDate.getMonth() + f, 1);
+    forecasts.push({
+      key: `${fDt.getFullYear()}-${String(fDt.getMonth() + 1).padStart(2, '0')}`,
+      label: `${MONTH_SHORT_NAMES[fDt.getMonth()]} ${String(fDt.getFullYear()).slice(-2)} (Fcst)`,
+      forecastQty: roundedPred
+    });
+    rolling.push(pred);
+  }
+
+  return { maValues, forecasts, windowUsed: w };
+};
+
+const isRawOrHoldInventoryLot = (lot) => {
+  const cat = String(lot?.category || '').toLowerCase();
+  const st = String(lot?.status || '').toLowerCase();
+  if (cat.includes('raw') || cat.includes('wip') || cat.includes('scrap') || cat.includes('hold')) return true;
+  if (st.includes('rejected') || st.includes('scrap') || st.includes('hold')) return true;
+  return false;
+};
+
+exports.getSalesForecasting = async (req, res, next) => {
+  try {
+    const monthsCount = String(req.query.period || '6m').toLowerCase() === '12m' ? 12 : 6;
+    const maWindow = Math.max(2, Math.min(6, parseInt(req.query.window || '3', 10) || 3));
+    const forecastMonths = Math.max(1, Math.min(6, parseInt(req.query.forecastMonths || '3', 10) || 3));
+
+    const { months, startBound, endBound, base } = buildTrailingMonthGrid(monthsCount);
+    const monthKeySet = new Set(months.map(m => m.key));
+
+    const Product = mongoose.model('Product');
+    const Invoice = mongoose.model('Invoice');
+    const InvoiceItem = mongoose.model('InvoiceItem');
+    const FieldSalesOrder = mongoose.models.FieldSalesOrder;
+    const Order = mongoose.models.Order;
+    const CompanyInventory = mongoose.model('CompanyInventory');
+    const StockRequest = mongoose.models.StockRequest;
+    const Formulation = mongoose.models.Formulation;
+
+    const [products, invoices, fieldOrders, ecomOrders, companyInv, pendingDealerReqs, formulations] = await Promise.all([
+      Product.find({ isActive: { $ne: false } }).populate('category', 'name').sort({ name: 1 }).lean(),
+      Invoice.find({
+        status: { $nin: ['CANCELLED', 'INVALID', 'DELETED', 'NIL'] },
+        createdAt: { $lte: endBound }
+      }).select('_id invoiceDate createdAt rawItems channel').lean(),
+      FieldSalesOrder
+        ? FieldSalesOrder.find({
+            status: { $ne: 'CANCELLED' },
+            $or: [{ invoiceId: null }, { invoiceId: { $exists: false } }]
+          }).select('createdAt status items').lean()
+        : Promise.resolve([]),
+      Order
+        ? Order.find({ orderStatus: { $ne: 'Cancelled' } }).select('date createdAt items').lean()
+        : Promise.resolve([]),
+      CompanyInventory.find({}).select('productId category status quantity reservedQuantity').lean(),
+      StockRequest
+        ? StockRequest.find({ status: 'PENDING' }).select('items').lean()
+        : Promise.resolve([]),
+      Formulation
+        ? Formulation.find({ status: { $ne: 'ARCHIVED' } }).select('productId code name targetBatchKg expectedYieldPct ingredients packaging').lean()
+        : Promise.resolve([])
+    ]);
+
+    const invIds = invoices.map(i => i._id);
+    const invoiceItems = invIds.length > 0
+      ? await InvoiceItem.find({ invoiceId: { $in: invIds } }).select('invoiceId productId productName name quantity').lean()
+      : [];
+
+    // Product lookup maps by ID and normalized name so legacy items match cleanly
+    const prodById = new Map();
+    const prodIdByName = new Map();
+    for (const p of products) {
+      const pid = String(p._id);
+      prodById.set(pid, p);
+      if (p.name) prodIdByName.set(String(p.name).trim().toLowerCase(), pid);
+    }
+
+    const resolvePid = (rawPid, rawName) => {
+      if (rawPid && prodById.has(String(rawPid))) return String(rawPid);
+      if (rawName) {
+        const matched = prodIdByName.get(String(rawName).trim().toLowerCase());
+        if (matched) return matched;
+      }
+      return null;
+    };
+
+    // Map: prodId -> { monthKey -> qty } & channel breakdown
+    const monthlyQtyByProduct = new Map();
+    const channelTotalsByProduct = new Map();
+    const addSaleQty = (pid, mKey, qty, channelName) => {
+      if (!pid || !mKey || !monthKeySet.has(mKey)) return;
+      const q = Number(qty || 0);
+      if (q <= 0) return;
+      if (!monthlyQtyByProduct.has(pid)) monthlyQtyByProduct.set(pid, {});
+      const mObj = monthlyQtyByProduct.get(pid);
+      mObj[mKey] = (mObj[mKey] || 0) + q;
+
+      if (!channelTotalsByProduct.has(pid)) channelTotalsByProduct.set(pid, { b2bAndDirect: 0, fieldSales: 0, ecommerce: 0 });
+      const chObj = channelTotalsByProduct.get(pid);
+      chObj[channelName] = (chObj[channelName] || 0) + q;
+    };
+
+    const invById = new Map(invoices.map(inv => [String(inv._id), inv]));
+    const invIdsWithLineDocs = new Set();
+
+    for (const it of invoiceItems) {
+      invIdsWithLineDocs.add(String(it.invoiceId));
+      const inv = invById.get(String(it.invoiceId));
+      if (!inv) continue;
+      const effDate = inv.invoiceDate || inv.createdAt;
+      if (new Date(effDate) < startBound) continue;
+      const mKey = toMonthKey(effDate);
+      const pid = resolvePid(it.productId, it.productName || it.name);
+      addSaleQty(pid, mKey, it.quantity, 'b2bAndDirect');
+    }
+
+    // Fallback for invoices that stored embedded rawItems without InvoiceItem docs
+    for (const inv of invoices) {
+      if (invIdsWithLineDocs.has(String(inv._id))) continue;
+      if (!Array.isArray(inv.rawItems) || inv.rawItems.length === 0) continue;
+      const effDate = inv.invoiceDate || inv.createdAt;
+      if (new Date(effDate) < startBound) continue;
+      const mKey = toMonthKey(effDate);
+      for (const it of inv.rawItems) {
+        const pid = resolvePid(it.productId, it.productName || it.name);
+        addSaleQty(pid, mKey, it.quantity, 'b2bAndDirect');
+      }
+    }
+
+    // Pending field orders count (only non-invoiced) + their historical monthly qty
+    const pendingFieldByProd = new Map();
+    for (const fo of fieldOrders) {
+      const mKey = toMonthKey(fo.createdAt);
+      const isPending = fo.status === 'PENDING' || fo.status === 'APPROVED';
+      for (const it of (fo.items || [])) {
+        const pid = resolvePid(it.productId, it.productName);
+        if (!pid) continue;
+        addSaleQty(pid, mKey, it.quantity, 'fieldSales');
+        if (isPending) {
+          pendingFieldByProd.set(pid, (pendingFieldByProd.get(pid) || 0) + Number(it.quantity || 0));
+        }
+      }
+    }
+
+    // Website / E-Commerce Orders
+    for (const ord of ecomOrders) {
+      const mKey = toMonthKey(ord.date || ord.createdAt);
+      for (const it of (ord.items || [])) {
+        const pid = resolvePid(it.product, it.name);
+        addSaleQty(pid, mKey, it.quantity, 'ecommerce');
+      }
+    }
+
+    // Available Warehouse Finished Goods Stock per product
+    const stockByProd = new Map();
+    for (const lot of companyInv) {
+      if (!lot.productId || isRawOrHoldInventoryLot(lot)) continue;
+      const pid = String(lot.productId);
+      const avail = Math.max(0, Number(lot.quantity || 0) - Number(lot.reservedQuantity || 0));
+      stockByProd.set(pid, (stockByProd.get(pid) || 0) + avail);
+    }
+
+    // Pending Dealer POs
+    const pendingDealerByProd = new Map();
+    for (const reqDoc of pendingDealerReqs) {
+      for (const it of (reqDoc.items || [])) {
+        const pid = it.productId ? String(it.productId) : null;
+        if (!pid) continue;
+        pendingDealerByProd.set(pid, (pendingDealerByProd.get(pid) || 0) + Number(it.quantity || 0));
+      }
+    }
+
+    // R&D Formulations mapped by productId
+    const bomByProd = new Map();
+    for (const f of formulations) {
+      if (f.productId && !bomByProd.has(String(f.productId))) {
+        bomByProd.set(String(f.productId), f);
+      }
+    }
+
+    const productForecasts = products.map(prod => {
+      const pid = String(prod._id);
+      const monthMap = monthlyQtyByProduct.get(pid) || {};
+      const actuals = months.map(m => Number(monthMap[m.key] || 0));
+
+      const { maValues, forecasts, windowUsed } = computeMovingAverageSeries(actuals, maWindow, forecastMonths, base);
+      const totalSoldPeriod = actuals.reduce((s, v) => s + v, 0);
+      const monthlyAverageSales = months.length > 0 ? Math.round((totalSoldPeriod / months.length) * 10) / 10 : 0;
+      const peakMonthQty = actuals.length > 0 ? Math.max(...actuals) : 0;
+      const nextMonthForecast = forecasts[0]?.forecastQty || 0;
+      const horizonForecastTotal = forecasts.reduce((s, f) => s + f.forecastQty, 0);
+
+      // Build unified chart series (Historical actuals + MA + bridged forecast curve)
+      const chartSeries = months.map((m, idx) => ({
+        monthKey: m.key,
+        label: m.label,
+        actualSales: actuals[idx],
+        movingAverage: maValues[idx],
+        forecastQty: idx === months.length - 1 ? maValues[idx] : null,
+        isForecast: false
+      }));
+      for (const fc of forecasts) {
+        chartSeries.push({
+          monthKey: fc.key,
+          label: fc.label,
+          actualSales: null,
+          movingAverage: null,
+          forecastQty: fc.forecastQty,
+          isForecast: true
+        });
+      }
+
+      // Trend slope using trailing MA vs earlier half
+      const mid = Math.floor(actuals.length / 2);
+      const firstHalfAvg = mid > 0 ? actuals.slice(0, mid).reduce((s, v) => s + v, 0) / mid : 0;
+      const secondHalfAvg = actuals.slice(mid).length > 0
+        ? actuals.slice(mid).reduce((s, v) => s + v, 0) / actuals.slice(mid).length
+        : 0;
+      const trendDirection = totalSoldPeriod === 0
+        ? 'NO_HISTORY'
+        : (secondHalfAvg > firstHalfAvg * 1.08 ? 'UP' : (secondHalfAvg < firstHalfAvg * 0.92 ? 'DOWN' : 'STABLE'));
+
+      const currentStock = stockByProd.get(pid) ?? Number(prod.stock || 0);
+      const pendingOrdersQty = (pendingDealerByProd.get(pid) || 0) + (pendingFieldByProd.get(pid) || 0);
+      const recommendedProductionQty = Math.max(0, Math.round(nextMonthForecast + pendingOrdersQty - currentStock));
+
+      const bom = bomByProd.get(pid);
+      const bomMaterials = bom && recommendedProductionQty > 0
+        ? (bom.ingredients || []).map(ing => {
+            const batchYieldKg = Math.max(0.01, (Number(bom.targetBatchKg || 100) * (Number(bom.expectedYieldPct || 95) / 100)));
+            const unitWeightKg = Number(prod.weightInGrams || prod.netWeightGrams || 250) / 1000;
+            const totalProductKgNeeded = recommendedProductionQty * unitWeightKg;
+            const qtyKg = Math.round(((Number(ing.percentage || 0) / 100) * (totalProductKgNeeded / (Number(bom.expectedYieldPct || 95) / 100))) * 100) / 100;
+            return {
+              itemName: ing.itemName,
+              category: ing.category || 'Raw Material',
+              requiredQty: qtyKg > 0 ? qtyKg : Math.round((totalProductKgNeeded * (Number(ing.percentage || 0) / 100)) * 100) / 100,
+              unit: 'kg',
+              costPerUnit: Number(ing.costPerKg || 0),
+              batchRef: `${bom.code} (${batchYieldKg.toFixed(1)}kg batch)`
+            };
+          })
+        : [];
+
+      const channels = channelTotalsByProduct.get(pid) || { b2bAndDirect: 0, fieldSales: 0, ecommerce: 0 };
+
+      return {
+        productId: pid,
+        name: prod.name,
+        sku: prod.sku || '-',
+        category: prod.category?.name || 'General',
+        unit: prod.unit || 'PCS',
+        mrp: Number(prod.mrp || 0),
+        b2bPrice: Number(prod.b2bPrice || prod.price || 0),
+        periodMonths: months.length,
+        maWindowUsed: windowUsed,
+        totalSoldPeriod,
+        monthlyAverageSales,
+        peakMonthQty,
+        nextMonthForecast,
+        horizonForecastTotal,
+        trendDirection,
+        currentStock,
+        pendingOrdersQty,
+        recommendedProductionQty,
+        channels,
+        bomLinked: !!bom,
+        bomCode: bom?.code || '',
+        bomMaterials,
+        chartSeries
+      };
+    });
+
+    // Sort active selling products first so user immediately sees relevant products
+    productForecasts.sort((a, b) => (b.totalSoldPeriod - a.totalSoldPeriod) || a.name.localeCompare(b.name));
+
+    const summary = {
+      totalProducts: productForecasts.length,
+      productsWithSales: productForecasts.filter(p => p.totalSoldPeriod > 0).length,
+      totalHistoricalUnitsSold: productForecasts.reduce((s, p) => s + p.totalSoldPeriod, 0),
+      totalPredictedNextMonthUnits: productForecasts.reduce((s, p) => s + p.nextMonthForecast, 0),
+      totalRecommendedProductionUnits: productForecasts.reduce((s, p) => s + p.recommendedProductionQty, 0)
+    };
+
+    res.json({
+      success: true,
+      data: {
+        period: monthsCount === 12 ? '12m' : '6m',
+        maWindow,
+        forecastMonths,
+        months: months.map(m => ({ key: m.key, label: m.label })),
+        summary,
+        products: productForecasts
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getPurchaseForecasting = async (req, res, next) => {
+  try {
+    const monthsCount = String(req.query.period || '6m').toLowerCase() === '12m' ? 12 : 6;
+    const maWindow = Math.max(2, Math.min(6, parseInt(req.query.window || '3', 10) || 3));
+    const forecastMonths = Math.max(1, Math.min(6, parseInt(req.query.forecastMonths || '3', 10) || 3));
+
+    const { months, startBound, endBound, base } = buildTrailingMonthGrid(monthsCount);
+    const monthKeySet = new Set(months.map(m => m.key));
+
+    const GoodsReceiptNote = mongoose.models.GoodsReceiptNote;
+    const PurchaseOrder = mongoose.models.PurchaseOrder;
+    const CompanyInventory = mongoose.model('CompanyInventory');
+    const RawMaterialItem = mongoose.models.RawMaterialItem;
+
+    const [grns, pos, companyInv, rawMaterials] = await Promise.all([
+      GoodsReceiptNote ? GoodsReceiptNote.find({}).sort({ receivedDate: 1, createdAt: 1 }).lean() : Promise.resolve([]),
+      PurchaseOrder ? PurchaseOrder.find({ status: { $ne: 'CANCELLED' } }).sort({ createdAt: 1 }).lean() : Promise.resolve([]),
+      CompanyInventory.find({}).sort({ inwardTime: 1, createdAt: 1 }).lean(),
+      RawMaterialItem ? RawMaterialItem.find({ status: { $ne: 'INACTIVE' } }).sort({ name: 1 }).lean() : Promise.resolve([])
+    ]);
+
+    const itemMap = new Map();
+    const ensureItem = (name, meta = {}) => {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) return null;
+      const key = cleanName.toLowerCase();
+      if (!itemMap.has(key)) {
+        itemMap.set(key, {
+          itemKey: key,
+          itemName: cleanName,
+          category: meta.category || 'Raw Materials',
+          unit: meta.unit || 'kg',
+          currentStock: Number(meta.currentStock || 0),
+          minStockLevel: Number(meta.minStockLevel || 0),
+          catalogCostPerUnit: Number(meta.costPerUnit || 0),
+          transactions: []
+        });
+      } else {
+        const entry = itemMap.get(key);
+        if (!entry.currentStock && meta.currentStock) entry.currentStock = Number(meta.currentStock);
+        if (!entry.minStockLevel && meta.minStockLevel) entry.minStockLevel = Number(meta.minStockLevel);
+        if (!entry.catalogCostPerUnit && meta.costPerUnit) entry.catalogCostPerUnit = Number(meta.costPerUnit);
+      }
+      return itemMap.get(key);
+    };
+
+    // Seed catalog raw materials & aggregate current warehouse stock per itemName
+    const stockMapByKey = new Map();
+    for (const inv of companyInv) {
+      const k = String(inv.itemName || '').trim().toLowerCase();
+      if (!k) continue;
+      stockMapByKey.set(k, (stockMapByKey.get(k) || 0) + Math.max(0, Number(inv.quantity || 0) - Number(inv.reservedQuantity || 0)));
+    }
+    for (const rm of rawMaterials) {
+      const key = String(rm.name || '').trim().toLowerCase();
+      ensureItem(rm.name, {
+        category: rm.categoryName || 'Raw Materials',
+        unit: rm.unit || 'kg',
+        currentStock: stockMapByKey.get(key) || Number(rm.currentStock || 0),
+        minStockLevel: Number(rm.minStockLevel || 0),
+        costPerUnit: Number(rm.costPerUnit || 0)
+      });
+    }
+
+    const grnPoIds = new Set();
+    const grnNumbers = new Set();
+
+    // 1. GRNs (Primary authoritative received purchase transactions)
+    for (const g of grns) {
+      if (g.poId) grnPoIds.add(String(g.poId));
+      if (g.grnNumber) grnNumbers.add(String(g.grnNumber).trim());
+      const dt = g.receivedDate || g.createdAt || new Date();
+      for (const it of (g.items || [])) {
+        const qty = Number(it.acceptedQuantity || it.receivedQuantity || it.orderedQuantity || 0);
+        const unitPrice = Number(it.unitPrice || 0);
+        if (qty <= 0) continue;
+        const bucket = ensureItem(it.itemName, {
+          category: it.category || 'Raw Materials',
+          unit: it.unit || 'kg',
+          currentStock: stockMapByKey.get(String(it.itemName || '').trim().toLowerCase()) || 0
+        });
+        if (!bucket) continue;
+        bucket.transactions.push({
+          refNo: g.grnNumber || String(g._id),
+          source: 'GRN',
+          date: dt,
+          vendorName: g.vendorName || 'Vendor',
+          quantity: qty,
+          unitPrice,
+          totalAmount: Math.round(qty * unitPrice * 100) / 100,
+          unit: it.unit || bucket.unit
+        });
+      }
+    }
+
+    // 2. POs without an existing GRN
+    for (const p of pos) {
+      if (grnPoIds.has(String(p._id))) continue;
+      const dt = p.createdAt || new Date();
+      for (const it of (p.items || [])) {
+        const qty = Number(it.orderedQuantity || 0);
+        const unitPrice = Number(it.unitPrice || 0);
+        if (qty <= 0) continue;
+        const bucket = ensureItem(it.itemName, {
+          category: it.category || 'Raw Materials',
+          unit: it.unit || 'kg',
+          currentStock: stockMapByKey.get(String(it.itemName || '').trim().toLowerCase()) || 0
+        });
+        if (!bucket) continue;
+        bucket.transactions.push({
+          refNo: p.poNumber || String(p._id),
+          source: 'PO',
+          date: dt,
+          vendorName: p.vendorName || 'Vendor',
+          quantity: qty,
+          unitPrice,
+          totalAmount: Math.round(qty * unitPrice * 100) / 100,
+          unit: it.unit || bucket.unit
+        });
+      }
+    }
+
+    // 3. Direct CompanyInventory inwards (only raw/purchased lots not linked to an existing GRN)
+    for (const inv of companyInv) {
+      const grnRef = String(inv.grnNumber || '').trim();
+      if (grnRef && grnNumbers.has(grnRef)) continue;
+      const catLower = String(inv.category || '').toLowerCase();
+      const isPurchasedRawOrStock = !inv.productId || catLower.includes('raw') || catLower.includes('pack') || !!inv.vendorName || !!inv.rawMaterialId;
+      if (!isPurchasedRawOrStock) continue;
+      const qty = Number(inv.acceptedQty || inv.quantity || 0);
+      const unitPrice = Number(inv.costPerUnit || 0);
+      if (qty <= 0 || unitPrice <= 0) continue;
+
+      const dt = inv.inwardTime || inv.mfgDate || inv.createdAt || new Date();
+      const bucket = ensureItem(inv.itemName, {
+        category: inv.category || 'Raw Materials',
+        unit: inv.unit || 'kg',
+        currentStock: stockMapByKey.get(String(inv.itemName || '').trim().toLowerCase()) || 0
+      });
+      if (!bucket) continue;
+      bucket.transactions.push({
+        refNo: inv.inventoryId || inv.stockId || inv.batchId || 'INWARD',
+        source: 'INVENTORY_INWARD',
+        date: dt,
+        vendorName: inv.vendorName || 'Direct Supplier',
+        quantity: qty,
+        unitPrice,
+        totalAmount: Math.round(qty * unitPrice * 100) / 100,
+        unit: inv.unit || bucket.unit
+      });
+    }
+
+    const items = Array.from(itemMap.values()).map(entry => {
+      const txnsAll = [...entry.transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+      const txnsInPeriod = txnsAll.filter(t => {
+        const dt = new Date(t.date);
+        return !isNaN(dt.getTime()) && dt >= startBound && dt <= endBound;
+      });
+
+      // Monthly buckets for 6M / 12M Moving Average Purchase Graph
+      const qtyByMonth = {};
+      const spendByMonth = {};
+      const pricedQtyByMonth = {};
+      for (const t of txnsInPeriod) {
+        const mKey = toMonthKey(t.date);
+        if (!mKey || !monthKeySet.has(mKey)) continue;
+        qtyByMonth[mKey] = (qtyByMonth[mKey] || 0) + Number(t.quantity || 0);
+        if (Number(t.unitPrice || 0) > 0) {
+          spendByMonth[mKey] = (spendByMonth[mKey] || 0) + (Number(t.quantity || 0) * Number(t.unitPrice || 0));
+          pricedQtyByMonth[mKey] = (pricedQtyByMonth[mKey] || 0) + Number(t.quantity || 0);
+        }
+      }
+
+      const actualQtys = months.map(m => Math.round((qtyByMonth[m.key] || 0) * 100) / 100);
+      const monthlyPrices = months.map(m => (pricedQtyByMonth[m.key] > 0 ? Math.round((spendByMonth[m.key] / pricedQtyByMonth[m.key]) * 100) / 100 : null));
+      const { maValues, forecasts, windowUsed } = computeMovingAverageSeries(actualQtys, maWindow, forecastMonths, base);
+
+      const chartSeries = months.map((m, idx) => ({
+        monthKey: m.key,
+        label: m.label,
+        purchasedQty: actualQtys[idx],
+        movingAverageQty: maValues[idx],
+        avgPrice: monthlyPrices[idx],
+        forecastQty: idx === months.length - 1 ? maValues[idx] : null,
+        isForecast: false
+      }));
+      for (const fc of forecasts) {
+        chartSeries.push({
+          monthKey: fc.key,
+          label: fc.label,
+          purchasedQty: null,
+          movingAverageQty: null,
+          avgPrice: null,
+          forecastQty: fc.forecastQty,
+          isForecast: true
+        });
+      }
+
+      // Transaction-level price intelligence (using all priced transactions or period fallback)
+      const pricedTxns = (txnsInPeriod.some(t => t.unitPrice > 0) ? txnsInPeriod : txnsAll).filter(t => t.unitPrice > 0 && t.quantity > 0);
+      const totalPurchasedQtyAll = pricedTxns.reduce((s, t) => s + t.quantity, 0);
+      const totalSpendAll = pricedTxns.reduce((s, t) => s + t.quantity * t.unitPrice, 0);
+      const weightedAvgPrice = totalPurchasedQtyAll > 0
+        ? Math.round((totalSpendAll / totalPurchasedQtyAll) * 100) / 100
+        : Number(entry.catalogCostPerUnit || 0);
+      const simpleAvgPrice = pricedTxns.length > 0
+        ? Math.round((pricedTxns.reduce((s, t) => s + t.unitPrice, 0) / pricedTxns.length) * 100) / 100
+        : weightedAvgPrice;
+      const prices = pricedTxns.map(t => t.unitPrice);
+      const minPrice = prices.length ? Math.min(...prices) : weightedAvgPrice;
+      const maxPrice = prices.length ? Math.max(...prices) : weightedAvgPrice;
+      const latestTxn = pricedTxns[pricedTxns.length - 1] || null;
+      const prevTxn = pricedTxns.length > 1 ? pricedTxns[pricedTxns.length - 2] : latestTxn;
+      const latestPrice = latestTxn ? latestTxn.unitPrice : weightedAvgPrice;
+      const priceDiff = latestTxn && prevTxn ? (latestTxn.unitPrice - prevTxn.unitPrice) : 0;
+
+      // High-Quantity (Bulk) vs Low-Quantity Price Tier Comparison
+      let priceComparison = {
+        hasComparison: false,
+        lowQtyTier: null,
+        bulkQtyTier: null,
+        savingsPerUnit: 0,
+        savingsPercent: 0
+      };
+
+      if (pricedTxns.length >= 2) {
+        const sortedByQty = [...pricedTxns].sort((a, b) => a.quantity - b.quantity);
+        const minQtyVal = sortedByQty[0].quantity;
+        const maxQtyVal = sortedByQty[sortedByQty.length - 1].quantity;
+
+        if (maxQtyVal > minQtyVal) {
+          const splitIdx = Math.ceil(sortedByQty.length / 2);
+          const lowGroup = sortedByQty.slice(0, splitIdx);
+          const bulkGroup = sortedByQty.slice(splitIdx);
+
+          const summarizeTier = (grp) => {
+            const totQ = grp.reduce((s, t) => s + t.quantity, 0);
+            const totVal = grp.reduce((s, t) => s + t.quantity * t.unitPrice, 0);
+            return {
+              orderCount: grp.length,
+              minQty: Math.min(...grp.map(t => t.quantity)),
+              maxQty: Math.max(...grp.map(t => t.quantity)),
+              avgQty: Math.round((totQ / grp.length) * 10) / 10,
+              avgPrice: totQ > 0 ? Math.round((totVal / totQ) * 100) / 100 : 0,
+              lowestPrice: Math.min(...grp.map(t => t.unitPrice))
+            };
+          };
+
+          const lowQtyTier = summarizeTier(lowGroup);
+          const bulkQtyTier = summarizeTier(bulkGroup);
+          const savingsPerUnit = Math.round((lowQtyTier.avgPrice - bulkQtyTier.avgPrice) * 100) / 100;
+          const savingsPercent = lowQtyTier.avgPrice > 0
+            ? Math.round((savingsPerUnit / lowQtyTier.avgPrice) * 1000) / 10
+            : 0;
+
+          priceComparison = {
+            hasComparison: true,
+            lowQtyTier,
+            bulkQtyTier,
+            savingsPerUnit,
+            savingsPercent
+          };
+        }
+      }
+
+      // Vendor comparison to identify best supplier rate
+      const vendorAgg = {};
+      for (const t of pricedTxns) {
+        const vName = t.vendorName || 'Vendor';
+        if (!vendorAgg[vName]) vendorAgg[vName] = { vendorName: vName, qty: 0, spend: 0, orders: 0, latestPrice: t.unitPrice };
+        vendorAgg[vName].qty += t.quantity;
+        vendorAgg[vName].spend += t.quantity * t.unitPrice;
+        vendorAgg[vName].orders += 1;
+        vendorAgg[vName].latestPrice = t.unitPrice;
+      }
+      const vendors = Object.values(vendorAgg)
+        .map(v => ({
+          ...v,
+          avgPrice: v.qty > 0 ? Math.round((v.spend / v.qty) * 100) / 100 : v.latestPrice
+        }))
+        .sort((a, b) => a.avgPrice - b.avgPrice);
+
+      const bestVendor = vendors[0] || null;
+      const nextMonthForecastQty = forecasts[0]?.forecastQty || 0;
+      const periodPurchasedQty = actualQtys.reduce((s, v) => s + v, 0);
+      const periodSpend = Object.values(spendByMonth).reduce((s, v) => s + v, 0);
+      const replenishmentGap = Math.max(0, Number(entry.minStockLevel || 0) - Number(entry.currentStock || 0));
+
+      // Suggested next purchase quantity & target optimal price
+      const baseSuggestedQty = Math.max(nextMonthForecastQty, replenishmentGap);
+      const bulkThresholdQty = priceComparison.hasComparison && priceComparison.savingsPerUnit > 0
+        ? Math.ceil(priceComparison.bulkQtyTier.minQty)
+        : baseSuggestedQty;
+      const suggestedPurchaseQty = Math.max(baseSuggestedQty, bulkThresholdQty > 0 && priceComparison.savingsPerUnit > 0 ? Math.max(baseSuggestedQty, Math.round(priceComparison.bulkQtyTier.avgQty)) : baseSuggestedQty);
+      const targetPurchasePrice = priceComparison.hasComparison && priceComparison.savingsPerUnit > 0
+        ? priceComparison.bulkQtyTier.avgPrice
+        : weightedAvgPrice;
+
+      let recommendationText = '';
+      if (txnsAll.length === 0) {
+        recommendationText = replenishmentGap > 0
+          ? `Low stock (${entry.currentStock} ${entry.unit}). Order ${replenishmentGap} ${entry.unit} (no historical purchase rates logged yet).`
+          : 'No historical purchase transactions recorded yet.';
+      } else if (priceComparison.hasComparison && priceComparison.savingsPerUnit > 0) {
+        recommendationText = `Based on Moving Average demand (${nextMonthForecastQty} ${entry.unit}/mo), order ~${suggestedPurchaseQty.toLocaleString()} ${entry.unit} (Bulk Tier ≥ ${priceComparison.bulkQtyTier.minQty} ${entry.unit}) at target price ₹${targetPurchasePrice}/${entry.unit} — saves ₹${priceComparison.savingsPerUnit}/${entry.unit} (${priceComparison.savingsPercent}%) vs small orders (avg ₹${priceComparison.lowQtyTier.avgPrice}/${entry.unit}).`;
+      } else {
+        recommendationText = `Moving Average monthly usage is ~${nextMonthForecastQty.toLocaleString()} ${entry.unit}. Suggested next purchase: ${suggestedPurchaseQty.toLocaleString()} ${entry.unit} at historical avg ₹${targetPurchasePrice}/${entry.unit}.`;
+      }
+
+      return {
+        itemKey: entry.itemKey,
+        itemName: entry.itemName,
+        category: entry.category,
+        unit: entry.unit,
+        currentStock: entry.currentStock,
+        minStockLevel: entry.minStockLevel,
+        periodMonths: months.length,
+        maWindowUsed: windowUsed,
+        transactionCount: pricedTxns.length,
+        periodPurchasedQty: Math.round(periodPurchasedQty * 100) / 100,
+        periodSpend: Math.round(periodSpend * 100) / 100,
+        nextMonthForecastQty,
+        horizonForecastTotal: forecasts.reduce((s, f) => s + f.forecastQty, 0),
+        weightedAvgPrice,
+        simpleAvgPrice,
+        minPrice,
+        maxPrice,
+        latestPrice,
+        priceTrendDirection: priceDiff > 0 ? 'UP' : (priceDiff < 0 ? 'DOWN' : 'FLAT'),
+        priceComparison,
+        bestVendor,
+        vendors,
+        suggestedPurchaseQty,
+        targetPurchasePrice,
+        estimatedNextSpend: Math.round(suggestedPurchaseQty * targetPurchasePrice),
+        recommendationText,
+        recentTransactions: [...txnsAll].reverse().slice(0, 15),
+        chartSeries
+      };
+    });
+
+    items.sort((a, b) => (b.periodPurchasedQty - a.periodPurchasedQty) || (b.transactionCount - a.transactionCount) || a.itemName.localeCompare(b.itemName));
+
+    const summary = {
+      totalItems: items.length,
+      itemsWithHistory: items.filter(i => i.transactionCount > 0).length,
+      totalPeriodSpend: items.reduce((s, i) => s + i.periodSpend, 0),
+      totalPeriodPurchasedQty: items.reduce((s, i) => s + i.periodPurchasedQty, 0),
+      itemsWithBulkSavings: items.filter(i => i.priceComparison?.hasComparison && i.priceComparison.savingsPerUnit > 0).length
+    };
+
+    res.json({
+      success: true,
+      data: {
+        period: monthsCount === 12 ? '12m' : '6m',
+        maWindow,
+        forecastMonths,
+        months: months.map(m => ({ key: m.key, label: m.label })),
+        summary,
+        items
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};

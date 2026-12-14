@@ -1,926 +1,865 @@
 // src/pages/admin/ForecastingPage.jsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import axios from 'axios';
 import {
   TrendingUp,
+  TrendingDown,
+  Minus,
   Package,
-  Layers,
-  Sparkles,
+  ShoppingCart,
   Download,
   RefreshCw,
-  AlertCircle,
-  FileSpreadsheet,
+  Search,
+  CheckCircle2,
+  AlertTriangle,
+  IndianRupee,
   Boxes,
-  HelpCircle,
-  Play,
-  Settings,
   ArrowRight,
-  TrendingDown
+  Factory,
+  Layers
 } from 'lucide-react';
 import {
   ResponsiveContainer,
-  LineChart,
-  Line,
-  BarChart,
+  ComposedChart,
   Bar,
+  Line,
+  LineChart,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
-  AreaChart,
-  Area,
-  ComposedChart,
-  ReferenceLine
+  Legend
 } from 'recharts';
 
-// Premium Color Scheme matches AdminAnalyticsPage
-const CHART_COLORS = ['#be123c', '#0d9488', '#ea580c', '#6366f1', '#475569'];
-
-// Mock Raw Materials Recipes
-const RECIPES = {
-  healthDrinkMix: [
-    { ingredient: 'Finger Millet (Ragi)', category: 'Grains/Millets', unit: 'kg', amountPerUnit: 0.15, costPerUnit: 55 },
-    { ingredient: 'Cocoa Powder', category: 'Flavorings', unit: 'kg', amountPerUnit: 0.03, costPerUnit: 350 },
-    { ingredient: 'Organic Jaggery', category: 'Sweeteners', unit: 'kg', amountPerUnit: 0.07, costPerUnit: 80 },
-    { ingredient: 'Premium Stand-up Pouch', category: 'Packaging', unit: 'pcs', amountPerUnit: 1.0, costPerUnit: 10 }
-  ],
-  uradPorridgeMix: [
-    { ingredient: 'Roasted Urad Dal', category: 'Pulses', unit: 'kg', amountPerUnit: 0.07, costPerUnit: 140 },
-    { ingredient: 'Raw Rice Flour', category: 'Grains/Millets', unit: 'kg', amountPerUnit: 0.025, costPerUnit: 45 },
-    { ingredient: 'Ginger & Spices', category: 'Spices', unit: 'kg', amountPerUnit: 0.005, costPerUnit: 400 },
-    { ingredient: 'Standard Zipper Bag', category: 'Packaging', unit: 'pcs', amountPerUnit: 1.0, costPerUnit: 8 }
-  ],
-  blackRiceMix: [
-    { ingredient: 'Karuppu Kavuni Rice', category: 'Grains/Millets', unit: 'kg', amountPerUnit: 0.08, costPerUnit: 160 },
-    { ingredient: 'Cardamom & Cashews', category: 'Spices/Nuts', unit: 'kg', amountPerUnit: 0.02, costPerUnit: 800 },
-    { ingredient: 'Standard Zipper Bag', category: 'Packaging', unit: 'pcs', amountPerUnit: 1.0, costPerUnit: 8 }
-  ],
-  spicePodi: [
-    { ingredient: 'Split Black Gram (Urad Dal)', category: 'Pulses', unit: 'kg', amountPerUnit: 0.06, costPerUnit: 140 },
-    { ingredient: 'Bengal Gram (Chana Dal)', category: 'Pulses', unit: 'kg', amountPerUnit: 0.02, costPerUnit: 90 },
-    { ingredient: 'Red Chillies & Sesame Seeds', category: 'Spices/Seeds', unit: 'kg', amountPerUnit: 0.02, costPerUnit: 250 },
-    { ingredient: 'Poly Pouch 100g', category: 'Packaging', unit: 'pcs', amountPerUnit: 1.0, costPerUnit: 5 }
-  ],
-  default: [
-    { ingredient: 'Millets & Grain Base', category: 'Grains/Millets', unit: 'kg', amountPerUnit: 0.08, costPerUnit: 60 },
-    { ingredient: 'Pulses & Dal Base', category: 'Pulses', unit: 'kg', amountPerUnit: 0.02, costPerUnit: 120 },
-    { ingredient: 'Standard Poly Pouch', category: 'Packaging', unit: 'pcs', amountPerUnit: 1.0, costPerUnit: 5 }
-  ]
-};
-
-const getRecipeForProduct = (product) => {
-  const name = (product.name || '').toLowerCase();
-  const category = (product.category?.name || '').toLowerCase();
-
-  if (name.includes('choco') || name.includes('nutri') || category.includes('drink') || category.includes('health drink')) {
-    return RECIPES.healthDrinkMix;
-  }
-  if (name.includes('urad') || category.includes('urad') || category.includes('porridge')) {
-    return RECIPES.uradPorridgeMix;
-  }
-  if (name.includes('black') || category.includes('black')) {
-    return RECIPES.blackRiceMix;
-  }
-  if (name.includes('podi') || category.includes('podi') || name.includes('rice mix') || category.includes('rice')) {
-    return RECIPES.spicePodi;
-  }
-  return RECIPES.default;
-};
+const formatCurrency = (val) => `₹${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export default function ForecastingPage() {
-  const [loading, setLoading] = useState(false);
-  const [simulating, setSimulating] = useState(false);
-  const [activeChartTab, setActiveChartTab] = useState('productwise'); // 'productwise', 'breakdown', 'aggregate'
+  const [activeTab, setActiveTab] = useState('sales'); // 'sales' | 'purchase'
+  const [period, setPeriod] = useState('6m'); // '6m' | '12m'
+  const [maWindow, setMaWindow] = useState(3); // 2 | 3 | 6
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // Sales Forecasting state
+  const [salesData, setSalesData] = useState(null);
+  const [salesSearch, setSalesSearch] = useState('');
   const [selectedProductId, setSelectedProductId] = useState('');
-  const [productSearch, setProductSearch] = useState('');
 
-  // Data states
-  const [products, setProducts] = useState([]);
-  const [invoices, setInvoices] = useState([]);
-  const [stocks, setStocks] = useState([]);
-  const [pendingRequests, setPendingRequests] = useState([]);
-
-  // Simulator Settings
-  const [forecastHorizon, setForecastHorizon] = useState(30); // 30 or 90 days
-  const [algorithm, setAlgorithm] = useState('rolling_average'); // 'rolling_average', 'linear_growth', 'seasonal_buffer', 'direct_run'
-  const [safetyBuffer, setSafetyBuffer] = useState(15); // +15% buffer
-  const [simulatedData, setSimulatedData] = useState(null);
+  // Purchase Forecasting state
+  const [purchaseData, setPurchaseData] = useState(null);
+  const [purchaseSearch, setPurchaseSearch] = useState('');
+  const [selectedItemKey, setSelectedItemKey] = useState('');
 
   useEffect(() => {
-    loadBaseData();
-  }, []);
+    fetchForecasting();
+  }, [period, maWindow]);
 
-  const loadBaseData = async () => {
+  const fetchForecasting = async () => {
     setLoading(true);
+    setError('');
     try {
-      // Fetch data sets
-      const [prodRes, invRes, stockRes, reqRes] = await Promise.all([
-        axios.get('/products', { params: { limit: 500 } }),
-        axios.get('/billing', { params: { limit: 1000 } }),
-        axios.get('/inventory/company'),
-        axios.get('/requests?status=PENDING')
+      const [salesRes, purchaseRes] = await Promise.all([
+        axios.get('/analytics/forecasting/sales', { params: { period, window: maWindow, forecastMonths: 3 } }),
+        axios.get('/analytics/forecasting/purchase', { params: { period, window: maWindow, forecastMonths: 3 } })
       ]);
 
-      const loadedProducts = prodRes.data.data || [];
-      const loadedInvoices = invRes.data.data || [];
-      const loadedStocks = stockRes.data.data || [];
-      const loadedPending = reqRes.data.data || [];
+      const sPayload = salesRes.data?.data || null;
+      const pPayload = purchaseRes.data?.data || null;
 
-      setProducts(loadedProducts);
-      setInvoices(loadedInvoices);
-      setStocks(loadedStocks);
-      setPendingRequests(loadedPending);
+      setSalesData(sPayload);
+      setPurchaseData(pPayload);
 
-      if (loadedProducts.length > 0) {
-        setSelectedProductId(loadedProducts[0].id);
+      if (sPayload?.products?.length > 0) {
+        setSelectedProductId(prev => (
+          sPayload.products.some(p => p.productId === prev) ? prev : sPayload.products[0].productId
+        ));
       }
-
-      // Run initial simulator with loaded data
-      runSimulation(loadedProducts, loadedInvoices, loadedStocks, loadedPending);
+      if (pPayload?.items?.length > 0) {
+        setSelectedItemKey(prev => (
+          pPayload.items.some(i => i.itemKey === prev) ? prev : pPayload.items[0].itemKey
+        ));
+      }
     } catch (err) {
-      console.error('Failed to load datasets for forecasting', err);
+      setError(err.response?.data?.message || 'Failed loading forecasting metrics');
     } finally {
       setLoading(false);
     }
   };
 
-  const runSimulation = (
-    currentProds = products,
-    currentInvs = invoices,
-    currentStocks = stocks,
-    currentPending = pendingRequests
-  ) => {
-    setSimulating(true);
+  const filteredSalesProducts = useMemo(() => {
+    const list = salesData?.products || [];
+    const q = salesSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(p =>
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.sku || '').toLowerCase().includes(q) ||
+      (p.category || '').toLowerCase().includes(q)
+    );
+  }, [salesData, salesSearch]);
 
-    // Give a small delay to simulate model execution/animation
-    setTimeout(() => {
-      // 1. Group real invoices by month & product (zero mock baselines!)
-      const salesByMonthProduct = {}; // { monthStr: { prodId: qty } }
-      const monthsSet = new Set();
+  const selectedProduct = useMemo(() => {
+    const list = salesData?.products || [];
+    return list.find(p => p.productId === selectedProductId) || list[0] || null;
+  }, [salesData, selectedProductId]);
 
-      // Populate actual invoice data cleanly
-      currentInvs.forEach(inv => {
-        const date = new Date(inv.createdAt);
-        if (isNaN(date.getTime())) return;
-        const monthStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-        salesByMonthProduct[monthStr] = salesByMonthProduct[monthStr] || {};
-        monthsSet.add(monthStr);
+  const filteredPurchaseItems = useMemo(() => {
+    const list = purchaseData?.items || [];
+    const q = purchaseSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(i =>
+      (i.itemName || '').toLowerCase().includes(q) ||
+      (i.category || '').toLowerCase().includes(q)
+    );
+  }, [purchaseData, purchaseSearch]);
 
-        (inv.items || []).forEach(item => {
-          const prodId = item.productId;
-          if (prodId) {
-            salesByMonthProduct[monthStr][prodId] = (salesByMonthProduct[monthStr][prodId] || 0) + (item.quantity || 0);
-          }
-        });
-      });
+  const selectedPurchaseItem = useMemo(() => {
+    const list = purchaseData?.items || [];
+    return list.find(i => i.itemKey === selectedItemKey) || list[0] || null;
+  }, [purchaseData, selectedItemKey]);
 
-      // Ensure at least trailing 3 real calendar months exist on chart axis (zero-filled if no invoices yet)
-      if (monthsSet.size < 3) {
-        const now = new Date();
-        for (let offset = 2; offset >= 0; offset--) {
-          const dt = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-          const mStr = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-          salesByMonthProduct[mStr] = salesByMonthProduct[mStr] || {};
-          monthsSet.add(mStr);
-        }
-      }
-
-      const sortedMonths = Array.from(monthsSet).sort();
-
-      // 2. Build stock maps and pending requests maps
-      const stockMap = {};
-      currentStocks.forEach(s => {
-        stockMap[s.productId] = s.quantity;
-      });
-
-      const pendingMap = {};
-      currentPending.forEach(req => {
-        (req.items || []).forEach(item => {
-          pendingMap[item.productId] = (pendingMap[item.productId] || 0) + (item.quantity || 0);
-        });
-      });
-
-      // 3. For each product, calculate predicted sales demand strictly from real invoice data
-      const forecastDetails = [];
-      const totalRawMaterials = {}; // { ingredientName: { amount, unit, category, costPerUnit } }
-
-      let aggregateHistoricalSales = sortedMonths.map(m => ({ month: m, quantity: 0, revenue: 0 }));
-
-      currentProds.forEach(prod => {
-        const historyList = sortedMonths.map(m => salesByMonthProduct[m]?.[prod.id] || 0);
-
-        const prevMonthQty = historyList[historyList.length - 1] || 0;
-
-        // Calculate prediction based on algorithm
-        let basePrediction = 0;
-        if (algorithm === 'rolling_average') {
-          // Average of last 3 months
-          const last3 = historyList.slice(-3);
-          const sum = last3.reduce((a, b) => a + b, 0);
-          basePrediction = sum / Math.max(1, last3.length);
-        } else if (algorithm === 'linear_growth') {
-          // Add 10% MoM
-          basePrediction = prevMonthQty * 1.1;
-        } else if (algorithm === 'seasonal_buffer') {
-          // Add 25% buffer
-          basePrediction = prevMonthQty * 1.25;
-        } else {
-          // Direct run rate
-          basePrediction = prevMonthQty;
-        }
-
-        // Apply horizon factor
-        const horizonFactor = forecastHorizon === 90 ? 3 : 1;
-        basePrediction = basePrediction * horizonFactor;
-
-        // Apply safety buffer input
-        const finalPrediction = Math.round(basePrediction * (1 + safetyBuffer / 100));
-
-        // Get Stock and Pending
-        const currentStock = stockMap[prod.id] !== undefined ? stockMap[prod.id] : (prod.stock || 0);
-        const pendingOrderQty = pendingMap[prod.id] || 0;
-
-        // Shortfall Supply Chain logic
-        const shortfall = Math.max(0, (finalPrediction + pendingOrderQty) - currentStock);
-
-        // Map Recipes raw materials based on shortfall
-        if (shortfall > 0) {
-          const recipe = getRecipeForProduct(prod);
-          recipe.forEach(ing => {
-            const key = ing.ingredient;
-            const requiredAmount = shortfall * ing.amountPerUnit;
-            if (!totalRawMaterials[key]) {
-              totalRawMaterials[key] = {
-                name: ing.ingredient,
-                category: ing.category,
-                amount: 0,
-                unit: ing.unit,
-                costPerUnit: ing.costPerUnit
-              };
-            }
-            totalRawMaterials[key].amount += requiredAmount;
-          });
-        }
-
-        forecastDetails.push({
-          productId: prod.id,
-          name: prod.name,
-          sku: prod.sku || 'N/A',
-          category: prod.category?.name || 'N/A',
-          unit: prod.unit || 'PCS',
-          price: prod.price || 0,
-          currentStock,
-          pendingOrderQty,
-          predictedDemand: finalPrediction,
-          shortfall,
-          historical: historyList
-        });
-
-        // Add to aggregate values for charts
-        sortedMonths.forEach((m, idx) => {
-          aggregateHistoricalSales[idx].quantity += historyList[idx];
-          aggregateHistoricalSales[idx].revenue += historyList[idx] * (prod.price || 0);
-        });
-      });
-
-      // Next month forecasted aggregate values
-      const nextMonthName = forecastHorizon === 90 ? 'Q3-Forecast' : 'Next Month';
-      const forecastQty = forecastDetails.reduce((acc, curr) => acc + curr.predictedDemand, 0);
-      const forecastRev = forecastDetails.reduce((acc, curr) => acc + (curr.predictedDemand * curr.price), 0);
-
-      const chartTrendData = [
-        ...aggregateHistoricalSales.map(item => ({
-          name: item.month,
-          'Sales Volume': item.quantity,
-          'Revenue (₹)': item.revenue,
-          isForecast: false
-        })),
-        {
-          name: nextMonthName,
-          'Sales Volume': forecastQty,
-          'Revenue (₹)': forecastRev,
-          isForecast: true
-        }
-      ];
-
-      // Formulate final raw materials list array
-      const rawMaterialsList = Object.values(totalRawMaterials).map(item => ({
-        ...item,
-        totalCost: item.amount * item.costPerUnit
-      })).sort((a, b) => b.totalCost - a.totalCost);
-
-      setSimulatedData({
-        details: forecastDetails,
-        trend: chartTrendData,
-        rawMaterials: rawMaterialsList,
-        summary: {
-          predictedDemandUnits: forecastQty,
-          predictedDemandValue: forecastRev,
-          pendingUnits: forecastDetails.reduce((acc, curr) => acc + curr.pendingOrderQty, 0),
-          shortfallUnits: forecastDetails.reduce((acc, curr) => acc + curr.shortfall, 0),
-          materialsCost: rawMaterialsList.reduce((acc, curr) => acc + curr.totalCost, 0)
-        }
-      });
-      setSimulating(false);
-    }, 800);
-  };
-
-  const handleRecalculate = (e) => {
-    e.preventDefault();
-    runSimulation();
-  };
-
-  const exportForecastReport = () => {
-    if (!simulatedData) return;
-    const headers = ["SKU Code", "Product Name", "Category", "Current Warehouse Stock", "Pending Dealer Orders", "Forecasted Demand Qty", "Net Shortfall Qty"];
-    const rows = simulatedData.details.map(item => [
-      item.sku,
-      item.name,
-      item.category,
-      item.currentStock,
-      item.pendingOrderQty,
-      item.predictedDemand,
-      item.shortfall
+  const exportSalesCsv = () => {
+    const rows = filteredSalesProducts;
+    if (rows.length === 0) return;
+    const headers = [
+      'Product Name', 'SKU', 'Category', 'Unit',
+      `${period.toUpperCase()} Actual Sold`, 'Monthly Avg',
+      `Next Mo Forecast (${maWindow}M MA)`, 'Warehouse Stock', 'Pending Orders', 'Recommended Production'
+    ];
+    const body = rows.map(p => [
+      p.name, p.sku, p.category, p.unit,
+      p.totalSoldPeriod, p.monthlyAverageSales,
+      p.nextMonthForecast, p.currentStock, p.pendingOrdersQty, p.recommendedProductionQty
     ]);
-
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += headers.join(",") + "\n";
-    rows.forEach(row => {
-      csvContent += row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",") + "\n";
-    });
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `production_demand_forecast_${Date.now()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv([headers, ...body], `sales_forecasting_${period}_${Date.now()}.csv`);
   };
 
-  const exportRawMaterialsReport = () => {
-    if (!simulatedData) return;
-    const headers = ["Ingredient Name", "Category", "Amount Needed", "Unit", "Price per Unit (₹)", "Est. Purchasing Cost (₹)"];
-    const rows = simulatedData.rawMaterials.map(item => [
-      item.name,
-      item.category,
-      item.amount.toFixed(2),
-      item.unit,
-      item.costPerUnit,
-      item.totalCost.toFixed(2)
+  const exportPurchaseCsv = () => {
+    const rows = filteredPurchaseItems;
+    if (rows.length === 0) return;
+    const headers = [
+      'Item Name', 'Category', 'Unit', 'Transactions',
+      `${period.toUpperCase()} Purchased Qty`, 'Weighted Avg Price (INR)', 'Latest Price (INR)',
+      'Low Qty Avg Price (INR)', 'Bulk Qty Avg Price (INR)',
+      'Suggested Next Qty', 'Target Price (INR)', 'Best Vendor'
+    ];
+    const body = rows.map(i => [
+      i.itemName, i.category, i.unit, i.transactionCount,
+      i.periodPurchasedQty, i.weightedAvgPrice, i.latestPrice,
+      i.priceComparison?.lowQtyTier?.avgPrice ?? '-',
+      i.priceComparison?.bulkQtyTier?.avgPrice ?? '-',
+      i.suggestedPurchaseQty, i.targetPurchasePrice,
+      i.bestVendor?.vendorName || '-'
     ]);
-
-    let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += headers.join(",") + "\n";
-    rows.forEach(row => {
-      csvContent += row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",") + "\n";
-    });
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `raw_materials_purchase_sheet_${Date.now()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv([headers, ...body], `purchase_forecasting_${period}_${Date.now()}.csv`);
   };
 
-  const getProductChartData = (selectedProductDetail) => {
-    if (!selectedProductDetail) return [];
-
-    const months = simulatedData.trend.filter(t => !t.isForecast).map(t => t.name);
-
-    const data = months.map((month, idx) => {
-      const fulfilled = selectedProductDetail.historical[idx] || 0;
-      const isLatestMonth = idx === months.length - 1;
-      const totalRequests = fulfilled + (isLatestMonth ? selectedProductDetail.pendingOrderQty : 0);
-
-      return {
-        name: month,
-        'Quantity Fulfilled': fulfilled,
-        'Total Requests': totalRequests,
-        'Predicted Future Demand': isLatestMonth ? totalRequests : null
-      };
-    });
-
-    const nextMonthName = forecastHorizon === 90 ? 'Q3-Forecast' : 'Next Month';
-    data.push({
-      name: nextMonthName,
-      'Quantity Fulfilled': null,
-      'Total Requests': null,
-      'Predicted Future Demand': selectedProductDetail.predictedDemand
-    });
-
-    return data;
+  const downloadCsv = (rows, filename) => {
+    const csv = rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
-  const getPredictionExplanation = (selectedProductDetail) => {
-    if (!selectedProductDetail) return null;
-
-    const prodName = selectedProductDetail.name;
-    const demand = selectedProductDetail.predictedDemand;
-    const stock = selectedProductDetail.currentStock;
-    const pending = selectedProductDetail.pendingOrderQty;
-    const shortfall = selectedProductDetail.shortfall;
-
-    const history = selectedProductDetail.historical;
-    const last3 = history.slice(-3);
-    const avg = Math.round(last3.reduce((a, b) => a + b, 0) / Math.max(1, last3.length));
-    const horizonFactor = forecastHorizon === 90 ? 3 : 1;
-    const baselineHorizon = avg * horizonFactor;
-    const bufferAmount = Math.round(baselineHorizon * (safetyBuffer / 100));
-
-    let algoText = '';
-    if (algorithm === 'rolling_average') {
-      algoText = `3-Month Moving Average (average monthly run rate of ${avg} units over the next ${forecastHorizon} days)`;
-    } else if (algorithm === 'linear_growth') {
-      algoText = `Linear Growth (+10% monthly increase over the next ${forecastHorizon} days)`;
-    } else if (algorithm === 'seasonal_buffer') {
-      algoText = `High-Season Buffer (+25% seasonal increase over the next ${forecastHorizon} days)`;
-    } else {
-      algoText = `Direct Previous Month run rate over the next ${forecastHorizon} days`;
+  const renderTrendBadge = (dir) => {
+    if (dir === 'UP') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <TrendingUp className="w-3 h-3" /> Growing
+        </span>
+      );
     }
-
+    if (dir === 'DOWN') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 text-rose-700 border border-rose-200">
+          <TrendingDown className="w-3 h-3" /> Declining
+        </span>
+      );
+    }
+    if (dir === 'NO_HISTORY' || dir === 'FLAT') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600 border border-slate-200">
+          <Minus className="w-3 h-3" /> {dir === 'NO_HISTORY' ? 'No History' : 'Steady'}
+        </span>
+      );
+    }
     return (
-      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4 h-full">
-        <h4 className="font-extrabold text-slate-800 text-xs uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-2">
-          <HelpCircle className="w-4 h-4 text-rose-600" />
-          Why did the system predict a demand of {demand.toLocaleString()}?
-        </h4>
-        <div className="space-y-3 text-slate-650 leading-relaxed text-xs">
-          <p>
-            The predicted demand of <strong>{demand.toLocaleString()} units</strong> for <strong>{prodName}</strong> is computed step-by-step:
-          </p>
-          <ol className="list-decimal list-inside space-y-2.5 font-medium">
-            <li>
-              <strong>Projected Baseline:</strong> Utilizing the <em>{algoText}</em>, the raw projected sales volume is <strong>{Math.round(baselineHorizon).toLocaleString()} units</strong>.
-            </li>
-            <li>
-              <strong>Safety Buffer (+{safetyBuffer}%):</strong> An additional safety margin of <strong>+{bufferAmount.toLocaleString()} units</strong> is applied to cover expected seasonal demand spikes (10-20% buffer).
-            </li>
-            <li>
-              <strong>Total Predicted Demand:</strong> Baseline + Safety Buffer equals <strong>{demand.toLocaleString()} units</strong>.
-            </li>
-            <li>
-              <strong>Stock vs Demand Gap:</strong> The warehouse currently holds <strong>{stock.toLocaleString()} units</strong>. 
-              {pending > 0 && <span> There are also <strong>{pending.toLocaleString()} units</strong> in pending B2B dealer orders.</span>}
-              {shortfall > 0 ? (
-                <span> With a combined requirement of <strong>{(demand + pending).toLocaleString()} units</strong>, there is a net production shortfall of <strong className="text-rose-650">+{shortfall.toLocaleString()} units</strong> that needs to be manufactured.</span>
-              ) : (
-                <span> Since your current warehouse stock is sufficient to cover this demand and pending orders, no shortfall exists.</span>
-              )}
-            </li>
-          </ol>
-        </div>
-      </div>
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200">
+        <Minus className="w-3 h-3" /> Stable
+      </span>
     );
   };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-600"></div>
-      </div>
-    );
-  }
 
   return (
-    <div className="space-y-6">
-      {/* Title Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-5 text-xs pb-8">
+      {/* Header & Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-black text-slate-800 tracking-tight flex items-center space-x-2">
-            <Sparkles className="w-5 h-5 text-rose-600" />
-            <span>AI Production Forecasting & Demand Cockpit</span>
+          <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-rose-600" />
+            <span>Moving Average Sales &amp; Purchase Forecasting</span>
           </h2>
-          <p className="text-slate-500 text-xs">
-            Analyze historical run rates, aggregate pending dealer purchase orders, and simulate raw materials recipe requirements.
+          <p className="text-slate-500 text-xs mt-0.5">
+            Select any product or raw material to inspect its individual historical trend, Moving Average curve, and quantity/price recommendations.
           </p>
         </div>
-        <div className="flex space-x-2">
-          <button
-            onClick={loadBaseData}
-            className="inline-flex items-center space-x-1 bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Historical Period Toggle */}
+          <div className="inline-flex bg-white border border-slate-200 rounded-xl p-1 shadow-xs">
+            {[
+              { id: '6m', label: 'Last 6 Months' },
+              { id: '12m', label: 'Last 1 Year' }
+            ].map(p => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriod(p.id)}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-black cursor-pointer transition-all ${
+                  period === p.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Moving Average Window */}
+          <select
+            value={maWindow}
+            onChange={(e) => setMaWindow(Number(e.target.value))}
+            className="px-3 py-2 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 shadow-xs cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Reload Feeds</span>
+            <option value={2}>2-Month Moving Avg</option>
+            <option value={3}>3-Month Moving Avg</option>
+            <option value={6}>6-Month Moving Avg</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={fetchForecasting}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold cursor-pointer shadow-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+
+          <button
+            type="button"
+            onClick={activeTab === 'sales' ? exportSalesCsv : exportPurchaseCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer shadow-xs"
+          >
+            <Download className="w-3.5 h-3.5" /> Export CSV
           </button>
         </div>
       </div>
 
-      {/* Target Forecast Guide Alert Box */}
-      <div className="bg-gradient-to-r from-rose-500/10 via-indigo-500/10 to-teal-500/10 border border-slate-200/60 p-4 rounded-2xl flex items-start space-x-3 shadow-sm backdrop-blur-sm">
-        <Sparkles className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-        <div className="text-xs space-y-1">
-          <p className="font-bold text-slate-800 uppercase tracking-wide">Production Demand Forecasting Standard Guide</p>
-          <p className="text-slate-600 font-medium leading-relaxed">
-            The forecasting engine calculates next month's production quantity and raw material specifications by combining <strong>current stock</strong>, <strong>sales trends</strong>, and <strong>pending orders</strong>.
-          </p>
-          <div className="flex flex-wrap gap-4 mt-2 font-bold text-slate-700">
-            <span className="bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-sm text-[10px]">🎯 Target Example: NutriMix &rarr; ~1,200 packs</span>
-            <span className="bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-sm text-[10px]">🎯 Target Example: Ragi Choco Malt &rarr; ~800 packs</span>
-          </div>
-        </div>
+      {/* Primary Section Switcher: Sales Forecasting vs Purchase Forecasting */}
+      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap bg-white border border-slate-200 p-1.5 rounded-2xl shadow-xs">
+        <button
+          type="button"
+          onClick={() => setActiveTab('sales')}
+          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer transition-all ${
+            activeTab === 'sales'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Package className="w-4 h-4" />
+          <span>1. Product-wise Sales Forecasting</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('purchase')}
+          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-black text-xs cursor-pointer transition-all ${
+            activeTab === 'purchase'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <ShoppingCart className="w-4 h-4" />
+          <span>2. Purchase Forecasting &amp; Price Tiers</span>
+        </button>
       </div>
 
-      {/* Simulator Control Board Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        
-        {/* Settings Box (Left) */}
-        <div className="lg:col-span-1 bg-white border border-slate-150 p-5 rounded-2xl shadow-sm text-xs flex flex-col justify-between">
-          <form onSubmit={handleRecalculate} className="space-y-5">
-            <div className="flex items-center space-x-1.5 font-bold text-slate-800 border-b border-slate-100 pb-2">
-              <Settings className="w-4 h-4 text-rose-600" />
-              <span>SIMULATION CONTROLS</span>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5">Forecast Horizon</label>
-              <div className="grid grid-cols-2 gap-2 bg-slate-50 p-1 rounded-lg border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setForecastHorizon(30)}
-                  className={`py-1.5 rounded-md text-[10px] font-bold text-center transition-all ${
-                    forecastHorizon === 30 ? 'bg-white text-rose-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  30 Days
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setForecastHorizon(90)}
-                  className={`py-1.5 rounded-md text-[10px] font-bold text-center transition-all ${
-                    forecastHorizon === 90 ? 'bg-white text-rose-600 shadow-sm border border-slate-100' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  90 Days
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-black uppercase text-slate-400 mb-1.5">Forecasting Algorithm</label>
-              <select
-                value={algorithm}
-                onChange={e => setAlgorithm(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none font-bold text-slate-650 cursor-pointer"
-              >
-                <option value="rolling_average">3-Month Moving Avg</option>
-                <option value="linear_growth">Linear Growth (+10% MoM)</option>
-                <option value="seasonal_buffer">High-Season Buffer (+25%)</option>
-                <option value="direct_run">Direct Previous Month Rate</option>
-              </select>
-            </div>
-
-            <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label className="text-[10px] font-black uppercase text-slate-400">Safety Buffer Percentage</label>
-                <strong className="text-rose-600 font-extrabold text-[11px] bg-rose-50 px-2 py-0.5 rounded-md">+{safetyBuffer}%</strong>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="50"
-                value={safetyBuffer}
-                onChange={e => setSafetyBuffer(parseInt(e.target.value))}
-                className="w-full h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-rose-600"
-              />
-              <div className="flex justify-between text-[9px] text-slate-400 font-bold mt-1">
-                <span>0% (Lean)</span>
-                <span>50% (Heavy Stock)</span>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={simulating}
-              className="w-full bg-rose-600 hover:bg-rose-700 disabled:bg-rose-400 text-white font-bold py-2.5 rounded-xl transition-all shadow-md flex items-center justify-center space-x-2"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>{simulating ? 'Running Model...' : 'Simulate Demand'}</span>
-            </button>
-          </form>
-
-          {/* Alert Panel */}
-          <div className="mt-4 bg-slate-50 border border-slate-150 p-3.5 rounded-xl flex space-x-2.5 items-start">
-            <AlertCircle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-            <div className="text-[10px] text-slate-500 leading-normal font-medium">
-              Algorithms utilize B2B invoicing trends. Recalculation modifies net production target lists.
-            </div>
-          </div>
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
         </div>
+      )}
 
-        {/* Dashboard Statistics & Visuals (Right) */}
-        {simulatedData && (
-          <div className="lg:col-span-3 space-y-6">
-            
-            {/* Overall B2B Cockpit Aggregate Summaries */}
-            <div className="bg-slate-50 border border-slate-200/60 p-4 rounded-2xl flex flex-wrap gap-4 justify-between items-center text-xs shadow-sm">
-              <span className="font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5 shrink-0">
-                <Boxes className="w-4 h-4 text-rose-600" />
-                Aggregate Cockpit Summary:
-              </span>
-              <div className="flex flex-wrap gap-4 sm:gap-6 font-bold text-slate-700">
-                <span>Predicted Sales: <strong className="text-slate-900">{simulatedData.summary.predictedDemandUnits.toLocaleString()} units</strong></span>
-                <span>Pending Orders Buffer: <strong className="text-orange-600">{simulatedData.summary.pendingUnits.toLocaleString()} units</strong></span>
-                <span>Production Targets: <strong className="text-rose-700">{simulatedData.summary.shortfallUnits.toLocaleString()} units</strong></span>
-                <span>Ingredient Budget: <strong className="text-teal-700 font-extrabold">₹{simulatedData.summary.materialsCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong></span>
+      {loading ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-16 text-center space-y-3">
+          <div className="w-8 h-8 border-4 border-rose-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+          <p className="text-slate-500 font-semibold">Computing product-wise Moving Averages from historical records...</p>
+        </div>
+      ) : activeTab === 'sales' ? (
+        /* ════════════════════════════════════════════════════════════════
+           SECTION 1: PRODUCT-WISE SALES FORECASTING
+        ════════════════════════════════════════════════════════════════ */
+        <div className="space-y-5">
+          {/* Aggregate KPI Row */}
+          {salesData?.summary && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[10px] font-black uppercase text-slate-400 block">Products Tracked</span>
+                <strong className="text-xl font-black text-slate-900">{salesData.summary.totalProducts}</strong>
+                <p className="text-[10px] text-slate-500 mt-0.5">{salesData.summary.productsWithSales} with sales in last {period === '12m' ? '12M' : '6M'}</p>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[10px] font-black uppercase text-slate-400 block">Historical Units Sold</span>
+                <strong className="text-xl font-black text-indigo-700">{salesData.summary.totalHistoricalUnitsSold.toLocaleString('en-IN')}</strong>
+                <p className="text-[10px] text-slate-500 mt-0.5">Actual across Invoices, Field &amp; Web</p>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[10px] font-black uppercase text-slate-400 block">Next Month Forecast</span>
+                <strong className="text-xl font-black text-emerald-700">{salesData.summary.totalPredictedNextMonthUnits.toLocaleString('en-IN')}</strong>
+                <p className="text-[10px] text-slate-500 mt-0.5">{maWindow}-Month Moving Average total</p>
+              </div>
+              <div className="bg-white border border-rose-200 rounded-2xl p-4 shadow-xs bg-rose-50/30">
+                <span className="text-[10px] font-black uppercase text-rose-700 block">Production Needed</span>
+                <strong className="text-xl font-black text-rose-700">{salesData.summary.totalRecommendedProductionUnits.toLocaleString('en-IN')}</strong>
+                <p className="text-[10px] text-rose-600 mt-0.5">Net deficit after warehouse stock</p>
+              </div>
+            </div>
+          )}
+
+          {/* Product Picker + Individual Graph Split */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Left: Individual Product List (Click any product) */}
+            <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-xs flex flex-col max-h-[680px]">
+              <div className="flex items-center justify-between">
+                <h3 className="font-black uppercase text-slate-800 text-[11px] tracking-wider">
+                  Select a Product ({filteredSalesProducts.length})
+                </h3>
+                <span className="text-[10px] text-slate-400 font-semibold">Click to load curve</span>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={salesSearch}
+                  onChange={(e) => setSalesSearch(e.target.value)}
+                  placeholder="Search product or SKU..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none focus:border-rose-500"
+                />
+              </div>
+
+              <div className="space-y-2 overflow-y-auto pr-1 flex-1">
+                {filteredSalesProducts.length === 0 ? (
+                  <p className="py-8 text-center text-slate-400 italic">No matching products.</p>
+                ) : (
+                  filteredSalesProducts.map(p => {
+                    const isSelected = selectedProduct?.productId === p.productId;
+                    return (
+                      <button
+                        key={p.productId}
+                        type="button"
+                        onClick={() => setSelectedProductId(p.productId)}
+                        className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
+                          isSelected
+                            ? 'border-rose-500 bg-rose-50/70 ring-1 ring-rose-500/30 shadow-xs'
+                            : 'border-slate-200 bg-white hover:border-rose-300 hover:bg-slate-50/60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-black text-slate-900 text-xs truncate">{p.name}</p>
+                            <span className="font-mono text-[10px] text-slate-500">{p.sku} • {p.category}</span>
+                          </div>
+                          {p.recommendedProductionQty > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-rose-600 text-white shrink-0">
+                              Make +{p.recommendedProductionQty}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-100 text-slate-600">
+                          <span>Sold: <strong>{p.totalSoldPeriod}</strong> {p.unit}</span>
+                          <span className="text-indigo-700 font-bold">
+                            Fcst: {p.nextMonthForecast} {p.unit}/mo
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </div>
 
-            {/* Product Selector */}
-            <div className="bg-white border border-slate-150 p-5 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1">
-                <span className="block text-[10px] font-black uppercase text-rose-700 tracking-wider flex items-center gap-1.5">
-                  <Package className="w-4 h-4 text-rose-600" />
-                  Product-Wise Simulation Focus
-                </span>
-                <p className="text-slate-500 text-xs font-medium">Select a SKU below to evaluate its specific Stock vs Demand prediction and recipes.</p>
-              </div>
-              <select
-                value={selectedProductId}
-                onChange={e => setSelectedProductId(e.target.value)}
-                className="w-full sm:w-80 p-2.5 bg-slate-50 border border-slate-200 focus:border-rose-500 focus:bg-white rounded-xl focus:outline-none font-bold text-slate-700 cursor-pointer"
-              >
-                {products.map(p => (
-                  <option key={p.id} value={p.id}>{p.name} ({p.sku || 'No SKU'})</option>
-                ))}
-              </select>
-            </div>
-
-            {(() => {
-              const selectedProductDetail = simulatedData?.details?.find(d => d.productId === selectedProductId) || simulatedData?.details?.[0];
-              if (!selectedProductDetail) return null;
-
-              const isDeficit = selectedProductDetail.shortfall > 0;
-
-              return (
-                <div className="space-y-6">
-                  {/* Product-Specific KPI Cards */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                    <div className="bg-white border border-slate-150 p-4 rounded-xl shadow-sm">
-                      <span className="block text-[9px] font-black uppercase text-slate-400 tracking-wider">Current Warehouse Stock</span>
-                      <strong className="text-lg font-black text-slate-800">{selectedProductDetail.currentStock.toLocaleString()} {selectedProductDetail.unit}</strong>
-                      <p className="text-[9px] text-slate-450 mt-1">Available in physical storage</p>
+            {/* Right: Selected Product Moving Average Graph & Production Recommendation */}
+            <div className="lg:col-span-8 space-y-4">
+              {selectedProduct ? (
+                <>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base sm:text-lg font-black text-slate-900">{selectedProduct.name}</h3>
+                          {renderTrendBadge(selectedProduct.trendDirection)}
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          SKU: <strong className="font-mono">{selectedProduct.sku}</strong> • Last {period === '12m' ? '12 Months' : '6 Months'} • {selectedProduct.maWindowUsed}-Month Moving Average
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 text-[10px]">
+                        <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">B2B/Inv: {selectedProduct.channels?.b2bAndDirect || 0}</span>
+                        <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">Field: {selectedProduct.channels?.fieldSales || 0}</span>
+                        <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">Web: {selectedProduct.channels?.ecommerce || 0}</span>
+                      </div>
                     </div>
 
-                    <div className="bg-white border border-slate-150 p-4 rounded-xl shadow-sm">
-                      <span className="block text-[9px] font-black uppercase text-slate-400 tracking-wider">Pending B2B Requests</span>
-                      <strong className="text-lg font-black text-orange-600">{selectedProductDetail.pendingOrderQty.toLocaleString()} {selectedProductDetail.unit}</strong>
-                      <p className="text-[9px] text-slate-450 mt-1">Awaiting dispatch/transfer</p>
+                    {/* Product 4 KPI Cards */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[9px] font-black uppercase text-slate-400 block">Actual Sold ({period.toUpperCase()})</span>
+                        <strong className="text-base font-black text-slate-900">{selectedProduct.totalSoldPeriod.toLocaleString('en-IN')} {selectedProduct.unit}</strong>
+                        <span className="text-[10px] text-slate-500 block">Avg {selectedProduct.monthlyAverageSales}/mo</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
+                        <span className="text-[9px] font-black uppercase text-indigo-700 block">Moving Avg Forecast</span>
+                        <strong className="text-base font-black text-indigo-800">{selectedProduct.nextMonthForecast.toLocaleString('en-IN')} {selectedProduct.unit}</strong>
+                        <span className="text-[10px] text-indigo-600 block">Next Month Demand</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[9px] font-black uppercase text-slate-400 block">Warehouse Stock</span>
+                        <strong className="text-base font-black text-slate-900">{selectedProduct.currentStock.toLocaleString('en-IN')} {selectedProduct.unit}</strong>
+                        <span className="text-[10px] text-orange-600 block">Pending Orders: {selectedProduct.pendingOrdersQty}</span>
+                      </div>
+                      <div className={`p-3 rounded-xl border ${selectedProduct.recommendedProductionQty > 0 ? 'bg-rose-50 border-rose-200' : 'bg-emerald-50 border-emerald-200'}`}>
+                        <span className={`text-[9px] font-black uppercase block ${selectedProduct.recommendedProductionQty > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                          Produce Target
+                        </span>
+                        <strong className={`text-base font-black ${selectedProduct.recommendedProductionQty > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                          {selectedProduct.recommendedProductionQty > 0 ? `+${selectedProduct.recommendedProductionQty.toLocaleString('en-IN')}` : '0'} {selectedProduct.unit}
+                        </strong>
+                        <span className="text-[10px] text-slate-600 block">
+                          {selectedProduct.recommendedProductionQty > 0 ? 'Shortfall to manufacture' : 'Stock covers forecast'}
+                        </span>
+                      </div>
                     </div>
 
-                    <div className="bg-white border border-slate-150 p-4 rounded-xl shadow-sm">
-                      <span className="block text-[9px] font-black uppercase text-slate-400 tracking-wider">Predicted Sales Demand</span>
-                      <strong className="text-lg font-black text-indigo-650">{selectedProductDetail.predictedDemand.toLocaleString()} {selectedProductDetail.unit}</strong>
-                      <p className="text-[9px] text-slate-450 mt-1">Projected sales horizon ({forecastHorizon} days)</p>
+                    {/* Product-Specific Moving Average Chart */}
+                    <div className="bg-slate-50/60 border border-slate-200 rounded-2xl p-4 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-black text-slate-800 text-[11px] uppercase tracking-wider">
+                          {selectedProduct.name} — Historical Sales &amp; {maWindow}-Month Moving Average Forecast
+                        </span>
+                        {selectedProduct.totalSoldPeriod === 0 && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                            0 historical units sold in selected period
+                          </span>
+                        )}
+                      </div>
+                      <div className="h-72 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <ComposedChart data={selectedProduct.chartSeries} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                            <XAxis dataKey="label" tick={{ fontSize: 10, fontWeight: 700, fill: '#475569' }} />
+                            <YAxis tick={{ fontSize: 10, fill: '#64748b' }} allowDecimals={false} />
+                            <Tooltip formatter={(v, name) => [v !== null && v !== undefined ? `${Number(v).toLocaleString('en-IN')} ${selectedProduct.unit}` : '-', name]} />
+                            <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 700 }} />
+                            <Bar dataKey="actualSales" name="Actual Sales Qty" fill="#0d9488" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                            <Line type="linear" dataKey="movingAverage" name={`${maWindow}M Moving Average`} stroke="#4f46e5" strokeWidth={3} dot={{ r: 3 }} connectNulls={false} />
+                            <Line type="linear" dataKey="forecastQty" name="Forecast Curve (Next 3M)" stroke="#e11d48" strokeWidth={3} strokeDasharray="6 4" dot={{ r: 4, fill: '#e11d48' }} connectNulls />
+                          </ComposedChart>
+                        </ResponsiveContainer>
+                      </div>
                     </div>
 
-                    <div className={`p-4 rounded-xl border shadow-sm ${
-                      isDeficit ? 'bg-rose-50/20 border-rose-100' : 'bg-emerald-50/20 border-emerald-100'
-                    }`}>
-                      <span className={`block text-[9px] font-black uppercase tracking-wider ${
-                        isDeficit ? 'text-rose-700' : 'text-emerald-700'
-                      }`}>Net Production Target</span>
-                      <strong className={`text-lg font-black ${
-                        isDeficit ? 'text-rose-700' : 'text-emerald-700'
-                      }`}>
-                        {isDeficit ? `+${selectedProductDetail.shortfall.toLocaleString()}` : '0'} {selectedProductDetail.unit}
-                      </strong>
-                      <p className="text-[9px] text-slate-500 mt-1">
-                        {isDeficit ? 'Shortfall required to produce' : 'Stock level is adequate'}
+                    {/* Production Recommendation Box */}
+                    <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-2">
+                      <h4 className="font-black text-indigo-950 flex items-center gap-1.5 text-xs">
+                        <Factory className="w-4 h-4 text-indigo-600" />
+                        <span>Production Plan &amp; Next 3-Month Forecast ({selectedProduct.name})</span>
+                      </h4>
+                      <p className="text-slate-700 leading-relaxed">
+                        Based on <strong>{selectedProduct.name}</strong>&apos;s real historical sales of{' '}
+                        <strong>{selectedProduct.totalSoldPeriod} {selectedProduct.unit}</strong> over the last{' '}
+                        <strong>{selectedProduct.periodMonths} months</strong>, the <strong>{selectedProduct.maWindowUsed}-month Moving Average</strong> predicts{' '}
+                        <strong>{selectedProduct.nextMonthForecast} {selectedProduct.unit}</strong> for next month (and{' '}
+                        <strong>{selectedProduct.horizonForecastTotal} {selectedProduct.unit}</strong> across the next 3 months).{' '}
+                        With <strong>{selectedProduct.currentStock} {selectedProduct.unit}</strong> currently in warehouse and{' '}
+                        <strong>{selectedProduct.pendingOrdersQty} {selectedProduct.unit}</strong> in pending orders,{' '}
+                        {selectedProduct.recommendedProductionQty > 0 ? (
+                          <strong className="text-rose-700">
+                            you should produce {selectedProduct.recommendedProductionQty} {selectedProduct.unit} before next cycle.
+                          </strong>
+                        ) : (
+                          <strong className="text-emerald-700">
+                            your current stock already covers next month&apos;s forecasted demand.
+                          </strong>
+                        )}
                       </p>
-                    </div>
-                  </div>
 
-                  {/* Charts Tab Selector */}
-                  <div className="bg-white border border-slate-150 p-5 rounded-2xl shadow-sm space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 gap-2">
-                      <div className="flex items-center space-x-2">
-                        <TrendingUp className="w-4 h-4 text-rose-600" />
-                        <span className="text-xs font-black text-slate-800 uppercase tracking-wider">Simulated Planning Trends</span>
-                      </div>
-                      <div className="flex space-x-1.5">
-                        <button
-                          onClick={() => setActiveChartTab('productwise')}
-                          className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-all border ${
-                            activeChartTab === 'productwise'
-                              ? 'bg-rose-50 text-rose-700 border-rose-100 font-black'
-                              : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                          }`}
-                        >
-                          📈 Product-Wise Forecast (3 Curves)
-                        </button>
-                        <button
-                          onClick={() => setActiveChartTab('breakdown')}
-                          className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-all border ${
-                            activeChartTab === 'breakdown'
-                              ? 'bg-rose-50 text-rose-700 border-rose-100 font-black'
-                              : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                          }`}
-                        >
-                          Stock vs Demand (All SKUs)
-                        </button>
-                        <button
-                          onClick={() => setActiveChartTab('aggregate')}
-                          className={`px-3 py-1 rounded-lg text-[10px] font-bold transition-all border ${
-                            activeChartTab === 'aggregate'
-                              ? 'bg-rose-50 text-rose-700 border-rose-100 font-black'
-                              : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                          }`}
-                        >
-                          Trend Analysis (Aggregate)
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      {activeChartTab === 'productwise' ? (
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                          {/* 3-Curve Chart */}
-                          <div className="lg:col-span-2 space-y-4">
-                            <div className="bg-slate-50/50 border border-slate-100 rounded-2xl p-4">
-                              <ResponsiveContainer width="100%" height={260}>
-                                <LineChart data={getProductChartData(selectedProductDetail)} margin={{ top: 10, right: 30, left: -10, bottom: 0 }}>
-                                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                                  <XAxis dataKey="name" tick={{ fontSize: 9, fontWeight: 700, fill: '#64748b' }} />
-                                  <YAxis tick={{ fontSize: 9, fill: '#64748b' }} />
-                                  <Tooltip formatter={(value, name) => [`${value?.toLocaleString()} units`, name]} />
-                                  <Legend wrapperStyle={{ fontSize: '10px', fontWeight: 700 }} />
-                                  <Line type="monotone" dataKey="Total Requests" stroke="#6366f1" strokeWidth={3} activeDot={{ r: 6 }} name="Total Customer Requests" />
-                                  <Line type="monotone" dataKey="Quantity Fulfilled" stroke="#10b981" strokeWidth={3} activeDot={{ r: 6 }} name="Quantity Fulfilled" />
-                                  <Line type="monotone" dataKey="Predicted Future Demand" stroke="#e11d48" strokeWidth={3} strokeDasharray="5 5" name="Predicted Future Demand" />
-                                </LineChart>
-                              </ResponsiveContainer>
-                            </div>
-                            <div className="bg-slate-50 border border-slate-150 p-3 rounded-xl flex flex-wrap gap-4 items-center text-[10px] text-slate-500 font-medium">
-                              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-indigo-500 shrink-0"></span> Total Customer Requests (Fulfilled + Pending Requests)</span>
-                              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-emerald-500 shrink-0"></span> Quantity Fulfilled (Invoiced Sales)</span>
-                              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-rose-500 shrink-0"></span> Predicted Future Demand (Projected run rate + safety buffer)</span>
-                            </div>
+                      {selectedProduct.bomLinked && selectedProduct.bomMaterials?.length > 0 && (
+                        <div className="pt-2 border-t border-indigo-200/70">
+                          <span className="text-[10px] font-black uppercase text-indigo-800 flex items-center gap-1 mb-1.5">
+                            <Layers className="w-3.5 h-3.5" /> R&amp;D BOM Raw Material Estimate ({selectedProduct.bomCode})
+                          </span>
+                          <div className="flex flex-wrap gap-2">
+                            {selectedProduct.bomMaterials.map((m, idx) => (
+                              <span key={idx} className="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-[11px] font-semibold text-slate-800">
+                                {m.itemName}: <strong>{m.requiredQty} {m.unit}</strong>
+                              </span>
+                            ))}
                           </div>
-                          {/* Prediction Insights text explanation */}
-                          <div className="lg:col-span-1">
-                            {getPredictionExplanation(selectedProductDetail)}
-                          </div>
-                        </div>
-                      ) : activeChartTab === 'breakdown' ? (
-                        <div className="h-72">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={simulatedData.details.slice(0, 8)} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                              <XAxis dataKey="sku" tick={{ fontSize: 9, fontWeight: 700 }} />
-                              <YAxis tick={{ fontSize: 9 }} />
-                              <Tooltip formatter={(v) => `${v.toLocaleString()} units`} />
-                              <Legend wrapperStyle={{ fontSize: '10px', fontWeight: 700 }} />
-                              <Bar dataKey="currentStock" name="Warehouse Stock" fill="#94a3b8" radius={[2, 2, 0, 0]} />
-                              <Bar dataKey="pendingOrderQty" name="Pending Dealer POs" fill="#f97316" radius={[2, 2, 0, 0]} />
-                              <Bar dataKey="predictedDemand" name="Forecasted Demand" fill="#be123c" radius={[2, 2, 0, 0]} />
-                            </BarChart>
-                          </ResponsiveContainer>
-                        </div>
-                      ) : (
-                        <div className="h-72">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={simulatedData.trend} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                              <defs>
-                                <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="5%" stopColor="#be123c" stopOpacity={0.2}/>
-                                  <stop offset="95%" stopColor="#be123c" stopOpacity={0}/>
-                                </linearGradient>
-                              </defs>
-                              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                              <XAxis dataKey="name" tick={{ fontSize: 9, fontWeight: 700 }} />
-                              <YAxis tick={{ fontSize: 9 }} />
-                              <Tooltip formatter={(value, name) => [name === 'Revenue (₹)' ? `₹${value.toLocaleString()}` : `${value.toLocaleString()} units`, name]} />
-                              <Legend wrapperStyle={{ fontSize: '10px', fontWeight: 700 }} />
-                              <Area type="monotone" dataKey="Sales Volume" stroke="#be123c" strokeWidth={2.5} fillOpacity={1} fill="url(#colorValue)" />
-                            </AreaChart>
-                          </ResponsiveContainer>
                         </div>
                       )}
                     </div>
                   </div>
+                </>
+              ) : (
+                <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-slate-400">
+                  Select a product to view its Moving Average sales forecast.
                 </div>
-              );
-            })()}
-          </div>
-        )}
-      </div>
-
-      {simulatedData && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* LEFT: Net Target Production Shortfall Table (2 Cols) */}
-          <div className="lg:col-span-2 bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden text-xs">
-            <div className="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-              <span className="font-bold text-slate-800 flex items-center space-x-2">
-                <Boxes className="w-4 h-4 text-rose-600" />
-                <span>SKU Shortfall & Production Targets</span>
-              </span>
-              <button
-                onClick={exportForecastReport}
-                className="inline-flex items-center space-x-1 bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-1.5 rounded-xl text-[10px] shadow-sm transition-all cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export List (CSV)</span>
-              </button>
+              )}
             </div>
+          </div>
 
+          {/* All Products Summary Table */}
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-black text-slate-800 flex items-center gap-2 text-xs uppercase tracking-wider">
+                <Boxes className="w-4 h-4 text-rose-600" />
+                <span>Product-wise Sales &amp; Production Matrix (Click any row to inspect graph)</span>
+              </h3>
+            </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-[9px] font-black uppercase text-slate-400 tracking-wider">
-                    <th className="p-3 px-4">SKU / Product</th>
-                    <th className="p-3 text-center">Warehouse Stock</th>
-                    <th className="p-3 text-center">Dealer POs</th>
-                    <th className="p-3 text-center">Forecast Demand</th>
-                    <th className="p-3 text-right">Production Target</th>
-                    <th className="p-3 text-center">Coverage</th>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase text-slate-500">
+                    <th className="p-3">Product</th>
+                    <th className="p-3 text-right">{period.toUpperCase()} Sold</th>
+                    <th className="p-3 text-right">Mo. Avg</th>
+                    <th className="p-3 text-right">Next Mo Forecast</th>
+                    <th className="p-3 text-right">Warehouse Stock</th>
+                    <th className="p-3 text-right">Pending Orders</th>
+                    <th className="p-3 text-right">Produce Qty</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
-                  {simulatedData.details.map(item => {
-                    const coverage = item.currentStock >= (item.predictedDemand + item.pendingOrderQty);
-                    return (
-                      <tr key={item.productId} className="hover:bg-slate-50/30 transition-colors">
-                        <td className="p-3 px-4">
-                          <p className="font-bold text-slate-800">{item.name}</p>
-                          <span className="text-[9px] font-mono text-rose-600">{item.sku} · {item.category}</span>
-                        </td>
-                        <td className="p-3 text-center font-bold">{item.currentStock} {item.unit}</td>
-                        <td className="p-3 text-center text-orange-600 font-bold">{item.pendingOrderQty} {item.unit}</td>
-                        <td className="p-3 text-center text-slate-400">{item.predictedDemand} {item.unit}</td>
-                        <td className="p-3 text-right font-black">
-                          {item.shortfall > 0 ? (
-                            <span className="text-rose-650 bg-rose-50/50 px-2 py-0.5 rounded-lg border border-rose-100/50">
-                              +{item.shortfall} {item.unit}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">0 (Adequate)</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-center">
-                          {coverage ? (
-                            <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Healthy</span>
-                          ) : (
-                            <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Deficit</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                <tbody className="divide-y divide-slate-100">
+                  {filteredSalesProducts.map(p => (
+                    <tr
+                      key={p.productId}
+                      onClick={() => setSelectedProductId(p.productId)}
+                      className={`cursor-pointer transition-colors ${
+                        selectedProduct?.productId === p.productId ? 'bg-rose-50/70' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="p-3">
+                        <p className="font-bold text-slate-900">{p.name}</p>
+                        <span className="font-mono text-[10px] text-slate-500">{p.sku}</span>
+                      </td>
+                      <td className="p-3 text-right font-bold">{p.totalSoldPeriod} {p.unit}</td>
+                      <td className="p-3 text-right text-slate-600">{p.monthlyAverageSales}</td>
+                      <td className="p-3 text-right font-black text-indigo-700">{p.nextMonthForecast} {p.unit}</td>
+                      <td className="p-3 text-right font-semibold">{p.currentStock}</td>
+                      <td className="p-3 text-right text-orange-600 font-semibold">{p.pendingOrdersQty}</td>
+                      <td className="p-3 text-right font-black">
+                        {p.recommendedProductionQty > 0 ? (
+                          <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800">+{p.recommendedProductionQty}</span>
+                        ) : (
+                          <span className="text-emerald-700">Adequate</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
           </div>
+        </div>
+      ) : (
+        /* ════════════════════════════════════════════════════════════════
+           SECTION 2: PRODUCT / ITEM-WISE PURCHASE FORECASTING & PRICE ANALYSIS
+        ════════════════════════════════════════════════════════════════ */
+        <div className="space-y-5">
+          {purchaseData?.summary && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[10px] font-black uppercase text-slate-400 block">Items Tracked</span>
+                <strong className="text-xl font-black text-slate-900">{purchaseData.summary.totalItems}</strong>
+                <p className="text-[10px] text-slate-500 mt-0.5">{purchaseData.summary.itemsWithHistory} with recorded purchases</p>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[10px] font-black uppercase text-slate-400 block">{period.toUpperCase()} Purchased Qty</span>
+                <strong className="text-xl font-black text-indigo-700">{purchaseData.summary.totalPeriodPurchasedQty.toLocaleString('en-IN')}</strong>
+                <p className="text-[10px] text-slate-500 mt-0.5">Across GRN, PO &amp; Stock Inward</p>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs">
+                <span className="text-[10px] font-black uppercase text-slate-400 block">{period.toUpperCase()} Purchase Spend</span>
+                <strong className="text-xl font-black text-slate-900">{formatCurrency(purchaseData.summary.totalPeriodSpend)}</strong>
+                <p className="text-[10px] text-slate-500 mt-0.5">Weighted across variable txn prices</p>
+              </div>
+              <div className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-xs bg-emerald-50/30">
+                <span className="text-[10px] font-black uppercase text-emerald-700 block">Bulk Savings Insights</span>
+                <strong className="text-xl font-black text-emerald-700">{purchaseData.summary.itemsWithBulkSavings} Items</strong>
+                <p className="text-[10px] text-emerald-600 mt-0.5">Cheaper unit price at higher qty</p>
+              </div>
+            </div>
+          )}
 
-          {/* RIGHT: Raw Materials Purchase Requirements (1 Col) */}
-          <div className="lg:col-span-1 bg-white border border-slate-150 rounded-2xl shadow-sm overflow-hidden text-xs flex flex-col">
-            <div className="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-              <span className="font-bold text-slate-800 flex items-center space-x-2">
-                <Layers className="w-4 h-4 text-rose-600" />
-                <span>Raw Materials Purchase List</span>
-              </span>
-              <button
-                onClick={exportRawMaterialsReport}
-                className="inline-flex items-center space-x-1.5 text-slate-600 hover:text-slate-800 bg-white border border-slate-200 hover:border-slate-350 px-2.5 py-1.5 rounded-xl text-[10px] font-bold cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>CSV</span>
-              </button>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Left: Item Picker */}
+            <div className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-xs flex flex-col max-h-[760px]">
+              <div className="flex items-center justify-between">
+                <h3 className="font-black uppercase text-slate-800 text-[11px] tracking-wider">
+                  Select Item / Raw Material ({filteredPurchaseItems.length})
+                </h3>
+                <span className="text-[10px] text-slate-400 font-semibold">Click to analyze</span>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={purchaseSearch}
+                  onChange={(e) => setPurchaseSearch(e.target.value)}
+                  placeholder="Search raw material or item..."
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="space-y-2 overflow-y-auto pr-1 flex-1">
+                {filteredPurchaseItems.length === 0 ? (
+                  <p className="py-8 text-center text-slate-400 italic">No matching purchase items.</p>
+                ) : (
+                  filteredPurchaseItems.map(item => {
+                    const isSelected = selectedPurchaseItem?.itemKey === item.itemKey;
+                    const hasBulkSave = item.priceComparison?.hasComparison && item.priceComparison.savingsPerUnit > 0;
+                    return (
+                      <button
+                        key={item.itemKey}
+                        type="button"
+                        onClick={() => setSelectedItemKey(item.itemKey)}
+                        className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
+                          isSelected
+                            ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30 shadow-xs'
+                            : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-black text-slate-900 text-xs truncate">{item.itemName}</p>
+                            <span className="text-[10px] text-slate-500">{item.category} • {item.transactionCount} txns</span>
+                          </div>
+                          {hasBulkSave && (
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-800 shrink-0">
+                              Save {item.priceComparison.savingsPercent}% Bulk
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-100 text-slate-600">
+                          <span>Avg: <strong className="text-slate-900">₹{item.weightedAvgPrice}/{item.unit}</strong></span>
+                          <span className="text-indigo-700 font-bold">
+                            Buy ~{item.suggestedPurchaseQty} {item.unit}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
             </div>
 
-            <div className="p-4 bg-amber-50 border-b border-amber-100/50 text-[10px] leading-relaxed text-amber-800 flex space-x-2">
-              <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-              <span>Calculated based on net shortfall of cookies, flours, dairy butter, and default catalog recipes.</span>
-            </div>
-
-            <div className="divide-y divide-slate-100 overflow-y-auto max-h-[450px] flex-1">
-              {simulatedData.rawMaterials.length === 0 ? (
-                <div className="py-16 text-center text-slate-400 italic">
-                  No shortfall detected. Stock coverage is healthy.
-                </div>
-              ) : (
-                simulatedData.rawMaterials.map(mat => (
-                  <div key={mat.name} className="p-4 flex items-center justify-between hover:bg-slate-50/30 transition-colors">
+            {/* Right: Purchase Graph, Price Variance & Qty-vs-Price Comparison */}
+            <div className="lg:col-span-8 space-y-4">
+              {selectedPurchaseItem ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                     <div>
-                      <p className="font-bold text-slate-800">{mat.name}</p>
-                      <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider">{mat.category}</span>
-                    </div>
-                    <div className="text-right">
-                      <strong className="text-slate-800 font-extrabold">{mat.amount.toLocaleString(undefined, { maximumFractionDigits: 1 })} {mat.unit}</strong>
-                      <p className="text-[9px] text-teal-650 font-bold">Est. Cost: ₹{mat.totalCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base sm:text-lg font-black text-slate-900">{selectedPurchaseItem.itemName}</h3>
+                        {renderTrendBadge(selectedPurchaseItem.priceTrendDirection)}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {selectedPurchaseItem.category} • Current Stock: <strong>{selectedPurchaseItem.currentStock} {selectedPurchaseItem.unit}</strong>
+                        {selectedPurchaseItem.bestVendor && ` • Best Historical Vendor: ${selectedPurchaseItem.bestVendor.vendorName} (₹${selectedPurchaseItem.bestVendor.avgPrice}/${selectedPurchaseItem.unit})`}
+                      </p>
                     </div>
                   </div>
-                ))
+
+                  {/* 4 KPI Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[9px] font-black uppercase text-slate-400 block">Purchased ({period.toUpperCase()})</span>
+                      <strong className="text-base font-black text-slate-900">{selectedPurchaseItem.periodPurchasedQty.toLocaleString('en-IN')} {selectedPurchaseItem.unit}</strong>
+                      <span className="text-[10px] text-slate-500 block">{selectedPurchaseItem.transactionCount} transactions</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                      <span className="text-[9px] font-black uppercase text-amber-800 block">Weighted Avg Price</span>
+                      <strong className="text-base font-black text-amber-900">₹{selectedPurchaseItem.weightedAvgPrice}/{selectedPurchaseItem.unit}</strong>
+                      <span className="text-[10px] text-amber-700 block">Range: ₹{selectedPurchaseItem.minPrice} – ₹{selectedPurchaseItem.maxPrice}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
+                      <span className="text-[9px] font-black uppercase text-indigo-700 block">Moving Avg Next Qty</span>
+                      <strong className="text-base font-black text-indigo-900">{selectedPurchaseItem.nextMonthForecastQty.toLocaleString('en-IN')} {selectedPurchaseItem.unit}</strong>
+                      <span className="text-[10px] text-indigo-600 block">Next 3M: {selectedPurchaseItem.horizonForecastTotal} {selectedPurchaseItem.unit}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <span className="text-[9px] font-black uppercase text-emerald-700 block">Suggested Buy &amp; Price</span>
+                      <strong className="text-base font-black text-emerald-800">{selectedPurchaseItem.suggestedPurchaseQty.toLocaleString('en-IN')} {selectedPurchaseItem.unit}</strong>
+                      <span className="text-[10px] text-emerald-700 font-bold block">@ Target ₹{selectedPurchaseItem.targetPurchasePrice}/{selectedPurchaseItem.unit}</span>
+                    </div>
+                  </div>
+
+                  {/* Chart 1: Monthly Purchased Quantity + Moving Average Forecast */}
+                  <div className="bg-slate-50/60 border border-slate-200 rounded-2xl p-4 space-y-2">
+                    <span className="font-black text-slate-800 text-[11px] uppercase tracking-wider block">
+                      Purchase Quantity Trend &amp; {maWindow}-Month Moving Average Forecast ({selectedPurchaseItem.itemName})
+                    </span>
+                    <div className="h-64 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={selectedPurchaseItem.chartSeries} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                          <XAxis dataKey="label" tick={{ fontSize: 10, fontWeight: 700, fill: '#475569' }} />
+                          <YAxis tick={{ fontSize: 10, fill: '#64748b' }} allowDecimals={false} />
+                          <Tooltip formatter={(v, name) => [v !== null && v !== undefined ? `${Number(v).toLocaleString('en-IN')} ${selectedPurchaseItem.unit}` : '-', name]} />
+                          <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 700 }} />
+                          <Bar dataKey="purchasedQty" name="Actual Purchased Qty" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                          <Line type="linear" dataKey="movingAverageQty" name={`${maWindow}M Moving Avg`} stroke="#0d9488" strokeWidth={3} dot={{ r: 3 }} connectNulls={false} />
+                          <Line type="linear" dataKey="forecastQty" name="Forecast Purchase Qty" stroke="#e11d48" strokeWidth={3} strokeDasharray="6 4" dot={{ r: 4 }} connectNulls />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+
+                  {/* High Qty vs Low Qty Price Comparison + Next Purchase Suggestion */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                      <h4 className="font-black text-slate-800 text-xs uppercase flex items-center gap-1.5">
+                        <IndianRupee className="w-4 h-4 text-amber-600" />
+                        <span>High-Qty vs Low-Qty Price Comparison</span>
+                      </h4>
+                      {selectedPurchaseItem.priceComparison?.hasComparison ? (
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-1">
+                            <span className="text-[9px] font-black uppercase text-slate-400 block">Small / Low Qty Orders</span>
+                            <p className="font-black text-slate-900 text-sm">₹{selectedPurchaseItem.priceComparison.lowQtyTier.avgPrice}/{selectedPurchaseItem.unit}</p>
+                            <p className="text-[10px] text-slate-500">
+                              Qty: {selectedPurchaseItem.priceComparison.lowQtyTier.minQty}–{selectedPurchaseItem.priceComparison.lowQtyTier.maxQty} {selectedPurchaseItem.unit} ({selectedPurchaseItem.priceComparison.lowQtyTier.orderCount}x)
+                            </p>
+                          </div>
+                          <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200 space-y-1">
+                            <span className="text-[9px] font-black uppercase text-emerald-700 block">Bulk / High Qty Orders</span>
+                            <p className="font-black text-emerald-800 text-sm">₹{selectedPurchaseItem.priceComparison.bulkQtyTier.avgPrice}/{selectedPurchaseItem.unit}</p>
+                            <p className="text-[10px] text-emerald-700">
+                              Qty: {selectedPurchaseItem.priceComparison.bulkQtyTier.minQty}–{selectedPurchaseItem.priceComparison.bulkQtyTier.maxQty} {selectedPurchaseItem.unit} ({selectedPurchaseItem.priceComparison.bulkQtyTier.orderCount}x)
+                            </p>
+                          </div>
+                          <div className="col-span-2 px-3 py-2 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-700 flex items-center justify-between">
+                            <span>Bulk vs Small Qty Price Difference:</span>
+                            {selectedPurchaseItem.priceComparison.savingsPerUnit > 0 ? (
+                              <span className="text-emerald-700 font-black">
+                                Saves ₹{selectedPurchaseItem.priceComparison.savingsPerUnit}/{selectedPurchaseItem.unit} ({selectedPurchaseItem.priceComparison.savingsPercent}%)
+                              </span>
+                            ) : (
+                              <span className="text-amber-700">
+                                {selectedPurchaseItem.priceComparison.savingsPerUnit === 0 ? 'Same avg rate' : `+₹${Math.abs(selectedPurchaseItem.priceComparison.savingsPerUnit)} variance`}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-slate-500 text-[11px] italic py-4">
+                          Need at least 2 purchases of differing quantities to compare small-order vs bulk pricing.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Smart Next Purchase Quantity & Price Suggestion */}
+                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-2.5 flex flex-col justify-between">
+                      <div className="space-y-1.5">
+                        <h4 className="font-black text-emerald-950 text-xs uppercase flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span>Next Purchase Qty &amp; Price Recommendation</span>
+                        </h4>
+                        <p className="text-emerald-900 leading-relaxed font-medium">
+                          {selectedPurchaseItem.recommendationText}
+                        </p>
+                      </div>
+                      <div className="bg-white rounded-xl border border-emerald-200 p-3 flex items-center justify-between text-[11px]">
+                        <div>
+                          <span className="text-slate-400 block text-[9px] font-black uppercase">Recommended Order</span>
+                          <strong className="text-slate-900 font-black">
+                            {selectedPurchaseItem.suggestedPurchaseQty} {selectedPurchaseItem.unit} @ ₹{selectedPurchaseItem.targetPurchasePrice}
+                          </strong>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-slate-400 block text-[9px] font-black uppercase">Est. Budget</span>
+                          <strong className="text-emerald-700 font-black">{formatCurrency(selectedPurchaseItem.estimatedNextSpend)}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Chart 2 + Table: Individual Purchase Transaction Price History */}
+                  {selectedPurchaseItem.recentTransactions?.length > 0 && (
+                    <div className="space-y-3 pt-2 border-t border-slate-100">
+                      <span className="font-black text-slate-800 text-[11px] uppercase tracking-wider block">
+                        Purchase Transaction History (Per-Transaction Unit Price &amp; Qty)
+                      </span>
+                      <div className="h-44 w-full bg-slate-50/50 border border-slate-200 rounded-xl p-2">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart
+                            data={[...selectedPurchaseItem.recentTransactions].reverse().map(t => ({
+                              label: `${new Date(t.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} (${t.quantity})`,
+                              unitPrice: t.unitPrice,
+                              qty: t.quantity
+                            }))}
+                            margin={{ top: 8, right: 16, left: -10, bottom: 0 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                            <XAxis dataKey="label" tick={{ fontSize: 9 }} />
+                            <YAxis tick={{ fontSize: 9 }} />
+                            <Tooltip formatter={(v, name) => [name === 'Unit Price (₹)' ? `₹${v}` : `${v} ${selectedPurchaseItem.unit}`, name]} />
+                            <Line type="linear" dataKey="unitPrice" name="Unit Price (₹)" stroke="#ea580c" strokeWidth={2.5} dot={{ r: 3 }} />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                        <table className="w-full text-left border-collapse text-[11px]">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-[9px] font-black uppercase text-slate-500">
+                              <th className="p-2.5">Date</th>
+                              <th className="p-2.5">Ref #</th>
+                              <th className="p-2.5">Vendor</th>
+                              <th className="p-2.5 text-right">Qty</th>
+                              <th className="p-2.5 text-right">Unit Price</th>
+                              <th className="p-2.5 text-right">Total</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {selectedPurchaseItem.recentTransactions.map((t, idx) => (
+                              <tr key={idx} className="hover:bg-slate-50">
+                                <td className="p-2.5">{new Date(t.date).toLocaleDateString('en-IN')}</td>
+                                <td className="p-2.5 font-mono font-bold text-slate-700">{t.refNo} <span className="text-[9px] text-slate-400">({t.source})</span></td>
+                                <td className="p-2.5">{t.vendorName}</td>
+                                <td className="p-2.5 text-right font-bold">{t.quantity} {t.unit}</td>
+                                <td className="p-2.5 text-right font-black text-amber-700">₹{t.unitPrice}</td>
+                                <td className="p-2.5 text-right font-semibold">{formatCurrency(t.totalAmount)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-slate-400">
+                  Select an item to analyze purchase history, variable prices, and bulk order recommendations.
+                </div>
               )}
             </div>
-
-            {simulatedData.rawMaterials.length > 0 && (
-              <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
-                <span className="font-bold text-[10px] text-slate-500 uppercase">Total Estimate Budget</span>
-                <strong className="text-rose-650 font-black text-sm">₹{simulatedData.summary.materialsCost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</strong>
-              </div>
-            )}
           </div>
         </div>
       )}
