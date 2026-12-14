@@ -38,6 +38,7 @@ const ZoneMapPage = lazy(() => import('./pages/admin/ZoneMapPage'));
 const StallsPage = lazy(() => import('./pages/admin/StallsPage'));
 const StallBillingPage = lazy(() => import('./pages/admin/StallBillingPage'));
 const ExpensesPage = lazy(() => import('./pages/admin/ExpensesPage'));
+const SalaryModulePage = lazy(() => import('./pages/admin/SalaryModulePage'));
 const OffersPage = lazy(() => import('./pages/admin/OffersPage'));
 const StoreVisitsPage = lazy(() => import('./pages/admin/StoreVisitsPage'));
 const RetailStoresPage = lazy(() => import('./pages/admin/RetailStoresPage'));
@@ -373,6 +374,11 @@ export default function App() {
           <Route path="expenses" element={
             <ProtectedRoute allowedStaffRoles={['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER']}>
               <ExpensesPage />
+            </ProtectedRoute>
+          } />
+          <Route path="salary" element={
+            <ProtectedRoute allowedStaffRoles={['ADMIN', 'FINANCE_OFFICER']}>
+              <SalaryModulePage />
             </ProtectedRoute>
           } />
           <Route path="offers" element={

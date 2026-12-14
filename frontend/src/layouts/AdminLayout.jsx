@@ -161,7 +161,7 @@ const getSalesMarketingMenuItems = (licensing, counts = {}) => {
 const getFinanceMenuItems = () => [
   { name: 'Invoice Ledger', path: '/admin/invoice-ledger', icon: FileText, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER'] },
   { name: 'Expenses Log', path: '/admin/expenses', icon: Receipt, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'OPERATIONS_MANAGER', 'MARKETING_MANAGER'] },
-  { name: 'Salary Module', path: '/admin/expenses?category=SALARY', icon: Wallet, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
+  { name: 'Salary Module', path: '/admin/salary', icon: Wallet, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER'] },
   { name: 'Offer Expenses', path: '/admin/offers', icon: Gift, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'MARKETING_MANAGER'] },
   { name: 'Stall Expenses', path: '/admin/expenses?tab=stalls', icon: Store, allowedStaffRoles: ['ADMIN', 'FINANCE_OFFICER', 'B2B_MANAGER', 'MARKETING_MANAGER'] },
 ];

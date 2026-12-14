@@ -1,7 +1,7 @@
 // src/modules/stats/stats.routes.js
 const express = require('express');
 const statsController = require('./stats.controller');
-const { verifyToken } = require('../../middleware/auth');
+const { verifyToken, requireRole } = require('../../middleware/auth');
 
 const router = express.Router();
 
@@ -25,5 +25,9 @@ router.get('/payment-methods', statsController.getPaymentMethodsStats);
 router.get('/stock-health', statsController.getStockHealth);
 router.get('/insights/slow-moving', statsController.getSlowMovingInsights);
 router.get('/insights/inactive-customers', statsController.getInactiveCustomersInsights);
+
+router.get('/comments', verifyToken, requireRole('ADMIN'), statsController.getAnalyticsComments);
+router.post('/comments', verifyToken, requireRole('ADMIN'), statsController.createAnalyticsComment);
+router.delete('/comments/:id', verifyToken, requireRole('ADMIN'), statsController.deleteAnalyticsComment);
 
 module.exports = router;

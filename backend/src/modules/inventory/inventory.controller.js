@@ -253,8 +253,22 @@ exports.issueToProduction = async (req, res, next) => {
       targetProcess,
       yieldQuantity,
       scrapQuantity,
-      notes
+      notes,
+      formulaCode,
+      formulaName,
+      workStartDate,
+      expectedCompletionDate,
+      daysTaken,
+      workersCount,
+      workNotes
     } = req.body;
+
+    const parsedStartDate = workStartDate ? new Date(workStartDate) : new Date();
+    const parsedDaysTaken = Math.max(0, Number(daysTaken) || 0);
+    const parsedWorkersCount = Math.max(0, Number(workersCount) || 0);
+    const parsedExpectedCompletion = expectedCompletionDate
+      ? new Date(expectedCompletionDate)
+      : (parsedDaysTaken > 0 ? new Date(parsedStartDate.getTime() + parsedDaysTaken * 86400000) : undefined);
 
     const CompanyInventory = mongoose.model('CompanyInventory');
     const RawMaterialItem = mongoose.model('RawMaterialItem');
@@ -335,6 +349,14 @@ exports.issueToProduction = async (req, res, next) => {
         status: 'In Production',
         costPerUnit: yieldQty > 0 ? Number((totalRawCost / yieldQty).toFixed(2)) : 0,
         totalPrice: totalRawCost,
+        formulaCode: String(formulaCode || '').trim(),
+        formulaName: String(formulaName || prodName || '').trim(),
+        workStartDate: parsedStartDate,
+        expectedCompletionDate: parsedExpectedCompletion,
+        daysTaken: parsedDaysTaken,
+        workStatus: 'IN_PROGRESS',
+        workersCount: parsedWorkersCount,
+        workNotes: String(workNotes || notes || '').trim(),
         notes: `Issued from ${items.length} raw materials for ${prodName} (${productQuantity || yieldQty} ${productUnit || 'kg'}). Total Cost: ₹${totalRawCost}. Breakdown: ${deductionSummary.join(' | ')}. ${notes || ''}`,
         createdAt: new Date(),
         updatedAt: new Date()
@@ -393,6 +415,14 @@ exports.issueToProduction = async (req, res, next) => {
           unit: stockItem.unit,
           storageLocation: 'Processing Floor, Unit 1',
           status: 'In Production',
+          formulaCode: String(formulaCode || '').trim(),
+          formulaName: String(formulaName || targetProduct || targetProcess || '').trim(),
+          workStartDate: parsedStartDate,
+          expectedCompletionDate: parsedExpectedCompletion,
+          daysTaken: parsedDaysTaken,
+          workStatus: 'IN_PROGRESS',
+          workersCount: parsedWorkersCount,
+          workNotes: String(workNotes || notes || '').trim(),
           notes: `Issued from ${stockItem.batchId}. Scrap/Wastage: ${scrapQuantity || (issueQty - yieldQty)} ${stockItem.unit}. ${notes || ''}`
         }
       });
@@ -403,6 +433,66 @@ exports.issueToProduction = async (req, res, next) => {
       message: `${issueQty} ${stockItem.unit} issued to ${targetProcess || 'Production'}. Stock updated successfully!`,
       data: { remainingQuantity: newQuantity }
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update WIP Work Duration, Formula & Completion Tracking (S.No 33)
+exports.logWipWork = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const {
+      formulaCode,
+      formulaName,
+      workStartDate,
+      expectedCompletionDate,
+      actualCompletionDate,
+      daysTaken,
+      workersCount,
+      workStatus,
+      workNotes
+    } = req.body;
+
+    const CompanyInventory = mongoose.model('CompanyInventory');
+    const orQuery = [{ stockId: id }, { batchId: id }];
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      orQuery.unshift({ _id: id });
+    }
+    const wipDoc = await CompanyInventory.findOne({ $or: orQuery });
+    if (!wipDoc) {
+      return res.status(404).json({ success: false, message: 'WIP production batch not found.' });
+    }
+
+    if (formulaCode !== undefined) wipDoc.formulaCode = String(formulaCode || '').trim();
+    if (formulaName !== undefined) wipDoc.formulaName = String(formulaName || '').trim();
+    if (workStartDate) wipDoc.workStartDate = new Date(workStartDate);
+    if (expectedCompletionDate) wipDoc.expectedCompletionDate = new Date(expectedCompletionDate);
+    if (workersCount !== undefined) wipDoc.workersCount = Math.max(0, Number(workersCount) || 0);
+    if (workNotes !== undefined) wipDoc.workNotes = String(workNotes || '').trim();
+
+    const nextStatus = workStatus && ['IN_PROGRESS', 'COMPLETED'].includes(String(workStatus).toUpperCase())
+      ? String(workStatus).toUpperCase()
+      : (wipDoc.workStatus || 'IN_PROGRESS');
+    wipDoc.workStatus = nextStatus;
+
+    if (nextStatus === 'COMPLETED') {
+      wipDoc.actualCompletionDate = actualCompletionDate ? new Date(actualCompletionDate) : (wipDoc.actualCompletionDate || new Date());
+      wipDoc.status = 'Work Completed';
+    } else {
+      if (actualCompletionDate) wipDoc.actualCompletionDate = new Date(actualCompletionDate);
+      if (wipDoc.status === 'Work Completed') wipDoc.status = 'In Production';
+    }
+
+    if (daysTaken !== undefined && daysTaken !== '' && daysTaken !== null) {
+      wipDoc.daysTaken = Math.max(0, Number(daysTaken) || 0);
+    } else if (nextStatus === 'COMPLETED' && wipDoc.workStartDate && wipDoc.actualCompletionDate) {
+      const diffMs = new Date(wipDoc.actualCompletionDate).getTime() - new Date(wipDoc.workStartDate).getTime();
+      wipDoc.daysTaken = Math.max(1, Math.ceil(diffMs / 86400000));
+    }
+
+    await wipDoc.save();
+    res.json({ success: true, message: 'WIP work log updated successfully', data: wipDoc });
   } catch (error) {
     next(error);
   }

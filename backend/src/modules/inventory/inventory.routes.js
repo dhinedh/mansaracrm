@@ -50,6 +50,7 @@ router.post('/inward-stock', requireRole('ADMIN', 'B2B_MANAGER'), inventoryContr
 router.post('/bulk-inward', requireRole('ADMIN', 'B2B_MANAGER'), uploadCsv.single('file'), inventoryController.bulkInwardStock);
 router.post('/company/create', requireRole('ADMIN', 'B2B_MANAGER'), inventoryController.createStockEntry);
 router.post('/company/issue-production', requireRole('ADMIN', 'B2B_MANAGER'), inventoryController.issueToProduction);
+router.patch('/company/wip/:id/work-log', requireRole('ADMIN', 'B2B_MANAGER'), inventoryController.logWipWork);
 router.post('/company/finished-goods', requireRole('ADMIN', 'B2B_MANAGER'), inventoryController.createFinishedGoodsBatch);
 router.post('/company/trigger-pr', requireRole('ADMIN', 'B2B_MANAGER'), inventoryController.triggerPRNotification);
 

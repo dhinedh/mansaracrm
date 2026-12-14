@@ -401,3 +401,74 @@ exports.getInactiveCustomersInsights = async (req, res, next) => {
     next(error);
   }
 };
+
+// 10. Persistent Admin E-Commerce Analytics Comments (S.No 32)
+exports.getAnalyticsComments = async (req, res, next) => {
+  try {
+    const EcomAnalyticsComment = getModel('EcomAnalyticsComment');
+    if (!EcomAnalyticsComment) return res.json({ success: true, data: [] });
+
+    const { category } = req.query;
+    const query = {};
+    if (category && category !== 'ALL') {
+      query.category = String(category).toUpperCase();
+    }
+
+    const comments = await EcomAnalyticsComment.find(query)
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+
+    res.json({ success: true, data: comments });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.createAnalyticsComment = async (req, res, next) => {
+  try {
+    const EcomAnalyticsComment = getModel('EcomAnalyticsComment');
+    if (!EcomAnalyticsComment) {
+      return res.status(500).json({ success: false, message: 'Analytics comment model unavailable' });
+    }
+
+    const text = String(req.body?.text || '').trim();
+    if (!text) {
+      return res.status(400).json({ success: false, message: 'Comment text is required.' });
+    }
+
+    const allowedCategories = ['GENERAL', 'REVENUE', 'PRODUCTS', 'CUSTOMERS', 'INVENTORY'];
+    const rawCat = String(req.body?.category || 'GENERAL').toUpperCase();
+    const category = allowedCategories.includes(rawCat) ? rawCat : 'GENERAL';
+
+    const doc = await EcomAnalyticsComment.create({
+      text,
+      category,
+      authorId: req.user?.id || req.user?._id || undefined,
+      authorName: req.user?.name || req.user?.email || 'Admin'
+    });
+
+    res.status(201).json({ success: true, message: 'Comment saved', data: doc });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.deleteAnalyticsComment = async (req, res, next) => {
+  try {
+    const EcomAnalyticsComment = getModel('EcomAnalyticsComment');
+    if (!EcomAnalyticsComment) {
+      return res.status(500).json({ success: false, message: 'Analytics comment model unavailable' });
+    }
+
+    const { id } = req.params;
+    const deleted = await EcomAnalyticsComment.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Comment not found.' });
+    }
+
+    res.json({ success: true, message: 'Comment deleted' });
+  } catch (error) {
+    next(error);
+  }
+};

@@ -313,7 +313,16 @@ const CompanyInventorySchema = new Schema({
   }],
   grnNumber: { type: String, default: '' },
   vendorName: { type: String, default: '' },
-  notes: { type: String, default: '' }
+  notes: { type: String, default: '' },
+  formulaCode: { type: String, default: '' },
+  formulaName: { type: String, default: '' },
+  workStartDate: { type: Date },
+  expectedCompletionDate: { type: Date },
+  actualCompletionDate: { type: Date },
+  daysTaken: { type: Number, default: 0 },
+  workStatus: { type: String, enum: ['IN_PROGRESS', 'COMPLETED'], default: 'IN_PROGRESS' },
+  workersCount: { type: Number, default: 0 },
+  workNotes: { type: String, default: '' }
 }, {
   timestamps: true,
   toJSON: { virtuals: true },
@@ -2320,6 +2329,50 @@ const WorkflowCalendarEvent = mongoose.model('WorkflowCalendarEvent', WorkflowCa
 const PushSubscription = mongoose.model('PushSubscription', PushSubscriptionSchema, 'push_subscriptions');
 const Formulation = mongoose.model('Formulation', FormulationSchema, 'rnd_formulations');
 
+// E-Commerce Analytics Comments Schema (S.No 32)
+const EcomAnalyticsCommentSchema = new Schema({
+  text: { type: String, required: true, trim: true, maxlength: 1000 },
+  category: { type: String, enum: ['GENERAL', 'REVENUE', 'PRODUCTS', 'CUSTOMERS', 'INVENTORY'], default: 'GENERAL', index: true },
+  authorId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  authorName: { type: String, default: 'Admin' }
+}, {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+const EcomAnalyticsComment = mongoose.model('EcomAnalyticsComment', EcomAnalyticsCommentSchema, 'ecom_analytics_comments');
+
+// Payroll / Salary Module Schema (S.No 35)
+const SalaryRecordSchema = new Schema({
+  staffUserId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+  employeeName: { type: String, required: true, trim: true },
+  employeeCode: { type: String, default: '' },
+  department: { type: String, default: 'Operations' },
+  designation: { type: String, default: 'Staff' },
+  month: { type: String, required: true, index: true },
+  baseSalary: { type: Number, required: true, min: 0 },
+  totalWorkingDays: { type: Number, default: 26, min: 1 },
+  daysWorked: { type: Number, default: 26, min: 0 },
+  proratedSalary: { type: Number, default: 0 },
+  allowances: { type: Number, default: 0 },
+  incentives: { type: Number, default: 0 },
+  deductions: { type: Number, default: 0 },
+  netSalary: { type: Number, required: true, min: 0 },
+  status: { type: String, enum: ['DRAFT', 'APPROVED', 'PAID'], default: 'DRAFT', index: true },
+  paidDate: { type: Date },
+  paymentMode: { type: String, enum: ['BANK_TRANSFER', 'CASH', 'UPI', 'CHEQUE'], default: 'BANK_TRANSFER' },
+  transactionRef: { type: String, default: '' },
+  expenseId: { type: Schema.Types.ObjectId, ref: 'Expense', index: true },
+  notes: { type: String, default: '' },
+  createdBy: { type: Schema.Types.ObjectId, ref: 'User' }
+}, {
+  timestamps: true,
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+SalaryRecordSchema.index({ month: 1, employeeName: 1 });
+const SalaryRecord = mongoose.model('SalaryRecord', SalaryRecordSchema, 'salary_records');
+
 // ─────────────────────────────────────────────
 // AUTOMATIC DATABASE SCHEMA MIGRATION RUNNER
 // ─────────────────────────────────────────────
@@ -3447,6 +3500,8 @@ const prisma = {
   beatAssignment: new PrismaCollectionWrapper('BeatAssignment'),
   beatSession: new PrismaCollectionWrapper('BeatSession'),
   formulation: new PrismaCollectionWrapper('Formulation'),
+  ecomAnalyticsComment: new PrismaCollectionWrapper('EcomAnalyticsComment'),
+  salaryRecord: new PrismaCollectionWrapper('SalaryRecord'),
 
   $transaction: async (fn) => {
     // Run transactions sequentially on standalone local MongoDB instances

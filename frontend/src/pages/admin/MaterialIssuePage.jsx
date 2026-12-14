@@ -24,7 +24,11 @@ import {
   IndianRupee,
   AlertCircle,
   Check,
-  Tag
+  Tag,
+  Clock,
+  Users,
+  Calendar,
+  FileCheck
 } from 'lucide-react';
 
 export default function MaterialIssuePage() {
@@ -45,7 +49,27 @@ export default function MaterialIssuePage() {
     targetProcess: 'Roasting & Grinding',
     yieldQuantity: '',
     scrapQuantity: '',
-    notes: ''
+    notes: '',
+    formulaCode: '',
+    workStartDate: new Date().toISOString().split('T')[0],
+    daysTaken: '1',
+    workersCount: '',
+    workNotes: ''
+  });
+
+  // Work Log & Duration Modal state (S.No 33)
+  const [showWorkLogModal, setShowWorkLogModal] = useState(false);
+  const [workLogItem, setWorkLogItem] = useState(null);
+  const [workLogSaving, setWorkLogSaving] = useState(false);
+  const [workLogForm, setWorkLogForm] = useState({
+    formulaCode: '',
+    formulaName: '',
+    workStartDate: '',
+    actualCompletionDate: '',
+    daysTaken: '',
+    workersCount: '',
+    workStatus: 'IN_PROGRESS',
+    workNotes: ''
   });
 
   // Finish Goods Modal state
@@ -67,6 +91,12 @@ export default function MaterialIssuePage() {
   const [wizardProduct, setWizardProduct] = useState('');
   const [wizardProductQty, setWizardProductQty] = useState('');
   const [wizardProductUnit, setWizardProductUnit] = useState('kg');
+  const [wizardFormulaCode, setWizardFormulaCode] = useState('');
+  const [wizardFormulaName, setWizardFormulaName] = useState('');
+  const [wizardStartDate, setWizardStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [wizardDaysTaken, setWizardDaysTaken] = useState('1');
+  const [wizardWorkersCount, setWizardWorkersCount] = useState('');
+  const [wizardWorkNotes, setWizardWorkNotes] = useState('');
   const [rawSearchQuery, setRawSearchQuery] = useState('');
   const [selectedRawMaterials, setSelectedRawMaterials] = useState([]); // [{ itemName, category, subCategory, unit, totalAvailable, costPerUnit, issueQuantity }]
   const [wizardSubmitting, setWizardSubmitting] = useState(false);
@@ -144,6 +174,8 @@ export default function MaterialIssuePage() {
     setWizardProduct(fromRnD.productName || fromRnD.name || '');
     setWizardProductQty(String(fromRnD.expectedOutputKg || fromRnD.batchKg || ''));
     setWizardProductUnit('kg');
+    setWizardFormulaCode(fromRnD.code || '');
+    setWizardFormulaName(fromRnD.name || fromRnD.productName || '');
     setWizardStep(1);
     setShowWizardModal(true);
 
@@ -360,7 +392,13 @@ export default function MaterialIssuePage() {
         productUnit: wizardProductUnit,
         items: calculatedBreakdown,
         overallPrice,
-        targetProcess: 'Batch Production'
+        targetProcess: 'Batch Production',
+        formulaCode: wizardFormulaCode.trim(),
+        formulaName: (wizardFormulaName || wizardProduct).trim(),
+        workStartDate: wizardStartDate || undefined,
+        daysTaken: wizardDaysTaken !== '' ? Number(wizardDaysTaken) : 0,
+        workersCount: wizardWorkersCount !== '' ? Number(wizardWorkersCount) : 0,
+        workNotes: wizardWorkNotes.trim()
       });
 
       if (res.data?.success) {
@@ -372,6 +410,11 @@ export default function MaterialIssuePage() {
         setWizardStep(1);
         setWizardProduct('');
         setWizardProductQty('');
+        setWizardFormulaCode('');
+        setWizardFormulaName('');
+        setWizardDaysTaken('1');
+        setWizardWorkersCount('');
+        setWizardWorkNotes('');
         setSelectedRawMaterials([]);
         fetchData();
       }
@@ -401,10 +444,17 @@ export default function MaterialIssuePage() {
       const res = await axios.post('/inventory/company/issue-production', {
         stockId: issueData.stockId,
         issueQuantity: Number(issueData.issueQuantity),
+        targetProduct: issueData.targetProduct,
         targetProcess: targetProcessDesc,
         yieldQuantity: issueData.yieldQuantity ? Number(issueData.yieldQuantity) : undefined,
         scrapQuantity: issueData.scrapQuantity ? Number(issueData.scrapQuantity) : undefined,
-        notes: issueData.notes
+        notes: issueData.notes,
+        formulaCode: issueData.formulaCode.trim(),
+        formulaName: (issueData.targetProduct || targetProcessDesc || '').trim(),
+        workStartDate: issueData.workStartDate || undefined,
+        daysTaken: issueData.daysTaken !== '' ? Number(issueData.daysTaken) : 0,
+        workersCount: issueData.workersCount !== '' ? Number(issueData.workersCount) : 0,
+        workNotes: issueData.workNotes || issueData.notes
       });
 
       if (res.data?.success) {
@@ -417,7 +467,12 @@ export default function MaterialIssuePage() {
           targetProcess: 'Roasting & Grinding',
           yieldQuantity: '',
           scrapQuantity: '',
-          notes: ''
+          notes: '',
+          formulaCode: '',
+          workStartDate: new Date().toISOString().split('T')[0],
+          daysTaken: '1',
+          workersCount: '',
+          workNotes: ''
         });
         fetchData();
       }
@@ -709,56 +764,74 @@ export default function MaterialIssuePage() {
               No active batches currently in production. Click <span className="font-bold text-rose-600">"Issue Material to Product"</span> above to start a production run.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="bg-slate-50/75 border-b border-slate-100 text-[10px] font-black uppercase text-slate-400 tracking-wider">
-                    <th className="py-3 px-4">Batch ID / Stock</th>
-                    <th className="py-3 px-4">Target Product & Process</th>
-                    <th className="py-3 px-4">Current Yield / Qty</th>
-                    <th className="py-3 px-4">Processing Floor</th>
-                    <th className="py-3 px-4">Days Taken</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Notes / Scrap</th>
-                    <th className="py-3 px-4 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
-                  {filteredWip.map((item) => {
-                    const startDt = new Date(item.createdAt || item.inwardTime || Date.now());
-                    const daysTaken = Math.max(1, Math.ceil((Date.now() - startDt.getTime()) / 86400000));
-                    return (
-                    <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3 px-4">
-                        <span className="font-mono font-bold text-slate-900 block">{item.batchId}</span>
-                        <span className="text-[10px] text-slate-400">{item.stockId}</span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="font-bold text-slate-800">{item.itemName}</p>
-                        <span className="text-[10px] text-rose-600 font-semibold">{item.category}</span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="font-black text-slate-800 text-sm">{item.quantity}</span>{' '}
-                        <span className="text-[10px] text-slate-500 font-bold">{item.unit || 'Units'}</span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 text-[11px]">
-                        {item.storageLocation || 'Processing Floor, Unit 1'}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-bold text-[10px] whitespace-nowrap">
-                          {daysTaken} {daysTaken === 1 ? 'Day' : 'Days'}
+            <>
+              {/* Mobile Card View for WIP & Work Days */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {filteredWip.map((item) => {
+                  const startDt = new Date(item.workStartDate || item.createdAt || item.inwardTime || Date.now());
+                  const elapsedDays = Math.max(1, Math.ceil((Date.now() - startDt.getTime()) / 86400000));
+                  const displayDays = item.daysTaken > 0 ? item.daysTaken : elapsedDays;
+                  const isCompleted = item.workStatus === 'COMPLETED';
+                  return (
+                    <div key={`mob-${item.id}`} className="p-4 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="font-mono font-bold text-slate-900">{item.batchId}</span>
+                          <p className="font-black text-slate-800 text-sm mt-0.5">{item.itemName}</p>
+                          {(item.formulaCode || item.formulaName) && (
+                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] font-bold">
+                              Formula: {item.formulaCode || item.formulaName}
+                            </span>
+                          )}
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] uppercase shrink-0 border ${
+                          isCompleted
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}>
+                          {isCompleted ? 'Completed' : (item.status || 'In Production')}
                         </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-bold text-[10px] uppercase">
-                          {item.status || 'In Production'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-slate-400 text-[11px] max-w-xs truncate">
-                        {item.notes || 'Normal production processing'}
-                      </td>
-                      <td className="py-3 px-4 text-right">
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                        <div>
+                          <span className="block text-[10px] text-slate-400 font-bold uppercase">Qty</span>
+                          <span className="font-black text-slate-800">{item.quantity} {item.unit || 'Units'}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-slate-400 font-bold uppercase">Days Taken</span>
+                          <span className="font-black text-indigo-700">{displayDays} {displayDays === 1 ? 'Day' : 'Days'}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[10px] text-slate-400 font-bold uppercase">Workers</span>
+                          <span className="font-bold text-slate-700">{item.workersCount || '—'}</span>
+                        </div>
+                      </div>
+                      {(item.workNotes || item.notes) && (
+                        <p className="text-[11px] text-slate-500 line-clamp-2">{item.workNotes || item.notes}</p>
+                      )}
+                      <div className="flex gap-2 pt-1">
                         <button
+                          type="button"
+                          onClick={() => {
+                            setWorkLogItem(item);
+                            setWorkLogForm({
+                              formulaCode: item.formulaCode || '',
+                              formulaName: item.formulaName || item.itemName?.replace(/\s*\(.*\)/, '') || '',
+                              workStartDate: new Date(item.workStartDate || item.createdAt || Date.now()).toISOString().split('T')[0],
+                              actualCompletionDate: item.actualCompletionDate ? new Date(item.actualCompletionDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                              daysTaken: String(displayDays),
+                              workersCount: item.workersCount ? String(item.workersCount) : '',
+                              workStatus: item.workStatus || 'IN_PROGRESS',
+                              workNotes: item.workNotes || ''
+                            });
+                            setShowWorkLogModal(true);
+                          }}
+                          className="flex-1 py-2 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl cursor-pointer"
+                        >
+                          Log / Complete Days
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
                             setFinishData(prev => ({
                               ...prev,
@@ -767,17 +840,126 @@ export default function MaterialIssuePage() {
                             }));
                             setShowFinishModal(true);
                           }}
-                          className="px-2.5 py-1 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
+                          className="flex-1 py-2 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl cursor-pointer"
                         >
-                          Finish & Depot
+                          Finish &amp; Depot
                         </button>
-                      </td>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-slate-50/75 border-b border-slate-100 text-[10px] font-black uppercase text-slate-400 tracking-wider">
+                      <th className="py-3 px-4">Batch ID / Stock</th>
+                      <th className="py-3 px-4">Target Product &amp; Formula</th>
+                      <th className="py-3 px-4">Current Yield / Qty</th>
+                      <th className="py-3 px-4">Work Start</th>
+                      <th className="py-3 px-4">Days Taken</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Work Notes</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
+                    {filteredWip.map((item) => {
+                      const startDt = new Date(item.workStartDate || item.createdAt || item.inwardTime || Date.now());
+                      const elapsedDays = Math.max(1, Math.ceil((Date.now() - startDt.getTime()) / 86400000));
+                      const displayDays = item.daysTaken > 0 ? item.daysTaken : elapsedDays;
+                      const isCompleted = item.workStatus === 'COMPLETED';
+                      return (
+                      <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
+                        <td className="py-3 px-4">
+                          <span className="font-mono font-bold text-slate-900 block">{item.batchId}</span>
+                          <span className="text-[10px] text-slate-400">{item.stockId}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-bold text-slate-800">{item.itemName}</p>
+                          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                            <span className="text-[10px] text-rose-600 font-semibold">{item.category}</span>
+                            {(item.formulaCode || item.formulaName) && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] font-bold">
+                                Formula: {item.formulaCode || item.formulaName}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="font-black text-slate-800 text-sm">{item.quantity}</span>{' '}
+                          <span className="text-[10px] text-slate-500 font-bold">{item.unit || 'Units'}</span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 text-[11px] whitespace-nowrap">
+                          {startDt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                          {item.workersCount > 0 && (
+                            <span className="block text-[10px] text-slate-400">{item.workersCount} workers</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-md font-bold text-[10px] whitespace-nowrap ${
+                            item.daysTaken > 0 ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700'
+                          }`}>
+                            {displayDays} {displayDays === 1 ? 'Day' : 'Days'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] uppercase border ${
+                            isCompleted
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}>
+                            {isCompleted ? 'Completed' : (item.status || 'In Production')}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-400 text-[11px] max-w-xs truncate">
+                          {item.workNotes || item.notes || 'Normal production processing'}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWorkLogItem(item);
+                              setWorkLogForm({
+                                formulaCode: item.formulaCode || '',
+                                formulaName: item.formulaName || item.itemName?.replace(/\s*\(.*\)/, '') || '',
+                                workStartDate: new Date(item.workStartDate || item.createdAt || Date.now()).toISOString().split('T')[0],
+                                actualCompletionDate: item.actualCompletionDate ? new Date(item.actualCompletionDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                                daysTaken: String(displayDays),
+                                workersCount: item.workersCount ? String(item.workersCount) : '',
+                                workStatus: item.workStatus || 'IN_PROGRESS',
+                                workNotes: item.workNotes || ''
+                              });
+                              setShowWorkLogModal(true);
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg transition-colors cursor-pointer"
+                          >
+                            Log Days
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFinishData(prev => ({
+                                ...prev,
+                                itemName: item.itemName.replace(/\s*\(.*\)/, '').trim(),
+                                notes: `Completed from ${item.batchId}`
+                              }));
+                              setShowFinishModal(true);
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
+                          >
+                            Finish & Depot
+                          </button>
+                        </td>
+                      </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -1025,6 +1207,51 @@ export default function MaterialIssuePage() {
               </div>
 
               {/* Notes */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-indigo-50/60 border border-indigo-100 rounded-xl p-3">
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Formula Code</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. RND-004"
+                    value={issueData.formulaCode}
+                    onChange={(e) => setIssueData(prev => ({ ...prev, formulaCode: e.target.value }))}
+                    className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 font-semibold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Work Start Date</label>
+                  <input
+                    type="date"
+                    value={issueData.workStartDate}
+                    onChange={(e) => setIssueData(prev => ({ ...prev, workStartDate: e.target.value }))}
+                    className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 font-semibold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Planned / Days</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    placeholder="1"
+                    value={issueData.daysTaken}
+                    onChange={(e) => setIssueData(prev => ({ ...prev, daysTaken: e.target.value }))}
+                    className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 font-semibold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Workers</label>
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="e.g. 4"
+                    value={issueData.workersCount}
+                    onChange={(e) => setIssueData(prev => ({ ...prev, workersCount: e.target.value }))}
+                    className="w-full p-2 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500 font-semibold text-slate-800"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-slate-600 font-bold mb-1">Production Notes & Instructions</label>
                 <textarea
@@ -1278,6 +1505,72 @@ export default function MaterialIssuePage() {
                           <option value="Liters">Liters</option>
                         </select>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Formula Taken & Days Taken for Work (S.No 33) */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200/70">
+                    <div>
+                      <label className="block text-slate-600 font-bold text-xs mb-1">
+                        Formula Code
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. RND-001"
+                        value={wizardFormulaCode}
+                        onChange={(e) => setWizardFormulaCode(e.target.value)}
+                        className="w-full p-2.5 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl focus:outline-none font-bold text-slate-800 text-xs shadow-2xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-600 font-bold text-xs mb-1">
+                        Work Start Date
+                      </label>
+                      <input
+                        type="date"
+                        value={wizardStartDate}
+                        onChange={(e) => setWizardStartDate(e.target.value)}
+                        className="w-full p-2.5 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl focus:outline-none font-bold text-slate-800 text-xs shadow-2xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-600 font-bold text-xs mb-1">
+                        Days Taken / Planned
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        placeholder="e.g. 2"
+                        value={wizardDaysTaken}
+                        onChange={(e) => setWizardDaysTaken(e.target.value)}
+                        className="w-full p-2.5 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl focus:outline-none font-bold text-slate-800 text-xs shadow-2xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-600 font-bold text-xs mb-1">
+                        Workers Assigned
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="e.g. 5"
+                        value={wizardWorkersCount}
+                        onChange={(e) => setWizardWorkersCount(e.target.value)}
+                        className="w-full p-2.5 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl focus:outline-none font-bold text-slate-800 text-xs shadow-2xs"
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-4">
+                      <label className="block text-slate-600 font-bold text-xs mb-1">
+                        Work Shift / Formula Notes
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Optional shift details, machine notes, or formula version..."
+                        value={wizardWorkNotes}
+                        onChange={(e) => setWizardWorkNotes(e.target.value)}
+                        className="w-full p-2.5 bg-white border border-slate-200 focus:border-indigo-500 rounded-xl focus:outline-none text-slate-700 text-xs shadow-2xs"
+                      />
                     </div>
                   </div>
                 </div>
@@ -1653,6 +1946,178 @@ export default function MaterialIssuePage() {
               )}
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* WORK LOG / DAYS TAKEN COMPLETION MODAL (S.No 33) */}
+      {showWorkLogModal && workLogItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white max-w-lg w-full rounded-2xl shadow-xl overflow-hidden animate-zoom-in my-8">
+            <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-indigo-50">
+              <div className="flex items-center space-x-2">
+                <Clock className="w-5 h-5 text-indigo-600" />
+                <div>
+                  <h3 className="font-black text-slate-800 text-sm uppercase tracking-wide">
+                    Formula &amp; Work Duration Log
+                  </h3>
+                  <p className="text-[11px] text-indigo-700 font-semibold">
+                    {workLogItem.batchId} — {workLogItem.itemName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWorkLogModal(false)}
+                className="text-slate-400 hover:text-slate-600 font-bold p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setWorkLogSaving(true);
+                try {
+                  const res = await axios.patch(`/inventory/company/wip/${workLogItem.id || workLogItem._id}/work-log`, {
+                    formulaCode: workLogForm.formulaCode,
+                    formulaName: workLogForm.formulaName,
+                    workStartDate: workLogForm.workStartDate || undefined,
+                    actualCompletionDate: workLogForm.workStatus === 'COMPLETED' ? (workLogForm.actualCompletionDate || new Date().toISOString()) : undefined,
+                    daysTaken: workLogForm.daysTaken !== '' ? Number(workLogForm.daysTaken) : 0,
+                    workersCount: workLogForm.workersCount !== '' ? Number(workLogForm.workersCount) : 0,
+                    workStatus: workLogForm.workStatus,
+                    workNotes: workLogForm.workNotes
+                  });
+                  if (res.data?.success) {
+                    setMessage({ text: 'Formula & work days updated successfully!', type: 'success' });
+                    setShowWorkLogModal(false);
+                    fetchData();
+                  }
+                } catch (err) {
+                  setMessage({ text: err.response?.data?.message || 'Failed to update work log', type: 'error' });
+                } finally {
+                  setWorkLogSaving(false);
+                }
+              }}
+              className="p-5 space-y-4 text-xs"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Formula Code Taken</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. RND-004"
+                    value={workLogForm.formulaCode}
+                    onChange={(e) => setWorkLogForm(prev => ({ ...prev, formulaCode: e.target.value }))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 font-bold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Formula / Product Name</label>
+                  <input
+                    type="text"
+                    value={workLogForm.formulaName}
+                    onChange={(e) => setWorkLogForm(prev => ({ ...prev, formulaName: e.target.value }))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 font-bold text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Work Start Date</label>
+                  <input
+                    type="date"
+                    value={workLogForm.workStartDate}
+                    onChange={(e) => setWorkLogForm(prev => ({ ...prev, workStartDate: e.target.value }))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 font-semibold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Actual Completion Date</label>
+                  <input
+                    type="date"
+                    value={workLogForm.actualCompletionDate}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      let autoDays = workLogForm.daysTaken;
+                      if (val && workLogForm.workStartDate) {
+                        const diff = Math.max(1, Math.ceil((new Date(val).getTime() - new Date(workLogForm.workStartDate).getTime()) / 86400000));
+                        autoDays = String(diff);
+                      }
+                      setWorkLogForm(prev => ({ ...prev, actualCompletionDate: val, daysTaken: autoDays }));
+                    }}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 font-semibold text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Days Taken *</label>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    step="0.5"
+                    value={workLogForm.daysTaken}
+                    onChange={(e) => setWorkLogForm(prev => ({ ...prev, daysTaken: e.target.value }))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 font-black text-indigo-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Workers Count</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={workLogForm.workersCount}
+                    onChange={(e) => setWorkLogForm(prev => ({ ...prev, workersCount: e.target.value }))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 font-bold text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-600 font-bold mb-1">Work Status</label>
+                  <select
+                    value={workLogForm.workStatus}
+                    onChange={(e) => setWorkLogForm(prev => ({ ...prev, workStatus: e.target.value }))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 font-bold text-slate-800 cursor-pointer"
+                  >
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="COMPLETED">Completed</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-600 font-bold mb-1">Work Remarks</label>
+                <textarea
+                  rows="2"
+                  placeholder="Shift observations, drying hours, delays..."
+                  value={workLogForm.workNotes}
+                  onChange={(e) => setWorkLogForm(prev => ({ ...prev, workNotes: e.target.value }))}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-700"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex space-x-3">
+                <button
+                  type="button"
+                  onClick={() => setShowWorkLogModal(false)}
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2.5 rounded-xl text-center cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={workLogSaving}
+                  className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl shadow-lg shadow-indigo-200 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {workLogSaving ? 'Saving...' : 'Save Work Log'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
