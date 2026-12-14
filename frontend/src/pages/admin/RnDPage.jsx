@@ -90,7 +90,7 @@ export default function RnDPage() {
     try {
       const [rndRes, rawRes, prodRes, catRes] = await Promise.all([
         axios.get('/rnd'),
-        axios.get('/raw-materials').catch(() => ({ data: { data: [] } })),
+        axios.get('/raw-materials/items').catch(() => ({ data: { data: [] } })),
         axios.get('/products', { params: { limit: 250 } }).catch(() => ({ data: { data: [] } })),
         axios.get('/products/categories').catch(() => ({ data: { data: [] } }))
       ]);

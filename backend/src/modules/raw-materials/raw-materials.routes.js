@@ -50,6 +50,7 @@ router.delete('/categories/:id/subcategories/:subName', requireRole('ADMIN', 'B2
 // ─────────────────────────────────────────────
 // PRODUCT / RAW MATERIAL ITEM ROUTES
 // ─────────────────────────────────────────────
+router.get('/', rawMaterialsController.getItems);
 router.get('/items', rawMaterialsController.getItems);
 router.get('/items/:id', rawMaterialsController.getItemById);
 router.post('/items', requireRole('ADMIN', 'B2B_MANAGER'), rawMaterialsController.createItem);
