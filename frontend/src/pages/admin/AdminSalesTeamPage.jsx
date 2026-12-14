@@ -19,8 +19,10 @@ export default function AdminSalesTeamPage() {
   const [editingUserId, setEditingUserId] = useState(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [isActive, setIsActive] = useState(true);
   const [designation, setDesignation] = useState('Field Sales Executive');
   const [employeeCode, setEmployeeCode] = useState('');
   const [assignedZones, setAssignedZones] = useState('Chennai North, Chennai South');
@@ -75,8 +77,10 @@ export default function AdminSalesTeamPage() {
     setEditingUserId(null);
     setName('');
     setEmail('');
+    setUsername('');
     setPhone('');
     setPassword('');
+    setIsActive(true);
     setDesignation('Field Sales Executive');
     setEmployeeCode('SALES-' + Math.floor(100 + Math.random() * 900));
     setAssignedZones('Chennai North, Chennai Central');
@@ -90,8 +94,10 @@ export default function AdminSalesTeamPage() {
     setEditingUserId(item.user._id);
     setName(item.user.name);
     setEmail(item.user.email);
+    setUsername(item.user.username || '');
     setPhone(item.user.phone || '');
     setPassword('');
+    setIsActive(item.user.isActive !== false);
     setDesignation(item.profile?.designation || 'Field Sales Executive');
     setEmployeeCode(item.profile?.employeeCode || '');
     setAssignedZones(item.profile?.assignedZones?.join(', ') || 'Chennai');
@@ -111,6 +117,9 @@ export default function AdminSalesTeamPage() {
         await axios.put(`/field-sales/admin/team/${editingUserId}`, {
           name,
           phone,
+          username: username || undefined,
+          ...(password.trim() ? { password: password.trim() } : {}),
+          isActive,
           designation,
           employeeCode,
           assignedZones: zonesArray,
@@ -118,11 +127,12 @@ export default function AdminSalesTeamPage() {
           dailyVisitsTarget: parseInt(dailyVisitsTarget),
           activeBeatRoute
         });
-        alert('Salesperson updated successfully');
+        alert('Sales executive updated successfully');
       } else {
         await axios.post('/field-sales/admin/team', {
           name,
           email,
+          username: username || undefined,
           phone,
           password,
           designation,
@@ -132,7 +142,7 @@ export default function AdminSalesTeamPage() {
           dailyVisitsTarget: parseInt(dailyVisitsTarget),
           activeBeatRoute
         });
-        alert('New salesperson account created successfully');
+        alert('New Sales User ID created successfully');
       }
       setModalOpen(false);
       fetchTeam();
@@ -231,6 +241,12 @@ export default function AdminSalesTeamPage() {
               </div>
 
               <div className="space-y-1.5 text-xs text-slate-600 pt-2 border-t border-slate-100">
+                {item.user.username && (
+                  <p className="flex items-center gap-2 font-mono text-[11px] text-indigo-700 font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span>User ID: {item.user.username}</span>
+                  </p>
+                )}
                 <p className="flex items-center gap-2">
                   <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span className="truncate">{item.user.email}</span>
@@ -1276,10 +1292,10 @@ export default function AdminSalesTeamPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 uppercase mb-1">Email ID *</label>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">Email ID {!username ? '*' : '(Optional)'}</label>
                   <input
                     type="email"
-                    required
+                    required={!username}
                     disabled={!!editingUserId}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -1287,6 +1303,19 @@ export default function AdminSalesTeamPage() {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-rose-500 disabled:opacity-50"
                   />
                 </div>
+                <div>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">Login User ID</label>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g. sales002"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-rose-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">Phone Number</label>
                   <input
@@ -1297,20 +1326,31 @@ export default function AdminSalesTeamPage() {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-rose-500"
                   />
                 </div>
-              </div>
-
-              {!editingUserId && (
                 <div>
-                  <label className="block font-bold text-slate-700 uppercase mb-1">Login Password *</label>
+                  <label className="block font-bold text-slate-700 uppercase mb-1">
+                    {editingUserId ? 'Reset Password (Optional)' : 'Login Password *'}
+                  </label>
                   <input
                     type="password"
-                    required
+                    required={!editingUserId}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder={editingUserId ? 'Leave blank to keep existing' : '••••••••'}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-rose-500"
                   />
                 </div>
+              </div>
+
+              {editingUserId && (
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isActive}
+                    onChange={(e) => setIsActive(e.target.checked)}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Account Active (Can sign in, take deliveries &amp; access field sales)</span>
+                </label>
               )}
 
               <div className="grid grid-cols-2 gap-3">

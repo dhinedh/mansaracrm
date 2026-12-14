@@ -6,7 +6,8 @@ import {
   Home, MapPin, ShoppingBag, Package, IndianRupee, Clock, 
   Menu, X, LogOut, User, CheckCircle2, AlertCircle, Wifi, 
   WifiOff, RefreshCw, ChevronRight, ChevronDown, FileText, BarChart3, HelpCircle,
-  TrendingUp, Award, Tag, Smartphone, Receipt, ShieldAlert, Calendar, Navigation, Search
+  TrendingUp, Award, Tag, Smartphone, Receipt, ShieldAlert, Calendar, Navigation, Search,
+  Truck, RotateCcw, Bell
 } from 'lucide-react';
 
 export default function SalespersonLayout() {
@@ -18,6 +19,8 @@ export default function SalespersonLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [pendingDispatchCount, setPendingDispatchCount] = useState(0);
   const [checkingLogout, setCheckingLogout] = useState(false);
   const [blockedLogoutModalOpen, setBlockedLogoutModalOpen] = useState(false);
   const [activeCheckInVisit, setActiveCheckInVisit] = useState(null);
@@ -61,8 +64,27 @@ export default function SalespersonLayout() {
       }
     };
 
+    const checkLiveAlerts = async () => {
+      if (!navigator.onLine) return;
+      try {
+        const [notifRes, dspRes] = await Promise.all([
+          axios.get('/notifications').catch(() => ({ data: { data: [] } })),
+          axios.get('/dispatches').catch(() => ({ data: { data: [] } }))
+        ]);
+        const notifs = notifRes.data?.data || [];
+        setUnreadNotifCount(notifs.filter(n => !n.isRead).length);
+        const dsps = dspRes.data?.data || [];
+        const activeCount = dsps.filter(d => !['DELIVERED', 'RECONCILED', 'CANCELLED'].includes(d.status)).length;
+        setPendingDispatchCount(activeCount);
+      } catch (_) {}
+    };
+
     checkOfflineQueue();
-    const interval = setInterval(checkOfflineQueue, 10000);
+    checkLiveAlerts();
+    const interval = setInterval(() => {
+      checkOfflineQueue();
+      checkLiveAlerts();
+    }, 15000);
 
     return () => {
       window.removeEventListener('online', handleOnline);
@@ -243,8 +265,9 @@ export default function SalespersonLayout() {
       ]
     },
     {
-      title: 'C. Orders & Quotations',
+      title: 'C. Orders, Dispatch & Delivery',
       items: [
+        { name: 'Deliveries & Dispatches', path: '/sales/dispatches', icon: Truck, badge: pendingDispatchCount > 0 ? String(pendingDispatchCount) : undefined },
         { name: 'Sales Orders', path: '/sales/orders', icon: ShoppingBag, badge: 'New' },
         {
           name: 'Quotations',
@@ -256,6 +279,8 @@ export default function SalespersonLayout() {
             { name: 'Approved Quotations', path: '/sales/quotations?status=APPROVED' },
           ]
         },
+        { name: 'Stock Returns (Delivery)', path: '/sales/returns', icon: RotateCcw },
+        { name: 'Delivery History', path: '/sales/delivery-history', icon: CheckCircle2 },
         { name: 'Order Tracking', path: '/sales/tracking', icon: Clock },
         { name: 'Returns & Amendments', path: '/sales/amendments', icon: AlertCircle },
       ]
@@ -263,6 +288,7 @@ export default function SalespersonLayout() {
     {
       title: 'D. Collections & Follow-Ups',
       items: [
+        { name: 'Notifications & Alerts', path: '/sales/notifications', icon: Bell, badge: unreadNotifCount > 0 ? String(unreadNotifCount) : undefined },
         { name: 'Payment Collections', path: '/sales/collections', icon: IndianRupee },
         { name: 'Follow-Up Tasks', path: '/sales/follow-ups', icon: Clock },
         { name: 'Daily Activity (DAR)', path: '/sales/dar', icon: FileText, badge: 'Report' },
@@ -320,14 +346,29 @@ export default function SalespersonLayout() {
                 <h2 className="text-xs font-semibold text-slate-700 truncate max-w-[130px]">{user?.name || 'Sales Officer'}</h2>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/sales/profile')}
-              className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:border-amber-400 transition-all cursor-pointer"
-              title="Profile & Settings"
-            >
-              <User className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => navigate('/sales/notifications')}
+                className="relative w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:border-amber-400 transition-all cursor-pointer"
+                title="Notifications & Invoice Alerts"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                {unreadNotifCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-[9px] font-black min-w-[14px] h-[14px] px-0.5 rounded-full flex items-center justify-center">
+                    {unreadNotifCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/sales/profile')}
+                className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:border-amber-400 transition-all cursor-pointer"
+                title="Profile & Settings"
+              >
+                <User className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {/* Desktop Sidebar Search */}
@@ -533,9 +574,9 @@ export default function SalespersonLayout() {
         >
           <div className={`p-1 rounded-lg transition-colors relative ${mobileMenuOpen ? 'bg-amber-50 text-amber-600' : ''}`}>
             <Menu className="w-5 h-5" />
-            {pendingSyncCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-amber-600 text-white text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center">
-                {pendingSyncCount}
+            {(pendingSyncCount + unreadNotifCount + pendingDispatchCount) > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 bg-rose-600 text-white text-[8px] font-black min-w-[14px] h-3.5 px-0.5 rounded-full flex items-center justify-center">
+                {pendingSyncCount + unreadNotifCount + pendingDispatchCount}
               </span>
             )}
           </div>
@@ -667,6 +708,11 @@ export default function SalespersonLayout() {
                           <div className="flex items-center gap-3">
                             <Icon className="w-4 h-4" />
                             <span>{item.name}</span>
+                            {item.badge && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full font-black bg-amber-100 text-amber-800">
+                                {item.badge}
+                              </span>
+                            )}
                           </div>
                           <ChevronRight className="w-4 h-4 opacity-50" />
                         </button>

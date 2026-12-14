@@ -131,7 +131,7 @@ const getSalesMarketingMenuItems = (licensing, counts = {}) => {
   });
 
   const b2bBadge = (counts.requests || 0) + (counts.dispatches || 0);
-  const fieldBadge = counts.approvals || 0;
+  const fieldBadge = (counts.approvals || 0) + (counts.dispatches || 0);
 
   return [
     {
@@ -141,8 +141,7 @@ const getSalesMarketingMenuItems = (licensing, counts = {}) => {
       allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'],
       subItems: [
         { name: 'Order Requests', path: '/admin/requests', icon: FileText, badge: counts.requests || 0 },
-        { name: 'Dispatch Management', path: '/admin/dispatches', icon: Truck, badge: counts.dispatches || 0 },
-        { name: 'Delivery Persons', path: '/admin/delivery-persons', icon: Users },
+        { name: 'Dispatches & Delivery', path: '/admin/dispatches', icon: Truck, badge: counts.dispatches || 0 },
         { name: 'Zone Map', path: '/admin/zone-map', icon: MapPin },
       ]
     },
@@ -151,7 +150,10 @@ const getSalesMarketingMenuItems = (licensing, counts = {}) => {
       icon: Store,
       badge: fieldBadge,
       allowedStaffRoles: ['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER'],
-      subItems: fieldSubItems
+      subItems: [
+        { name: 'Dispatches & Delivery', path: '/admin/dispatches', icon: Truck, badge: counts.dispatches || 0, allowedStaffRoles: ['ADMIN', 'B2B_MANAGER'] },
+        ...fieldSubItems
+      ]
     }
   ];
 };

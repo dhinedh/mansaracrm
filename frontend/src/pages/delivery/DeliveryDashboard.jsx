@@ -18,12 +18,17 @@ import { useAuthStore } from '../../store/authStore';
 export default function DeliveryDashboard() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const isSales = user?.role === 'SALESPERSON';
+  const basePath = isSales ? '/sales' : '/delivery';
+  const historyPath = isSales ? '/sales/delivery-history' : '/delivery/history';
   const [dispatches, setDispatches] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [returnsList, setReturnsList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [dateFilter, setDateFilter] = useState('');
+  const [claimingId, setClaimingId] = useState('');
+  const [toast, setToast] = useState('');
 
   useEffect(() => {
     fetchOverview();
@@ -45,25 +50,51 @@ export default function DeliveryDashboard() {
     }
   };
 
+  const myUid = String(user?.id || user?._id || '');
+
+  const handleClaimDispatch = async (dspId, dispatchNo) => {
+    setClaimingId(dspId);
+    setToast('');
+    try {
+      const res = await axios.post(`/dispatches/${dspId}/claim`);
+      setToast(res.data?.message || `Claimed ${dispatchNo} successfully!`);
+      await fetchOverview();
+    } catch (err) {
+      setToast(err.response?.data?.message || 'Could not claim dispatch');
+    } finally {
+      setClaimingId('');
+    }
+  };
+
   const todayStr = new Date().toISOString().split('T')[0];
 
-  const todaysDeliveries = dispatches.filter(d => {
+  const unclaimedDispatches = dispatches.filter(d => d.status === 'PENDING_ASSIGNMENT' && !d.assignedEmployeeId);
+  const myDispatches = isSales
+    ? dispatches.filter(d => {
+        const empId = String(d.assignedEmployeeId?._id || d.assignedEmployeeId || '');
+        const spId = String(d.salespersonId?._id || d.salespersonId || '');
+        return empId === myUid || (!d.assignedEmployeeId && spId === myUid && d.status !== 'PENDING_ASSIGNMENT');
+      })
+    : dispatches;
+
+  const todaysDeliveries = myDispatches.filter(d => {
     const sched = d.scheduledDeliveryDate ? new Date(d.scheduledDeliveryDate).toISOString().split('T')[0] : '';
     return sched === todayStr && !['DELIVERED', 'RECONCILED', 'CANCELLED'].includes(d.status);
   });
 
-  const upcomingDeliveries = dispatches.filter(d => {
+  const upcomingDeliveries = myDispatches.filter(d => {
     const sched = d.scheduledDeliveryDate ? new Date(d.scheduledDeliveryDate).toISOString().split('T')[0] : '';
     return sched > todayStr && !['DELIVERED', 'RECONCILED', 'CANCELLED'].includes(d.status);
   });
 
-  const newDispatches = dispatches.filter(d => d.status === 'ASSIGNED');
-  const pendingPickup = dispatches.filter(d => ['ASSIGNED', 'STOCK_ALLOCATED', 'STOCK_CONFIRMED'].includes(d.status));
-  const outForDelivery = dispatches.filter(d => d.status === 'OUT_FOR_DELIVERY');
-  const completedDeliveries = dispatches.filter(d => ['DELIVERED', 'RECONCILED'].includes(d.status));
+  const newDispatches = myDispatches.filter(d => d.status === 'ASSIGNED');
+  const pendingPickup = myDispatches.filter(d => ['ASSIGNED', 'STOCK_ALLOCATED', 'STOCK_CONFIRMED'].includes(d.status));
+  const outForDelivery = myDispatches.filter(d => d.status === 'OUT_FOR_DELIVERY');
+  const completedDeliveries = myDispatches.filter(d => ['DELIVERED', 'RECONCILED'].includes(d.status));
   const pendingReturns = returnsList.filter(r => r.status === 'PENDING' || r.verificationStatus === 'PENDING_INSPECTION');
 
-  const filteredDispatches = dispatches.filter(d => {
+  const sourceList = statusFilter === 'PENDING_ASSIGNMENT' ? unclaimedDispatches : myDispatches;
+  const filteredDispatches = sourceList.filter(d => {
     if (statusFilter !== 'ALL' && d.status !== statusFilter) return false;
     if (dateFilter) {
       const sched = d.scheduledDeliveryDate ? new Date(d.scheduledDeliveryDate).toISOString().split('T')[0] : '';
@@ -85,13 +116,13 @@ export default function DeliveryDashboard() {
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex items-center justify-between gap-3">
         <div>
           <span className="text-[10px] font-black uppercase tracking-wider text-rose-600">
-            Employee ID: {user?.employeeId || 'DELIVERY'}
+            {user?.employeeId || (isSales ? 'SALES EXECUTIVE' : 'DELIVERY')}
           </span>
           <h1 className="text-base sm:text-lg font-black text-slate-900">
-            Hello, {user?.name || 'Delivery Partner'}
+            {isSales ? `Deliveries & Dispatches — ${user?.name || 'Sales Officer'}` : `Hello, ${user?.name || 'Delivery Partner'}`}
           </h1>
           <p className="text-[11px] text-slate-500">
-            {newDispatches.length} new • {upcomingDeliveries.length} upcoming • {pendingReturns.length} pending returns
+            {isSales ? `${unclaimedDispatches.length} open to claim • ` : ''}{newDispatches.length} new • {upcomingDeliveries.length} upcoming • {pendingReturns.length} pending returns
           </p>
         </div>
         <button
@@ -102,6 +133,57 @@ export default function DeliveryDashboard() {
           Refresh
         </button>
       </div>
+
+      {toast && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+          {toast}
+        </div>
+      )}
+
+      {/* Open Invoice Dispatches Available to Claim (Sales Executives) */}
+      {isSales && unclaimedDispatches.length > 0 && (
+        <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+              <Bell className="w-4 h-4 text-amber-600" />
+              <span>Open Invoices Ready to Claim ({unclaimedDispatches.length})</span>
+            </h2>
+            <span className="text-[10px] font-bold text-amber-800">Any executive can take delivery</span>
+          </div>
+          <div className="space-y-2">
+            {unclaimedDispatches.map((dsp) => (
+              <div key={dsp.id || dsp._id} className="bg-white border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-xs font-black text-rose-600">{dsp.dispatchNo}</span>
+                    <span className="font-mono text-[10px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">Inv: {dsp.invoiceNo}</span>
+                    <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">{dsp.totalCartons || 0} CTN</span>
+                  </div>
+                  <p className="font-bold text-slate-900 text-xs sm:text-sm truncate mt-0.5">{dsp.shopName || dsp.customerName}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{dsp.deliveryAddress || 'Address on invoice'}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={claimingId === (dsp.id || dsp._id)}
+                    onClick={() => handleClaimDispatch(dsp.id || dsp._id, dsp.dispatchNo)}
+                    className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {claimingId === (dsp.id || dsp._id) ? 'Claiming...' : 'Take Responsibility'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`${basePath}/dispatches/${dsp.id || dsp._id}`)}
+                    className="px-3 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs cursor-pointer"
+                  >
+                    View
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 4 Single-Row KPI Square Tiles */}
       <div className="grid grid-cols-4 gap-2 sm:gap-4">
@@ -131,7 +213,8 @@ export default function DeliveryDashboard() {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700"
         >
-          <option value="ALL">All Assigned ({dispatches.length})</option>
+          <option value="ALL">All Assigned ({myDispatches.length})</option>
+          {isSales && <option value="PENDING_ASSIGNMENT">Open to Claim ({unclaimedDispatches.length})</option>}
           <option value="ASSIGNED">Pending Pickup / New ({newDispatches.length})</option>
           <option value="STOCK_ALLOCATED">Stock Allocated</option>
           <option value="STOCK_CONFIRMED">Stock Confirmed</option>
@@ -162,7 +245,7 @@ export default function DeliveryDashboard() {
             <Truck className="w-4 h-4 text-rose-600" />
             <span>Assigned Dispatches</span>
           </h2>
-          <Link to="/delivery/history" className="text-[11px] font-bold text-rose-600 inline-flex items-center gap-1">
+          <Link to={historyPath} className="text-[11px] font-bold text-rose-600 inline-flex items-center gap-1">
             <History className="w-3.5 h-3.5" />
             <span>History</span>
           </Link>
@@ -181,7 +264,7 @@ export default function DeliveryDashboard() {
               <button
                 key={dsp.id || dsp._id}
                 type="button"
-                onClick={() => navigate(`/delivery/dispatches/${dsp.id || dsp._id}`)}
+                onClick={() => navigate(`${basePath}/dispatches/${dsp.id || dsp._id}`)}
                 className="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-rose-300 bg-slate-50/50 space-y-2 cursor-pointer transition-all"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -215,7 +298,7 @@ export default function DeliveryDashboard() {
             <h3 className="text-xs font-black uppercase text-slate-800 flex items-center gap-1.5">
               <Bell className="w-3.5 h-3.5 text-rose-600" /> Alerts
             </h3>
-            <Link to="/delivery/notifications" className="text-[11px] font-bold text-rose-600">View All</Link>
+            <Link to={`${basePath}/notifications`} className="text-[11px] font-bold text-rose-600">View All</Link>
           </div>
           {notifications.length === 0 ? (
             <p className="text-[11px] text-slate-400 italic py-2">No recent alerts.</p>
@@ -234,7 +317,7 @@ export default function DeliveryDashboard() {
             <h3 className="text-xs font-black uppercase text-slate-800 flex items-center gap-1.5">
               <RotateCcw className="w-3.5 h-3.5 text-amber-600" /> Pending Returns ({pendingReturns.length})
             </h3>
-            <Link to="/delivery/returns" className="text-[11px] font-bold text-rose-600">Open Returns</Link>
+            <Link to={`${basePath}/returns`} className="text-[11px] font-bold text-rose-600">Open Returns</Link>
           </div>
           {pendingReturns.length === 0 ? (
             <p className="text-[11px] text-slate-400 italic py-2">No pending stock returns.</p>

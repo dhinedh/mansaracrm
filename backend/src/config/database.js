@@ -777,7 +777,7 @@ InvoiceItemSchema.virtual('product', {
 // Notification
 const NotificationSchema = new Schema({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  type: { type: String, enum: ['STOCK_TRANSFER', 'INVOICE_GENERATED', 'DELIVERY_UPDATE', 'ACCOUNT_UPDATE', 'SYSTEM', 'FIELD_SALES', 'ORDER_REQUEST', 'DISPATCH_ASSIGNED', 'DELIVERY_DATE_CHANGED', 'STOCK_CONFIRMED', 'STOCK_TAKEN', 'DELIVERY_COMPLETED', 'RETURN_SUBMITTED', 'STOCK_SHORTAGE', 'DISPATCH_REASSIGNED'], required: true },
+  type: { type: String, enum: ['STOCK_TRANSFER', 'INVOICE_GENERATED', 'DELIVERY_UPDATE', 'ACCOUNT_UPDATE', 'SYSTEM', 'FIELD_SALES', 'ORDER_REQUEST', 'DISPATCH_ASSIGNED', 'DISPATCH_AVAILABLE', 'DISPATCH_CLAIMED', 'UNCLAIMED_DISPATCH', 'DELIVERY_DATE_CHANGED', 'STOCK_CONFIRMED', 'STOCK_TAKEN', 'DELIVERY_COMPLETED', 'RETURN_SUBMITTED', 'STOCK_SHORTAGE', 'DISPATCH_REASSIGNED'], required: true },
   title: { type: String, required: true },
   message: { type: String, required: true },
   isRead: { type: Boolean, default: false },
@@ -2121,8 +2121,11 @@ const DispatchOrderSchema = new Schema({
   gpsLng: { type: Number, default: null },
   salespersonId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
   assignedEmployeeId: { type: Schema.Types.ObjectId, ref: 'User', index: true, default: null },
+  claimedByRole: { type: String, default: '' },
   assignedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   assignedAt: { type: Date },
+  salesBroadcastSentAt: { type: Date },
+  unclaimedAlertSentAt: { type: Date },
   orderDate: { type: Date, default: Date.now },
   originalDeliveryDate: { type: Date },
   scheduledDeliveryDate: { type: Date, index: true },

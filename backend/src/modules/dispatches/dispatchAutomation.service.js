@@ -77,6 +77,70 @@ const getActiveAdminIds = async () => {
   return admins.map(a => String(a._id));
 };
 
+const getActiveSalespersonIds = async () => {
+  const User = mongoose.model('User');
+  const reps = await User.find({ role: 'SALESPERSON', isActive: { $ne: false } }).select('_id').lean();
+  return reps.map(r => String(r._id));
+};
+
+const getDispatchActionUrl = (role, dispatchId) => {
+  const r = String(role || '').toUpperCase();
+  if (r === 'SALESPERSON') return `/sales/dispatches/${dispatchId}`;
+  if (r === 'ADMIN') return `/admin/dispatches/${dispatchId}`;
+  return `/delivery/dispatches/${dispatchId}`;
+};
+
+const checkAndNotifyUnclaimedDispatches = async ({ maxAgeMinutes } = {}) => {
+  const DispatchOrder = mongoose.model('DispatchOrder');
+  const envMins = Number(process.env.UNCLAIMED_DISPATCH_ALERT_MINUTES);
+  const thresholdMins = maxAgeMinutes !== undefined && maxAgeMinutes !== null
+    ? Math.max(0, Number(maxAgeMinutes))
+    : (Number.isFinite(envMins) && envMins >= 0 ? envMins : 60);
+
+  const cutoff = new Date(Date.now() - thresholdMins * 60 * 1000);
+  const candidates = await DispatchOrder.find({
+    status: 'PENDING_ASSIGNMENT',
+    assignedEmployeeId: null,
+    unclaimedAlertSentAt: null,
+    createdAt: { $lte: cutoff }
+  }).lean();
+
+  if (!candidates || candidates.length === 0) {
+    return { alertsSent: 0, dispatches: [] };
+  }
+
+  const adminIds = await getActiveAdminIds();
+  const alerted = [];
+  const now = new Date();
+
+  for (const d of candidates) {
+    const locked = await DispatchOrder.findOneAndUpdate(
+      { _id: d._id, status: 'PENDING_ASSIGNMENT', unclaimedAlertSentAt: null },
+      { $set: { unclaimedAlertSentAt: now } },
+      { new: true }
+    ).lean();
+    if (!locked) continue;
+
+    await notifyUsers({
+      userIds: adminIds,
+      type: 'UNCLAIMED_DISPATCH',
+      title: `UNCLAIMED DELIVERY ALERT — ${locked.dispatchNo}`,
+      message: `No sales executive has taken responsibility for Dispatch ${locked.dispatchNo} (Invoice ${locked.invoiceNo || '-'}, ${locked.shopName || locked.customerName}, ${locked.totalCartons || 0} cartons). Please allocate or reassign delivery.`,
+      metadata: {
+        dispatchId: String(locked._id),
+        dispatchNo: locked.dispatchNo,
+        invoiceId: locked.invoiceId ? String(locked.invoiceId) : '',
+        invoiceNo: locked.invoiceNo || '',
+        actionLabel: 'ALLOCATE DELIVERY',
+        actionUrl: `/admin/dispatches/${locked._id}`
+      }
+    });
+    alerted.push(locked);
+  }
+
+  return { alertsSent: alerted.length, dispatches: alerted };
+};
+
 const recordWorkflowCalendarEvent = async ({
   eventType,
   title,
@@ -301,7 +365,7 @@ const ensureDispatchForInvoice = async (invoiceId, opts = {}) => {
   if (opts.assignedEmployeeId && mongoose.Types.ObjectId.isValid(String(opts.assignedEmployeeId))) {
     assignedEmp = await User.findOne({
       _id: opts.assignedEmployeeId,
-      role: 'DELIVERY_PERSON',
+      role: { $in: ['DELIVERY_PERSON', 'SALESPERSON'] },
       isActive: true
     }).lean();
   }
@@ -343,8 +407,10 @@ const ensureDispatchForInvoice = async (invoiceId, opts = {}) => {
       gpsLng: gpsLng !== null && gpsLng !== undefined && gpsLng !== '' ? Number(gpsLng) : null,
       salespersonId: invoice.salespersonId || undefined,
       assignedEmployeeId: assignedEmp?._id || null,
+      claimedByRole: assignedEmp?.role || '',
       assignedBy: assignedEmp ? (opts.triggerBy || undefined) : undefined,
       assignedAt: assignedEmp ? new Date() : undefined,
+      salesBroadcastSentAt: !assignedEmp ? new Date() : undefined,
       orderDate: invoice.invoiceDate || invoice.createdAt || new Date(),
       originalDeliveryDate: defaultDate,
       scheduledDeliveryDate: defaultDate,
@@ -401,7 +467,8 @@ const ensureDispatchForInvoice = async (invoiceId, opts = {}) => {
     createdBy: opts.triggerBy || null
   });
 
-  // Notifications
+  // Notifications: broadcast new invoice dispatch to ALL active sales users + assigned/admin alerts
+  const allSalesIds = await getActiveSalespersonIds();
   if (assignedEmp) {
     await notifyUsers({
       userIds: [assignedEmp._id],
@@ -414,16 +481,51 @@ const ensureDispatchForInvoice = async (invoiceId, opts = {}) => {
         invoiceId: String(invoice._id),
         invoiceNo: invoice.invoiceNo,
         actionLabel: 'VIEW DISPATCH',
-        actionUrl: `/delivery/dispatches/${dispatchDoc._id}`
+        actionUrl: getDispatchActionUrl(assignedEmp.role, dispatchDoc._id)
       }
     });
+
+    const otherSalesIds = allSalesIds.filter(sid => String(sid) !== String(assignedEmp._id));
+    if (otherSalesIds.length > 0) {
+      await notifyUsers({
+        userIds: otherSalesIds,
+        type: 'INVOICE_GENERATED',
+        title: `Invoice Generated — ${invoice.invoiceNo}`,
+        message: `Invoice ${invoice.invoiceNo} for ${shopName} (${totalCartons} cartons) generated & assigned to ${assignedEmp.name}. Dispatch ${dispatchNo}.`,
+        metadata: {
+          dispatchId: String(dispatchDoc._id),
+          dispatchNo,
+          invoiceId: String(invoice._id),
+          invoiceNo: invoice.invoiceNo,
+          actionLabel: 'VIEW DISPATCH',
+          actionUrl: `/sales/dispatches/${dispatchDoc._id}`
+        }
+      });
+    }
   } else {
+    if (allSalesIds.length > 0) {
+      await notifyUsers({
+        userIds: allSalesIds,
+        type: 'DISPATCH_AVAILABLE',
+        title: `INVOICE GENERATED • DELIVERY AVAILABLE — ${invoice.invoiceNo}`,
+        message: `New invoice ${invoice.invoiceNo} for ${shopName} (${totalCartons} cartons). Open Dispatch ${dispatchNo} to take delivery responsibility & select stock.`,
+        metadata: {
+          dispatchId: String(dispatchDoc._id),
+          dispatchNo,
+          invoiceId: String(invoice._id),
+          invoiceNo: invoice.invoiceNo,
+          actionLabel: 'CLAIM DELIVERY',
+          actionUrl: `/sales/dispatches/${dispatchDoc._id}`
+        }
+      });
+    }
+
     const adminIds = await getActiveAdminIds();
     await notifyUsers({
       userIds: adminIds,
       type: 'SYSTEM',
-      title: 'Dispatch Pending Assignment',
-      message: `Dispatch ${dispatchNo} created for Invoice ${invoice.invoiceNo} (${shopName}, ${totalCartons} cartons). Assign a Delivery Person.`,
+      title: 'Dispatch Pending Sales Claim / Assignment',
+      message: `Dispatch ${dispatchNo} created for Invoice ${invoice.invoiceNo} (${shopName}, ${totalCartons} cartons). All active sales executives notified; awaiting claim or Admin assignment.`,
       metadata: {
         dispatchId: String(dispatchDoc._id),
         dispatchNo,
@@ -442,6 +544,9 @@ module.exports = {
   getNextDispatchNo,
   notifyUsers,
   getActiveAdminIds,
+  getActiveSalespersonIds,
+  getDispatchActionUrl,
+  checkAndNotifyUnclaimedDispatches,
   recordWorkflowCalendarEvent,
   persistOriginalInvoicePdf,
   formatDispatchAssignmentMessage,

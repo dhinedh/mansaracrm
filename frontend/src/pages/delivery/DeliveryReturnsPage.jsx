@@ -3,8 +3,11 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { RotateCcw, ArrowRight } from 'lucide-react';
+import { useAuthStore } from '../../store/authStore';
 
 export default function DeliveryReturnsPage() {
+  const { user } = useAuthStore();
+  const dispatchBasePath = user?.role === 'SALESPERSON' ? '/sales/dispatches' : '/delivery/dispatches';
   const [returnsList, setReturnsList] = useState([]);
   const [dispatches, setDispatches] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +40,7 @@ export default function DeliveryReturnsPage() {
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
           <h3 className="text-[10px] font-black uppercase text-slate-400">Open Dispatch to Submit Return</h3>
           {returnableDispatches.map(d => (
-            <Link key={d._id || d.id} to={`/delivery/dispatches/${d._id || d.id}`} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-rose-300">
+            <Link key={d._id || d.id} to={`${dispatchBasePath}/${d._id || d.id}`} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-rose-300">
               <div>
                 <span className="font-mono font-bold text-rose-600">{d.dispatchNo}</span>
                 <p className="font-bold text-slate-800">{d.shopName || d.customerName}</p>

@@ -3,8 +3,11 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { History, ArrowRight } from 'lucide-react';
+import { useAuthStore } from '../../store/authStore';
 
 export default function DeliveryHistoryPage() {
+  const { user } = useAuthStore();
+  const basePath = user?.role === 'SALESPERSON' ? '/sales' : '/delivery';
   const [dispatches, setDispatches] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -29,7 +32,7 @@ export default function DeliveryHistoryPage() {
           <p className="py-6 text-center text-slate-400 italic">No completed deliveries yet.</p>
         ) : (
           dispatches.map(d => (
-            <Link key={d._id || d.id} to={`/delivery/dispatches/${d._id || d.id}`} className="block p-3.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-rose-300">
+            <Link key={d._id || d.id} to={`${basePath}/dispatches/${d._id || d.id}`} className="block p-3.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-rose-300">
               <div className="flex items-center justify-between">
                 <span className="font-mono font-black text-rose-600">{d.dispatchNo}</span>
                 <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">{d.status}</span>

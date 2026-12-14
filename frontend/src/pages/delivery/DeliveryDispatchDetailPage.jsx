@@ -18,11 +18,15 @@ import {
   AlertTriangle,
   ExternalLink
 } from 'lucide-react';
-import { BACKEND_URL } from '../../store/authStore';
+import { BACKEND_URL, useAuthStore } from '../../store/authStore';
 
 export default function DeliveryDispatchDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const isSales = user?.role === 'SALESPERSON';
+  const basePath = isSales ? '/sales' : '/delivery';
+  const myUserId = String(user?.id || user?._id || '');
 
   const [bundle, setBundle] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -30,6 +34,8 @@ export default function DeliveryDispatchDetailPage() {
   const [message, setMessage] = useState({ text: '', type: '' });
   const [fifoSummary, setFifoSummary] = useState(null);
   const [policy, setPolicy] = useState('FIFO');
+  const [selectionMode, setSelectionMode] = useState('AUTO'); // 'AUTO' | 'MANUAL'
+  const [customLotQtys, setCustomLotQtys] = useState({});
 
   // Change Date Modal
   const [showDateModal, setShowDateModal] = useState(false);
@@ -124,21 +130,60 @@ export default function DeliveryDispatchDetailPage() {
     }
   };
 
+  const handleClaimDispatch = async () => {
+    setBusy(true);
+    setMessage({ text: '', type: '' });
+    try {
+      const res = await axios.post(`/dispatches/${id}/claim`);
+      setMessage({ text: res.data?.message || 'Delivery responsibility claimed! Select stock below.', type: 'success' });
+      await fetchDetails();
+    } catch (err) {
+      setMessage({ text: err.response?.data?.message || 'Could not claim dispatch', type: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleTakeFifo = async () => {
     setBusy(true);
     setMessage({ text: '', type: '' });
     try {
-      const res = await axios.post(`/dispatches/${id}/take-fifo`, { policy });
+      const customAllocations = [];
+      if (selectionMode === 'MANUAL') {
+        const lotsByProd = bundle?.eligibleLotsByProduct || {};
+        for (const [productId, lots] of Object.entries(lotsByProd)) {
+          for (const lot of lots || []) {
+            const qty = Number(customLotQtys[String(lot.companyInventoryId)] || 0);
+            if (qty > 0) {
+              customAllocations.push({
+                productId,
+                companyInventoryId: lot.companyInventoryId,
+                quantity: qty
+              });
+            }
+          }
+        }
+        if (customAllocations.length === 0) {
+          setMessage({ text: 'Enter quantity for at least one warehouse batch lot, or switch to Auto FIFO/FEFO.', type: 'error' });
+          setBusy(false);
+          return;
+        }
+      }
+
+      const res = await axios.post(`/dispatches/${id}/take-fifo`, {
+        policy,
+        ...(selectionMode === 'MANUAL' ? { customAllocations } : {})
+      });
       const data = res.data?.data;
       setFifoSummary(data?.summary || []);
       if (data?.hasShortage) {
         setMessage({ text: 'Stock shortage detected on one or more items. Admin notified.', type: 'error' });
       } else {
-        setMessage({ text: `${policy} batches allocated! Confirm each product below.`, type: 'success' });
+        setMessage({ text: `${selectionMode === 'MANUAL' ? 'Selected' : policy} batches allocated! Confirm each product below.`, type: 'success' });
       }
       await fetchDetails();
     } catch (err) {
-      setMessage({ text: err.response?.data?.message || 'FIFO allocation failed', type: 'error' });
+      setMessage({ text: err.response?.data?.message || 'Stock allocation failed', type: 'error' });
     } finally {
       setBusy(false);
     }
@@ -243,19 +288,22 @@ export default function DeliveryDispatchDetailPage() {
     return (
       <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-3">
         <p className="text-sm font-bold text-rose-600">{message.text || 'Dispatch unavailable'}</p>
-        <button onClick={() => navigate('/delivery/dashboard')} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
-          Back to Dashboard
+        <button onClick={() => navigate(`${basePath}/dispatches`)} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer">
+          Back to Dispatches
         </button>
       </div>
     );
   }
 
   const items = dispatch.items || [];
+  const assignedEmpId = String(dispatch.assignedEmployeeId?._id || dispatch.assignedEmployeeId || '');
+  const isAssignedToMe = user?.role === 'ADMIN' || (assignedEmpId && assignedEmpId === myUserId);
+  const isUnclaimed = dispatch.status === 'PENDING_ASSIGNMENT' && !assignedEmpId;
   const allConfirmed = items.length > 0 && items.every(i => i.confirmedByEmployee);
-  const canTake = ['ASSIGNED', 'STOCK_ALLOCATED', 'STOCK_CONFIRMED'].includes(dispatch.status);
-  const canTakeToDelivery = allConfirmed && ['STOCK_ALLOCATED', 'STOCK_CONFIRMED'].includes(dispatch.status);
-  const isOutForDelivery = dispatch.status === 'OUT_FOR_DELIVERY';
-  const canReturn = ['OUT_FOR_DELIVERY', 'DELIVERED', 'RETURN_SUBMITTED'].includes(dispatch.status);
+  const canTake = isAssignedToMe && ['ASSIGNED', 'STOCK_ALLOCATED', 'STOCK_CONFIRMED'].includes(dispatch.status);
+  const canTakeToDelivery = isAssignedToMe && allConfirmed && ['STOCK_ALLOCATED', 'STOCK_CONFIRMED'].includes(dispatch.status);
+  const isOutForDelivery = isAssignedToMe && dispatch.status === 'OUT_FOR_DELIVERY';
+  const canReturn = isAssignedToMe && ['OUT_FOR_DELIVERY', 'DELIVERED', 'RETURN_SUBMITTED'].includes(dispatch.status);
   const mapsUrl = dispatch.gpsLat != null && dispatch.gpsLng != null
     ? `https://www.google.com/maps/dir/?api=1&destination=${dispatch.gpsLat},${dispatch.gpsLng}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dispatch.deliveryAddress || dispatch.shopName || dispatch.customerName)}`;
@@ -265,15 +313,41 @@ export default function DeliveryDispatchDetailPage() {
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => navigate('/delivery/dashboard')}
+          onClick={() => navigate(`${basePath}/dispatches`)}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 font-bold text-slate-700 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back
         </button>
-        <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-rose-50 text-rose-700 border border-rose-200">
-          {dispatch.status}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {dispatch.assignedEmployeeId?.name && (
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+              Rep: {dispatch.assignedEmployeeId.name}
+            </span>
+          )}
+          <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-rose-50 text-rose-700 border border-rose-200">
+            {dispatch.status}
+          </span>
+        </div>
       </div>
+
+      {isUnclaimed && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="font-black text-amber-900 text-sm">Open Dispatch — Take Responsibility to Fulfill</p>
+            <p className="text-[11px] text-amber-800">
+              No sales executive has claimed this invoice delivery yet. Claim it now to allocate stock &amp; proceed to delivery.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleClaimDispatch}
+            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black uppercase tracking-wider cursor-pointer shrink-0 disabled:opacity-50"
+          >
+            {busy ? 'Claiming...' : 'Take Delivery Responsibility'}
+          </button>
+        </div>
+      )}
 
       {message.text && (
         <div className={`p-3 rounded-xl font-semibold border ${
@@ -349,23 +423,43 @@ export default function DeliveryDispatchDetailPage() {
       {/* E. Main Actions Row */}
       <div className="grid grid-cols-2 gap-2.5">
         {canTake && (
-          <div className="col-span-2 flex items-center gap-2 bg-white border border-slate-200 rounded-2xl p-3">
-            <select value={policy} onChange={(e) => setPolicy(e.target.value)} className="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 font-bold">
-              <option value="FIFO">FIFO (Oldest Receipt)</option>
-              <option value="FEFO">FEFO (Earliest Expiry)</option>
-            </select>
+          <div className="col-span-2 bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectionMode('AUTO')}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${selectionMode === 'AUTO' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}
+                >
+                  Auto FIFO / FEFO
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectionMode('MANUAL')}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer ${selectionMode === 'MANUAL' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}
+                >
+                  Manual Batch Select
+                </button>
+              </div>
+              {selectionMode === 'AUTO' && (
+                <select value={policy} onChange={(e) => setPolicy(e.target.value)} className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-bold">
+                  <option value="FIFO">FIFO (Oldest Receipt)</option>
+                  <option value="FEFO">FEFO (Earliest Expiry)</option>
+                </select>
+              )}
+            </div>
             <button
               type="button"
               disabled={busy}
               onClick={handleTakeFifo}
-              className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black uppercase tracking-wider cursor-pointer disabled:opacity-50"
+              className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black uppercase tracking-wider cursor-pointer disabled:opacity-50"
             >
-              1. TAKE (Allocate Stock)
+              {selectionMode === 'MANUAL' ? '1. Allocate Selected Warehouse Batches' : '1. TAKE (Auto Allocate Stock)'}
             </button>
           </div>
         )}
 
-        {!['DELIVERED', 'RECONCILED', 'CANCELLED'].includes(dispatch.status) && (
+        {isAssignedToMe && !['DELIVERED', 'RECONCILED', 'CANCELLED'].includes(dispatch.status) && (
           <button
             type="button"
             onClick={() => {
@@ -418,6 +512,8 @@ export default function DeliveryDispatchDetailPage() {
         <div className="space-y-2.5">
           {items.map((item) => {
             const allocs = (bundle?.allocations || []).filter(a => String(a.productId?._id || a.productId) === String(item.productId));
+            const eligibleLots = bundle?.eligibleLotsByProduct?.[String(item.productId)] || [];
+            const totalWarehouseAvail = eligibleLots.reduce((s, l) => s + Number(l.availableQty || 0), 0);
             const summaryRow = (fifoSummary || []).find(s => String(s.productId) === String(item.productId));
             const fullOk = Number(item.allocatedQty || 0) >= Number(item.requiredQty || 0);
             const badgeColor = fullOk ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (Number(item.allocatedQty || 0) > 0 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200');
@@ -426,7 +522,9 @@ export default function DeliveryDispatchDetailPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-black text-slate-900 text-sm">{item.productName}</p>
-                    <span className="font-mono text-[10px] text-slate-500">SKU: {item.sku || '-'} • {item.unit}</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      SKU: {item.sku || '-'} • {item.unit} • Warehouse Avail: <strong className="text-slate-800">{totalWarehouseAvail}</strong>
+                    </span>
                   </div>
                   <span className={`px-2 py-0.5 rounded-full text-[9px] font-black border uppercase ${badgeColor}`}>
                     {fullOk ? 'GREEN • Full Stock' : Number(item.allocatedQty || 0) > 0 ? 'YELLOW • Partial' : 'RED • Pending/Short'}
@@ -438,6 +536,36 @@ export default function DeliveryDispatchDetailPage() {
                   <div>Allocated: <strong className="text-indigo-700">{item.allocatedQty || 0}</strong></div>
                   <div className="text-right">Status: <strong>{item.confirmedByEmployee ? 'Confirmed' : 'Pending'}</strong></div>
                 </div>
+
+                {eligibleLots.length > 0 && canTake && (
+                  <div className="space-y-1 bg-white p-2 rounded-lg border border-slate-200">
+                    <span className="text-[10px] font-black uppercase text-slate-500 block">
+                      Available Warehouse Batches {selectionMode === 'MANUAL' ? '(Enter Pick Qty)' : '(FIFO Visibility)'}
+                    </span>
+                    {eligibleLots.map((lot) => (
+                      <div key={String(lot.companyInventoryId)} className="text-[10px] flex items-center justify-between gap-2 py-1 border-b last:border-b-0 border-slate-100">
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-800">{lot.stockNo}</span> • Batch <strong>{lot.batchId}</strong>
+                          <span className="text-slate-500 ml-1">(Avail: {lot.availableQty})</span>
+                        </div>
+                        {selectionMode === 'MANUAL' && (
+                          <input
+                            type="number"
+                            min={0}
+                            max={Math.min(lot.availableQty, item.requiredQty)}
+                            value={customLotQtys[String(lot.companyInventoryId)] ?? ''}
+                            placeholder="0"
+                            onChange={(e) => setCustomLotQtys(prev => ({
+                              ...prev,
+                              [String(lot.companyInventoryId)]: e.target.value
+                            }))}
+                            className="w-16 px-2 py-0.5 border border-indigo-300 rounded text-right font-bold bg-indigo-50/40"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {allocs.length > 0 && (
                   <div className="space-y-1">
@@ -456,7 +584,7 @@ export default function DeliveryDispatchDetailPage() {
                   </p>
                 )}
 
-                {dispatch.status === 'STOCK_ALLOCATED' && !item.confirmedByEmployee && (
+                {dispatch.status === 'STOCK_ALLOCATED' && isAssignedToMe && !item.confirmedByEmployee && (
                   <button
                     type="button"
                     disabled={busy || !fullOk}

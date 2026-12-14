@@ -126,16 +126,16 @@ export default function SalesLoginPage() {
         <form onSubmit={handleSubmit} className="space-y-4 relative z-10">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Salesperson Email ID
+              User ID / Email / Phone
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
               <input
-                type="email"
+                type="text"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="sales@mansarafoods.com"
+                placeholder="e.g. SALES-001 or sales@mansarafoods.com"
                 className="w-full pl-11 pr-4 py-3 text-sm bg-white border border-slate-300 focus:border-amber-500 focus:ring-1 focus:ring-amber-500 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none transition-all shadow-xs"
               />
             </div>

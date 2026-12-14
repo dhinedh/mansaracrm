@@ -18,9 +18,20 @@ const CATEGORIES = [
 ];
 
 const TYPE_META = {
-  STOCK_TRANSFER:    { label: 'Stock Transfer',    color: 'bg-emerald-100 text-emerald-700 border-emerald-200', icon: Package,      dot: 'bg-emerald-500' },
-  DELIVERY_UPDATE:   { label: 'Delivery Update',   color: 'bg-sky-100 text-sky-700 border-sky-200',             icon: Truck,        dot: 'bg-sky-500' },
-  INVOICE_GENERATED: { label: 'Billing / Invoice', color: 'bg-rose-100 text-rose-700 border-rose-200',          icon: TrendingUp,   dot: 'bg-rose-500' },
+  STOCK_TRANSFER:     { label: 'Stock Transfer',    color: 'bg-emerald-100 text-emerald-700 border-emerald-200', icon: Package,      dot: 'bg-emerald-500' },
+  DELIVERY_UPDATE:    { label: 'Delivery Update',   color: 'bg-sky-100 text-sky-700 border-sky-200',             icon: Truck,        dot: 'bg-sky-500' },
+  DISPATCH_AVAILABLE: { label: 'Delivery Available', color: 'bg-amber-100 text-amber-900 border-amber-300',       icon: Truck,        dot: 'bg-amber-500' },
+  DISPATCH_ASSIGNED:  { label: 'Dispatch Assigned', color: 'bg-indigo-100 text-indigo-800 border-indigo-200',    icon: Truck,        dot: 'bg-indigo-500' },
+  DISPATCH_CLAIMED:   { label: 'Delivery Claimed',  color: 'bg-teal-100 text-teal-800 border-teal-200',          icon: Truck,        dot: 'bg-teal-500' },
+  UNCLAIMED_DISPATCH: { label: 'Unclaimed Alert',   color: 'bg-rose-100 text-rose-800 border-rose-300',          icon: ShieldAlert,  dot: 'bg-rose-600' },
+  DELIVERY_DATE_CHANGED: { label: 'Date Rescheduled', color: 'bg-amber-100 text-amber-800 border-amber-200',     icon: Truck,        dot: 'bg-amber-500' },
+  STOCK_CONFIRMED:    { label: 'Stock Confirmed',   color: 'bg-blue-100 text-blue-800 border-blue-200',          icon: Package,      dot: 'bg-blue-500' },
+  STOCK_TAKEN:        { label: 'Out for Delivery',  color: 'bg-emerald-100 text-emerald-800 border-emerald-200', icon: Truck,        dot: 'bg-emerald-600' },
+  DELIVERY_COMPLETED: { label: 'Delivered Proof',   color: 'bg-emerald-100 text-emerald-800 border-emerald-300', icon: Truck,        dot: 'bg-emerald-600' },
+  RETURN_SUBMITTED:   { label: 'Delivery Return',   color: 'bg-orange-100 text-orange-800 border-orange-200',    icon: AlertCircle,  dot: 'bg-orange-500' },
+  STOCK_SHORTAGE:     { label: 'Stock Shortage',    color: 'bg-rose-100 text-rose-800 border-rose-300',          icon: ShieldAlert,  dot: 'bg-rose-600' },
+  DISPATCH_REASSIGNED:{ label: 'Dispatch Reassigned', color: 'bg-slate-100 text-slate-700 border-slate-300',      icon: Truck,        dot: 'bg-slate-500' },
+  INVOICE_GENERATED:  { label: 'Billing / Invoice', color: 'bg-rose-100 text-rose-700 border-rose-200',          icon: TrendingUp,   dot: 'bg-rose-500' },
   ACCOUNT_UPDATE:    { label: 'Account',           color: 'bg-amber-100 text-amber-700 border-amber-200',       icon: ShieldAlert,  dot: 'bg-amber-500' },
   SYSTEM:            { label: 'System',            color: 'bg-violet-100 text-violet-700 border-violet-200',    icon: AlertCircle,  dot: 'bg-violet-500' },
   // SYSTEM sub-types (differentiated by metadata)
@@ -123,7 +134,9 @@ export default function NotificationsPage() {
       const isQuotation = m.actionType === 'QUOTATION_APPROVAL' || !!m.quotationId || !!m.quotationNo || (n.title && n.title.toLowerCase().includes('quotation approval'));
       const isMargin = m.actionType === 'MARGIN_REQUEST' || !!m.marginRequestId;
 
-      if (isQuotation) {
+      if (m.dispatchId) {
+        navigate(`/admin/dispatches/${m.dispatchId}`);
+      } else if (isQuotation) {
         const quoteNo = m.quotationNo || (n.title?.match(/MF\/(?:QN|INV)\/[^\s\)\:]+/i)?.[0]) || (n.message?.match(/MF\/(?:QN|INV)\/[^\s\)\:]+/i)?.[0]);
         navigate('/admin/sales-approvals', { state: { quotationId: m.quotationId, quotationNo: quoteNo, activeTab: 'quotations' } });
       } else if (isMargin) {
@@ -166,6 +179,26 @@ export default function NotificationsPage() {
       } else {
         navigate('/admin/notifications');
       }
+    } else if (role === 'SALESPERSON') {
+      if (m.dispatchId) {
+        navigate(`/sales/dispatches/${m.dispatchId}`);
+      } else if (m.quotationId) {
+        navigate('/sales/quotations');
+      } else if (m.fieldOrderId) {
+        navigate('/sales/orders');
+      } else if (m.actionUrl && m.actionUrl.startsWith('/sales')) {
+        navigate(m.actionUrl);
+      } else {
+        navigate('/sales/dispatches');
+      }
+    } else if (role === 'DELIVERY_PERSON') {
+      if (m.dispatchId) {
+        navigate(`/delivery/dispatches/${m.dispatchId}`);
+      } else if (m.actionUrl && m.actionUrl.startsWith('/delivery')) {
+        navigate(m.actionUrl);
+      } else {
+        navigate('/delivery/dispatches');
+      }
     } else {
       // DEALER
       if (n.type === 'STOCK_TRANSFER' || n.type === 'DELIVERY_UPDATE') {
@@ -191,7 +224,7 @@ export default function NotificationsPage() {
     const m = n.metadata || {};
     const isQuotation = m.actionType === 'QUOTATION_APPROVAL' || !!m.quotationId || !!m.quotationNo || (n.title && n.title.toLowerCase().includes('quotation approval'));
     const isOrderOrApproval = n.type === 'ORDER_REQUEST' || m.actionType === 'ORDER_REQUEST' || m.actionType === 'MARGIN_REQUEST' || isQuotation || !!m.fieldOrderId || (n.type === 'SYSTEM' && !!(m.requestId || m.ticketId));
-    const isDispatchOrStock = n.type === 'STOCK_TRANSFER' || n.type === 'DELIVERY_UPDATE' || m.actionType === 'STOCK_AUDIT' || m.actionType === 'STOCK_ADJUSTMENT' || !!m.dispatchId || !!m.returnId;
+    const isDispatchOrStock = ['STOCK_TRANSFER', 'DELIVERY_UPDATE', 'DISPATCH_AVAILABLE', 'DISPATCH_ASSIGNED', 'DISPATCH_CLAIMED', 'UNCLAIMED_DISPATCH', 'DELIVERY_DATE_CHANGED', 'STOCK_CONFIRMED', 'STOCK_TAKEN', 'DELIVERY_COMPLETED', 'RETURN_SUBMITTED', 'STOCK_SHORTAGE', 'DISPATCH_REASSIGNED'].includes(n.type) || m.actionType === 'STOCK_AUDIT' || m.actionType === 'STOCK_ADJUSTMENT' || !!m.dispatchId || !!m.returnId;
     const isBilling = n.type === 'INVOICE_GENERATED' || m.actionType === 'FIELD_INVOICE' || m.actionType === 'PAYMENT_COLLECTION';
     const isAccount = n.type === 'ACCOUNT_UPDATE' || m.actionType === 'NEW_STORE_LEAD';
 
@@ -348,7 +381,9 @@ export default function NotificationsPage() {
                   let destLabel = null;
                   const isQuotation = m.actionType === 'QUOTATION_APPROVAL' || !!m.quotationId || !!m.quotationNo || (n.title && n.title.toLowerCase().includes('quotation approval'));
                   const isMargin = m.actionType === 'MARGIN_REQUEST' || !!m.marginRequestId;
-                  if (isQuotation) {
+                  if (m.dispatchId) {
+        navigate(`/admin/dispatches/${m.dispatchId}`);
+      } else if (isQuotation) {
                     destLabel = '→ Approvals';
                   } else if (isMargin) {
                     destLabel = '→ Approvals';

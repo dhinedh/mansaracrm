@@ -3757,25 +3757,43 @@ exports.getAdminSalesTeam = async (req, res, next) => {
 
 exports.createAdminSalesperson = async (req, res, next) => {
   try {
-    const { name, email, phone, password, designation, employeeCode, assignedZones, monthlyTarget, dailyVisitsTarget, activeBeatRoute } = req.body;
+    const { name, email, username, phone, password, designation, employeeCode, assignedZones, monthlyTarget, dailyVisitsTarget, activeBeatRoute } = req.body;
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ success: false, message: 'Name, email and password are required' });
+    if (!name || !password || (!email && !username)) {
+      return res.status(400).json({ success: false, message: 'Name, password, and Email or User ID are required' });
     }
 
     const UserModel = mongoose.model('User');
-    const existing = await UserModel.findOne({ email });
+    const cleanEmail = email
+      ? String(email).trim().toLowerCase()
+      : `${String(username).trim().toLowerCase().replace(/[^a-z0-9._-]/g, '')}@sales.mansarafoods.com`;
+    const cleanUsername = username ? String(username).trim().toLowerCase() : undefined;
+    const cleanEmpCode = employeeCode ? String(employeeCode).trim().toUpperCase() : undefined;
+
+    const dupChecks = [{ email: cleanEmail }];
+    if (cleanUsername) dupChecks.push({ username: cleanUsername });
+    if (cleanEmpCode) dupChecks.push({ employeeId: cleanEmpCode });
+    const existing = await UserModel.findOne({ $or: dupChecks });
     if (existing) {
-      return res.status(400).json({ success: false, message: 'User with this email already exists' });
+      return res.status(400).json({ success: false, message: 'A user with this Email, User ID, or Employee Code already exists' });
     }
 
     const bcrypt = require('bcryptjs');
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    // Auto-generate SALES-xxx if employeeCode not given
+    let resolvedCode = cleanEmpCode;
+    if (!resolvedCode) {
+      const count = await UserModel.countDocuments({ role: 'SALESPERSON' });
+      resolvedCode = `SALES-${String(count + 1).padStart(3, '0')}`;
+    }
+
     const newUser = await UserModel.create({
-      name,
-      email,
-      phone,
+      name: String(name).trim(),
+      email: cleanEmail,
+      ...(cleanUsername ? { username: cleanUsername } : {}),
+      employeeId: resolvedCode,
+      phone: phone ? String(phone).trim() : '',
       password: hashedPassword,
       role: 'SALESPERSON',
       staffRole: 'VIEWER',
@@ -3785,7 +3803,7 @@ exports.createAdminSalesperson = async (req, res, next) => {
     const ProfileModel = mongoose.model('SalespersonProfile');
     const newProfile = await ProfileModel.create({
       userId: newUser._id,
-      employeeCode: employeeCode || 'SALES-' + String(newUser._id).slice(-4).toUpperCase(),
+      employeeCode: resolvedCode,
       designation: designation || 'Field Sales Executive',
       assignedZones: assignedZones || ['Chennai North'],
       monthlyTarget: monthlyTarget ? parseFloat(monthlyTarget) : 100000,
@@ -3795,7 +3813,7 @@ exports.createAdminSalesperson = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      message: 'Field Salesperson account created successfully',
+      message: 'Sales Executive account created successfully',
       data: { user: newUser, profile: newProfile }
     });
   } catch (error) {
@@ -3806,22 +3824,31 @@ exports.createAdminSalesperson = async (req, res, next) => {
 exports.updateAdminSalesperson = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { name, phone, isActive, designation, employeeCode, assignedZones, monthlyTarget, dailyVisitsTarget, activeBeatRoute } = req.body;
+    const { name, phone, username, password, isActive, designation, employeeCode, assignedZones, monthlyTarget, dailyVisitsTarget, activeBeatRoute } = req.body;
 
     const UserModel = mongoose.model('User');
     const ProfileModel = mongoose.model('SalespersonProfile');
 
-    await UserModel.findByIdAndUpdate(id, {
-      ...(name && { name }),
-      ...(phone && { phone }),
-      ...(isActive !== undefined && { isActive })
-    });
+    const userUpdate = {};
+    if (name) userUpdate.name = String(name).trim();
+    if (phone !== undefined) userUpdate.phone = String(phone || '').trim();
+    if (isActive !== undefined) userUpdate.isActive = Boolean(isActive);
+    if (username && String(username).trim()) userUpdate.username = String(username).trim().toLowerCase();
+    if (employeeCode && String(employeeCode).trim()) userUpdate.employeeId = String(employeeCode).trim().toUpperCase();
+    if (password && String(password).trim()) {
+      const bcrypt = require('bcryptjs');
+      userUpdate.password = await bcrypt.hash(String(password).trim(), 10);
+    }
+
+    if (Object.keys(userUpdate).length > 0) {
+      await UserModel.findByIdAndUpdate(id, userUpdate);
+    }
 
     const updatedProfile = await ProfileModel.findOneAndUpdate(
       { userId: id },
       {
         ...(designation && { designation }),
-        ...(employeeCode && { employeeCode }),
+        ...(employeeCode && { employeeCode: String(employeeCode).trim().toUpperCase() }),
         ...(assignedZones && { assignedZones }),
         ...(monthlyTarget !== undefined && { monthlyTarget: parseFloat(monthlyTarget) }),
         ...(dailyVisitsTarget !== undefined && { dailyVisitsTarget: parseInt(dailyVisitsTarget) }),

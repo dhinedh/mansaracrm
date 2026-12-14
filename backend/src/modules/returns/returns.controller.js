@@ -79,6 +79,8 @@ exports.getReturns = async (req, res, next) => {
     const where = {};
     if (req.user.role === 'DEALER') {
       where.dealerId = req.user.dealer.id;
+    } else if (['SALESPERSON', 'DELIVERY_PERSON'].includes(req.user.role)) {
+      where.employeeUserId = req.user.id;
     } else if (req.query.dealerId) {
       where.dealerId = req.query.dealerId;
     }

@@ -10,12 +10,15 @@ const { getNextInvoiceNumber } = require('../../utils/invoiceSequenceHelper');
 const {
   notifyUsers,
   getActiveAdminIds,
+  getDispatchActionUrl,
+  checkAndNotifyUnclaimedDispatches,
   recordWorkflowCalendarEvent,
   formatDispatchAssignmentMessage,
   ensureDispatchForInvoice,
   persistOriginalInvoicePdf
 } = require('./dispatchAutomation.service');
 const {
+  getEligibleLotsForProduct,
   calculateAndAllocateStock,
   confirmProductAllocation,
   executeTakeToDelivery
@@ -23,7 +26,7 @@ const {
 
 exports.uploadMiddleware = upload;
 
-const assertDispatchAccess = (dispatch, user) => {
+const assertDispatchAccess = (dispatch, user, { requireAssigned = false } = {}) => {
   if (!dispatch) {
     throw Object.assign(new Error('Dispatch not found'), { statusCode: 404 });
   }
@@ -36,8 +39,24 @@ const assertDispatchAccess = (dispatch, user) => {
     return;
   }
   if (role === 'SALESPERSON') {
-    if (!dispatch.salespersonId || String(dispatch.salespersonId) !== String(user.id)) {
-      throw Object.assign(new Error('Access denied: Dispatch not linked to your sales orders'), { statusCode: 403 });
+    const isAssignedToMe = !!(dispatch.assignedEmployeeId && String(dispatch.assignedEmployeeId) === String(user.id));
+    if (requireAssigned) {
+      if (!isAssignedToMe) {
+        throw Object.assign(
+          new Error(
+            dispatch.assignedEmployeeId
+              ? 'Access denied: Dispatch is assigned to another executive'
+              : 'Please click "Take Delivery Responsibility" to claim this dispatch first'
+          ),
+          { statusCode: 403 }
+        );
+      }
+      return;
+    }
+    const isSalesCreator = !!(dispatch.salespersonId && String(dispatch.salespersonId) === String(user.id));
+    const isUnclaimed = dispatch.status === 'PENDING_ASSIGNMENT' && !dispatch.assignedEmployeeId;
+    if (!isAssignedToMe && !isSalesCreator && !isUnclaimed) {
+      throw Object.assign(new Error('Access denied: Dispatch is assigned to another executive'), { statusCode: 403 });
     }
     return;
   }
@@ -217,48 +236,290 @@ exports.createExternalOrder = async (req, res, next) => {
   }
 };
 
+exports.getAssignableStaff = async (req, res, next) => {
+  try {
+    const User = mongoose.model('User');
+    const Profile = mongoose.models.SalespersonProfile;
+    const DispatchOrder = mongoose.model('DispatchOrder');
+
+    const staff = await User.find({
+      role: { $in: ['SALESPERSON', 'DELIVERY_PERSON'] },
+      isActive: { $ne: false }
+    })
+      .select('name email username phone employeeId role isActive')
+      .sort({ role: -1, name: 1 })
+      .lean();
+
+    const profiles = Profile ? await Profile.find({ userId: { $in: staff.map(s => s._id) } }).lean() : [];
+    const profileMap = new Map(profiles.map(p => [String(p.userId), p]));
+
+    const activeAgg = await DispatchOrder.aggregate([
+      { $match: { assignedEmployeeId: { $ne: null }, status: { $in: ['ASSIGNED', 'STOCK_ALLOCATED', 'STOCK_CONFIRMED', 'OUT_FOR_DELIVERY'] } } },
+      { $group: { _id: '$assignedEmployeeId', activeCount: { $sum: 1 } } }
+    ]).catch(() => []);
+    const activeMap = new Map(activeAgg.map(a => [String(a._id), a.activeCount]));
+
+    const formatted = staff.map(u => {
+      const prof = profileMap.get(String(u._id));
+      return {
+        id: String(u._id),
+        _id: u._id,
+        name: u.name,
+        email: u.email,
+        username: u.username || u.email || '',
+        phone: u.phone || '',
+        role: u.role,
+        employeeId: u.employeeId || prof?.employeeCode || '',
+        designation: prof?.designation || (u.role === 'SALESPERSON' ? 'Sales Executive' : 'Delivery Executive'),
+        activeBeatRoute: prof?.activeBeatRoute || '',
+        activeDispatches: activeMap.get(String(u._id)) || 0
+      };
+    });
+
+    res.json({ success: true, data: formatted });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.getDispatchStockAvailability = async (req, res, next) => {
+  try {
+    const { productId, dispatchId, policy = 'FIFO', search = '' } = req.query;
+    const Product = mongoose.model('Product');
+    const DispatchOrder = mongoose.model('DispatchOrder');
+
+    let targetProducts = [];
+    if (dispatchId && mongoose.Types.ObjectId.isValid(String(dispatchId))) {
+      const dispatch = await DispatchOrder.findById(dispatchId).lean();
+      assertDispatchAccess(dispatch, req.user);
+      const pids = (dispatch.items || []).map(i => i.productId).filter(Boolean);
+      targetProducts = pids.length > 0 ? await Product.find({ _id: { $in: pids } }).lean() : [];
+    } else if (productId && mongoose.Types.ObjectId.isValid(String(productId))) {
+      const p = await Product.findById(productId).lean();
+      if (p) targetProducts = [p];
+    } else {
+      const pFilter = { isActive: { $ne: false } };
+      if (search && String(search).trim()) {
+        const rx = new RegExp(String(search).trim(), 'i');
+        pFilter.$or = [{ name: rx }, { sku: rx }];
+      }
+      targetProducts = await Product.find(pFilter).sort({ name: 1 }).limit(200).lean();
+    }
+
+    const rows = [];
+    for (const p of targetProducts) {
+      const lots = await getEligibleLotsForProduct({
+        productId: p._id,
+        policy: String(policy).toUpperCase() === 'FEFO' ? 'FEFO' : 'FIFO',
+        dispatchId: dispatchId || null
+      });
+      const totalQty = lots.reduce((s, l) => s + Number(l.totalQty || 0), 0);
+      const reservedQty = lots.reduce((s, l) => s + Number(l.otherReserved || 0), 0);
+      const availableQty = lots.reduce((s, l) => s + Number(l.availableQty || 0), 0);
+      rows.push({
+        productId: String(p._id),
+        name: p.name,
+        sku: p.sku || '',
+        unit: p.unit || 'CTN',
+        mrp: Number(p.mrp || 0),
+        b2bPrice: Number(p.b2bPrice || p.price || 0),
+        cartonSize: Number(p.cartonSize || p.pcsPerCarton || 24),
+        totalQty,
+        reservedQty,
+        availableQty,
+        lots
+      });
+    }
+
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+    next(error);
+  }
+};
+
+exports.claimDispatchResponsibility = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const role = String(req.user.role || '').toUpperCase();
+    const DispatchOrder = mongoose.model('DispatchOrder');
+    const Invoice = mongoose.model('Invoice');
+
+    const existing = await DispatchOrder.findById(id).populate('assignedEmployeeId', 'name employeeId role');
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Dispatch not found' });
+    }
+
+    if (existing.assignedEmployeeId && String(existing.assignedEmployeeId._id || existing.assignedEmployeeId) === String(req.user.id)) {
+      return res.json({ success: true, alreadyClaimed: true, message: 'You are already responsible for this delivery', data: existing });
+    }
+
+    if (existing.status !== 'PENDING_ASSIGNMENT' || existing.assignedEmployeeId) {
+      const claimedName = existing.assignedEmployeeId?.name || 'another team member';
+      return res.status(409).json({
+        success: false,
+        message: `Dispatch ${existing.dispatchNo} has already been taken by ${claimedName}`
+      });
+    }
+
+    const now = new Date();
+    const claimed = await DispatchOrder.findOneAndUpdate(
+      { _id: id, status: 'PENDING_ASSIGNMENT', assignedEmployeeId: null },
+      {
+        $set: {
+          assignedEmployeeId: req.user.id,
+          claimedByRole: role,
+          assignedBy: req.user.id,
+          assignedAt: now,
+          status: 'ASSIGNED'
+        }
+      },
+      { new: true }
+    );
+
+    if (!claimed) {
+      return res.status(409).json({
+        success: false,
+        message: `Dispatch ${existing.dispatchNo} was just claimed by another team member`
+      });
+    }
+
+    await Invoice.updateOne({ _id: claimed.invoiceId }, { $set: { fulfillmentStatus: 'ASSIGNED' } });
+
+    await recordWorkflowCalendarEvent({
+      eventType: 'DISPATCH_ASSIGNED',
+      title: `Claimed by ${req.user.name}: ${claimed.dispatchNo} (${claimed.shopName || claimed.customerName})`,
+      description: `Sales Executive accepted delivery responsibility • Scheduled ${claimed.scheduledDeliveryDate ? new Date(claimed.scheduledDeliveryDate).toLocaleDateString('en-IN') : ''}`,
+      eventDate: claimed.scheduledDeliveryDate || now,
+      dispatchId: claimed._id,
+      invoiceId: claimed.invoiceId,
+      customerName: claimed.shopName || claimed.customerName,
+      assignedEmployeeId: req.user.id,
+      salespersonId: claimed.salespersonId || null,
+      status: 'ASSIGNED',
+      createdBy: req.user.id
+    });
+
+    const adminIds = await getActiveAdminIds();
+    const notifyList = [...adminIds];
+    if (claimed.salespersonId && String(claimed.salespersonId) !== String(req.user.id)) {
+      notifyList.push(String(claimed.salespersonId));
+    }
+
+    await notifyUsers({
+      userIds: notifyList,
+      type: 'DISPATCH_CLAIMED',
+      title: `Delivery Responsibility Taken — ${claimed.dispatchNo}`,
+      message: `${req.user.name} (${req.user.employeeId || role}) took responsibility for Dispatch ${claimed.dispatchNo} (${claimed.shopName || claimed.customerName}, Inv ${claimed.invoiceNo}).`,
+      metadata: {
+        dispatchId: String(claimed._id),
+        dispatchNo: claimed.dispatchNo,
+        invoiceId: claimed.invoiceId ? String(claimed.invoiceId) : '',
+        actionLabel: 'VIEW DISPATCH',
+        actionUrl: `/admin/dispatches/${claimed._id}`
+      }
+    });
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'CLAIM_DISPATCH',
+      entity: 'DispatchOrder',
+      entityId: String(claimed._id),
+      recordTitle: claimed.dispatchNo,
+      details: `${req.user.name} (${role}) claimed delivery responsibility`,
+      req
+    });
+
+    res.json({
+      success: true,
+      alreadyClaimed: false,
+      message: `You have taken responsibility for ${claimed.dispatchNo}. You can now select stock and proceed to delivery.`,
+      data: claimed
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.checkUnclaimedDispatches = async (req, res, next) => {
+  try {
+    const rawMins = req.body?.maxAgeMinutes ?? req.query?.maxAgeMinutes;
+    const maxAgeMinutes = rawMins !== undefined && rawMins !== '' ? Number(rawMins) : undefined;
+    const result = await checkAndNotifyUnclaimedDispatches({ maxAgeMinutes });
+    res.json({
+      success: true,
+      message: result.alertsSent > 0
+        ? `Sent ${result.alertsSent} unclaimed delivery alert(s) to Admin`
+        : 'No overdue unclaimed deliveries found',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.getDispatches = async (req, res, next) => {
   try {
     const DispatchOrder = mongoose.model('DispatchOrder');
     const role = String(req.user.role || '').toUpperCase();
-    const { status, employeeId, date, orderSource, search } = req.query;
+    const { status, employeeId, date, orderSource, search, scope } = req.query;
 
-    const query = {};
+    if (role === 'ADMIN') {
+      checkAndNotifyUnclaimedDispatches().catch(() => {});
+    }
+
+    const andParts = [];
     if (role === 'DELIVERY_PERSON') {
-      query.assignedEmployeeId = req.user.id;
+      andParts.push({ assignedEmployeeId: req.user.id });
     } else if (role === 'SALESPERSON') {
-      query.salespersonId = req.user.id;
+      if (scope === 'AVAILABLE') {
+        andParts.push({ status: 'PENDING_ASSIGNMENT', assignedEmployeeId: null });
+      } else if (scope === 'MY_ASSIGNED') {
+        andParts.push({ assignedEmployeeId: req.user.id });
+      } else {
+        andParts.push({
+          $or: [
+            { assignedEmployeeId: req.user.id },
+            { salespersonId: req.user.id },
+            { status: 'PENDING_ASSIGNMENT', assignedEmployeeId: null }
+          ]
+        });
+      }
     } else if (role !== 'ADMIN') {
       return res.status(403).json({ success: false, message: 'Insufficient permissions' });
     }
 
-    if (status && status !== 'ALL') query.status = status;
-    if (role === 'ADMIN' && employeeId) query.assignedEmployeeId = employeeId;
-    if (orderSource && orderSource !== 'ALL') query.orderSource = orderSource;
+    if (status && status !== 'ALL') andParts.push({ status });
+    if (role === 'ADMIN' && employeeId) andParts.push({ assignedEmployeeId: employeeId });
+    if (orderSource && orderSource !== 'ALL') andParts.push({ orderSource });
 
     if (date) {
       const start = new Date(date);
       start.setHours(0, 0, 0, 0);
       const end = new Date(date);
       end.setHours(23, 59, 59, 999);
-      query.scheduledDeliveryDate = { $gte: start, $lte: end };
+      andParts.push({ scheduledDeliveryDate: { $gte: start, $lte: end } });
     }
 
     if (search && String(search).trim()) {
       const rx = new RegExp(String(search).trim(), 'i');
-      query.$or = [
-        { dispatchNo: rx },
-        { invoiceNo: rx },
-        { customerName: rx },
-        { shopName: rx },
-        { customerPhone: rx },
-        { externalOrderRef: rx }
-      ];
+      andParts.push({
+        $or: [
+          { dispatchNo: rx },
+          { invoiceNo: rx },
+          { customerName: rx },
+          { shopName: rx },
+          { customerPhone: rx },
+          { externalOrderRef: rx }
+        ]
+      });
     }
 
+    const query = andParts.length > 1 ? { $and: andParts } : (andParts[0] || {});
+
     const dispatches = await DispatchOrder.find(query)
-      .populate('assignedEmployeeId', 'name employeeId username phone isActive')
-      .populate('salespersonId', 'name email phone')
+      .populate('assignedEmployeeId', 'name employeeId username phone role isActive')
+      .populate('salespersonId', 'name email phone employeeId')
       .sort({ scheduledDeliveryDate: 1, createdAt: -1 })
       .limit(250)
       .lean();
@@ -283,8 +544,8 @@ exports.getDispatchDetails = async (req, res, next) => {
     const AuditLog = mongoose.model('AuditLog');
 
     const dispatch = await DispatchOrder.findById(id)
-      .populate('assignedEmployeeId', 'name employeeId username phone email isActive')
-      .populate('salespersonId', 'name email phone')
+      .populate('assignedEmployeeId', 'name employeeId username phone email role isActive')
+      .populate('salespersonId', 'name email phone employeeId')
       .populate('storeId', 'name ownerName address phone gstNumber latitude longitude')
       .populate('dealerId', 'companyName phone gstNumber address')
       .lean();
@@ -296,11 +557,23 @@ exports.getDispatchDetails = async (req, res, next) => {
       dispatch.invoiceId ? InvoiceItem.find({ invoiceId: dispatch.invoiceId }).populate('productId', 'name sku unit').lean() : Promise.resolve([]),
       DispatchStockAllocation.find({ dispatchId: dispatch._id }).populate('productId', 'name sku unit').lean(),
       DispatchDateChange.find({ dispatchId: dispatch._id }).populate('changedBy', 'name employeeId username role').sort({ changedAt: -1 }).lean(),
-      DeliveryProof.findOne({ dispatchId: dispatch._id }).populate('employeeId', 'name employeeId username').lean(),
+      DeliveryProof.findOne({ dispatchId: dispatch._id }).populate('employeeId', 'name employeeId username role').lean(),
       EmployeeStockCustody.find({ dispatchId: dispatch._id }).populate('productId', 'name sku unit').lean(),
       ReturnModel.find({ dispatchId: dispatch._id }).populate('items.productId', 'name sku').sort({ createdAt: -1 }).lean(),
       AuditLog.find({ entityId: String(dispatch._id) }).populate('userId', 'name employeeId role').sort({ createdAt: -1 }).limit(50).lean()
     ]);
+
+    const eligibleLotsByProduct = {};
+    for (const item of dispatch.items || []) {
+      const pid = String(item.productId || '');
+      if (pid && !eligibleLotsByProduct[pid]) {
+        eligibleLotsByProduct[pid] = await getEligibleLotsForProduct({
+          productId: item.productId,
+          policy: dispatch.allocationPolicy || 'FIFO',
+          dispatchId: dispatch._id
+        }).catch(() => []);
+      }
+    }
 
     res.json({
       success: true,
@@ -309,6 +582,7 @@ exports.getDispatchDetails = async (req, res, next) => {
         invoice,
         invoiceItems,
         allocations,
+        eligibleLotsByProduct,
         dateChanges,
         proof,
         custody,
@@ -335,9 +609,13 @@ exports.assignDeliveryPerson = async (req, res, next) => {
     const DispatchOrder = mongoose.model('DispatchOrder');
     const Invoice = mongoose.model('Invoice');
 
-    const employee = await User.findOne({ _id: employeeId, role: 'DELIVERY_PERSON', isActive: true }).lean();
+    const employee = await User.findOne({
+      _id: employeeId,
+      role: { $in: ['DELIVERY_PERSON', 'SALESPERSON'] },
+      isActive: true
+    }).lean();
     if (!employee) {
-      return res.status(400).json({ success: false, message: 'Selected Delivery Person is inactive or not found' });
+      return res.status(400).json({ success: false, message: 'Selected Sales / Delivery executive is inactive or not found' });
     }
 
     const dispatch = await DispatchOrder.findById(id);
@@ -349,6 +627,7 @@ exports.assignDeliveryPerson = async (req, res, next) => {
 
     const previousEmployeeId = dispatch.assignedEmployeeId ? String(dispatch.assignedEmployeeId) : null;
     dispatch.assignedEmployeeId = employee._id;
+    dispatch.claimedByRole = employee.role;
     dispatch.assignedBy = req.user.id;
     dispatch.assignedAt = new Date();
     if (scheduledDeliveryDate) {
@@ -387,7 +666,7 @@ exports.assignDeliveryPerson = async (req, res, next) => {
         invoiceId: String(dispatch.invoiceId),
         invoiceNo: dispatch.invoiceNo,
         actionLabel: 'VIEW DISPATCH',
-        actionUrl: `/delivery/dispatches/${dispatch._id}`
+        actionUrl: getDispatchActionUrl(employee.role, dispatch._id)
       }
     });
 
@@ -430,7 +709,7 @@ exports.changeDeliveryDate = async (req, res, next) => {
     const DispatchDateChange = mongoose.model('DispatchDateChange');
 
     const dispatch = await DispatchOrder.findById(id);
-    assertDispatchAccess(dispatch, req.user);
+    assertDispatchAccess(dispatch, req.user, { requireAssigned: true });
 
     if (['DELIVERED', 'RECONCILED', 'CANCELLED'].includes(dispatch.status)) {
       return res.status(400).json({ success: false, message: `Cannot change delivery date when ${dispatch.status}` });
@@ -509,13 +788,14 @@ exports.changeDeliveryDate = async (req, res, next) => {
 exports.takeFifoAllocation = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { policy = 'FIFO', preview = false } = req.body || {};
+    const { policy = 'FIFO', preview = false, customAllocations = null } = req.body || {};
     const result = await calculateAndAllocateStock({
       dispatchId: id,
       policy,
       userId: req.user.id,
       userRole: req.user.role,
-      reserve: !preview
+      reserve: !preview,
+      customAllocations
     });
     res.json({ success: true, data: result });
   } catch (error) {
@@ -578,7 +858,7 @@ exports.markDelivered = async (req, res, next) => {
     const Invoice = mongoose.model('Invoice');
 
     const dispatch = await DispatchOrder.findById(id);
-    assertDispatchAccess(dispatch, req.user);
+    assertDispatchAccess(dispatch, req.user, { requireAssigned: true });
 
     if (dispatch.status === 'DELIVERED' || dispatch.status === 'RECONCILED') {
       return res.status(400).json({ success: false, message: 'Dispatch already marked Delivered' });
@@ -729,7 +1009,7 @@ exports.submitManualReturn = async (req, res, next) => {
     const Product = mongoose.model('Product');
 
     const dispatch = await DispatchOrder.findById(id);
-    assertDispatchAccess(dispatch, req.user);
+    assertDispatchAccess(dispatch, req.user, { requireAssigned: true });
 
     const { productId, batchId = '', stockId = '', quantity, condition = 'SALEABLE', reason = 'Undelivered Return', remarks = '' } = req.body;
     const qty = Number(quantity || 0);

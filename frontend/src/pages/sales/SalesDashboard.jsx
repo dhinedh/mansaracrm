@@ -5,27 +5,31 @@ import axios from 'axios';
 import { 
   CheckCircle2, Clock, MapPin, IndianRupee, ShoppingBag, 
   TrendingUp, AlertCircle, Calendar, ArrowRight, RefreshCw, 
-  Store, Target, Award, ChevronRight, Sparkles, Navigation, X, Check
+  Store, Target, Award, ChevronRight, Sparkles, Navigation, X, Check, Truck
 } from 'lucide-react';
+import { useAuthStore } from '../../store/authStore';
 
 export default function SalesDashboard() {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [beatSession, setBeatSession] = useState(null);
   const [dailyBeat, setDailyBeat] = useState(null);
   const [activeVisit, setActiveVisit] = useState(null);
   const [todayEvents, setTodayEvents] = useState([]);
+  const [dispatchSummary, setDispatchSummary] = useState({ available: 0, myActive: 0 });
 
   const fetchStats = async () => {
     setLoading(true);
     try {
-      const [statsRes, sessionRes, dailyRes, activeVisitRes, eventsRes] = await Promise.all([
+      const [statsRes, sessionRes, dailyRes, activeVisitRes, eventsRes, dispatchesRes] = await Promise.all([
         axios.get('/field-sales/dashboard/stats'),
         axios.get('/field-sales/beats/sessions/active').catch(() => ({ data: null })),
         axios.get('/field-sales/beats/daily').catch(() => ({ data: null })),
         axios.get('/field-sales/visits/active').catch(() => ({ data: null })),
-        axios.get('/marketing/events', { params: { today: true, view: 'MY_EVENTS' } }).catch(() => ({ data: null }))
+        axios.get('/marketing/events', { params: { today: true, view: 'MY_EVENTS' } }).catch(() => ({ data: null })),
+        axios.get('/dispatches').catch(() => ({ data: { data: [] } }))
       ]);
       if (statsRes.data?.success) {
         setStats(statsRes.data.data);
@@ -46,6 +50,14 @@ export default function SalesDashboard() {
       if (eventsRes.data?.success) {
         setTodayEvents(eventsRes.data.data || []);
       }
+      const allDispatches = dispatchesRes?.data?.data || [];
+      const myUid = String(user?.id || user?._id || '');
+      const available = allDispatches.filter(d => d.status === 'PENDING_ASSIGNMENT' && !d.assignedEmployeeId).length;
+      const myActive = allDispatches.filter(d => {
+        const empId = String(d.assignedEmployeeId?._id || d.assignedEmployeeId || '');
+        return empId === myUid && !['DELIVERED', 'RECONCILED', 'CANCELLED'].includes(d.status);
+      }).length;
+      setDispatchSummary({ available, myActive });
     } catch (err) {
       console.error('Error fetching dashboard stats:', err);
     } finally {
@@ -457,6 +469,30 @@ export default function SalesDashboard() {
               </button>
             </div>
           )}
+
+          {/* Unified Delivery & Dispatches Queue Summary */}
+          <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl p-3 shadow-xs flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-rose-600">
+                <Truck className="w-3 h-3" />
+                Sales &amp; Delivery Desk
+              </span>
+              <p className="text-xs font-black text-slate-900 truncate mt-0.5">
+                {dispatchSummary.available} Open to Claim • {dispatchSummary.myActive} My Deliveries
+              </p>
+              <p className="text-[10px] text-slate-500 truncate">
+                Claim invoice dispatches, pick FIFO/batch stock &amp; upload proof.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/sales/dispatches')}
+              className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-[11px] shrink-0 cursor-pointer flex items-center gap-1"
+            >
+              <span>Deliveries</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

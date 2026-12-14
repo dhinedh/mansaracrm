@@ -57,7 +57,7 @@ export default function DispatchesPage() {
     try {
       const [dspRes, dpRes, prodRes] = await Promise.all([
         axios.get('/dispatches', { params: { status: statusFilter !== 'ALL' ? statusFilter : undefined, search: search || undefined } }),
-        axios.get('/delivery-persons', { params: { status: 'active' } }),
+        axios.get('/dispatches/assignable-staff').catch(() => axios.get('/delivery-persons', { params: { status: 'active' } })),
         axios.get('/products', { params: { limit: 500, status: 'active' } }).catch(() => ({ data: { data: [] } }))
       ]);
       setDispatches(dspRes.data?.data || []);
@@ -75,6 +75,15 @@ export default function DispatchesPage() {
       setMessage({ text: err.response?.data?.message || 'Failed to load dispatches', type: 'error' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCheckUnclaimed = async () => {
+    try {
+      const res = await axios.post('/dispatches/check-unclaimed', { maxAgeMinutes: 0 });
+      setMessage({ text: res.data?.message || 'Checked unclaimed deliveries', type: 'success' });
+    } catch (err) {
+      setMessage({ text: err.response?.data?.message || 'Failed checking unclaimed alerts', type: 'error' });
     }
   };
 
@@ -150,16 +159,31 @@ export default function DispatchesPage() {
             <span>Dispatch Management &amp; Delivery Control</span>
           </h2>
           <p className="text-slate-500 text-xs">
-            Assign active Delivery Persons, inspect FIFO dispatches, log Amazon/external orders, verify returns &amp; reconcile employee custody.
+            Allocate or reassign Sales Executives (&amp; Delivery Staff), inspect FIFO/custom stock dispatches, log Amazon/external orders &amp; reconcile custody.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowExtModal(true)}
-          className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl cursor-pointer self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" /> Manual / External Order
-        </button>
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={handleCheckUnclaimed}
+            className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold px-3 py-2.5 rounded-xl cursor-pointer"
+          >
+            Alert Unclaimed
+          </button>
+          <Link
+            to="/admin/delivery-persons"
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold px-3 py-2.5 rounded-xl"
+          >
+            Legacy Delivery IDs
+          </Link>
+          <button
+            type="button"
+            onClick={() => setShowExtModal(true)}
+            className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2.5 rounded-xl cursor-pointer"
+          >
+            <Plus className="w-4 h-4" /> Manual / External Order
+          </button>
+        </div>
       </div>
 
       {message.text && (
@@ -337,11 +361,13 @@ export default function DispatchesPage() {
               <button type="button" onClick={() => setAssignTarget(null)}><X className="w-4 h-4" /></button>
             </div>
             <div>
-              <label className="block font-bold mb-1">Active Delivery Person *</label>
+              <label className="block font-bold mb-1">Active Sales / Delivery Executive *</label>
               <select required value={assignForm.employeeId} onChange={(e) => setAssignForm({ ...assignForm, employeeId: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-xl">
-                <option value="">Select Employee...</option>
+                <option value="">Select Executive...</option>
                 {deliveryPersons.map(dp => (
-                  <option key={dp.id} value={dp.id}>{dp.name} ({dp.employeeId} • {dp.username})</option>
+                  <option key={dp.id} value={dp.id}>
+                    {dp.name} • {dp.role === 'SALESPERSON' ? 'Sales Exec' : 'Delivery'} ({dp.employeeId || dp.username}{dp.activeDispatches ? ` • ${dp.activeDispatches} active` : ''})
+                  </option>
                 ))}
               </select>
             </div>
@@ -391,8 +417,12 @@ export default function DispatchesPage() {
             <input type="text" value={extForm.deliveryAddress} onChange={(e) => setExtForm({ ...extForm, deliveryAddress: e.target.value })} placeholder="Full Delivery Address" className="w-full px-3 py-2 border border-slate-200 rounded-xl" />
             <div className="grid grid-cols-2 gap-2">
               <select value={extForm.assignedEmployeeId} onChange={(e) => setExtForm({ ...extForm, assignedEmployeeId: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-xl">
-                <option value="">Assign later (Pending)</option>
-                {deliveryPersons.map(dp => <option key={dp.id} value={dp.id}>{dp.name} ({dp.employeeId})</option>)}
+                <option value="">Broadcast to All Sales Execs (Claim)</option>
+                {deliveryPersons.map(dp => (
+                  <option key={dp.id} value={dp.id}>
+                    {dp.name} ({dp.role === 'SALESPERSON' ? 'Sales' : 'Del'} • {dp.employeeId || dp.username})
+                  </option>
+                ))}
               </select>
               <input type="date" value={extForm.scheduledDeliveryDate} onChange={(e) => setExtForm({ ...extForm, scheduledDeliveryDate: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-xl" />
             </div>

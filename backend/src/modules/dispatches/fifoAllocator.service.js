@@ -91,7 +91,7 @@ const releaseDispatchReservations = async (dispatchId) => {
 /**
  * Computes FIFO/FEFO allocation and atomically reserves stock when employee clicks TAKE.
  */
-const calculateAndAllocateStock = async ({ dispatchId, policy = 'FIFO', userId, userRole, reserve = true }) => {
+const calculateAndAllocateStock = async ({ dispatchId, policy = 'FIFO', userId, userRole, reserve = true, customAllocations = null }) => {
   const DispatchOrder = mongoose.model('DispatchOrder');
   const CompanyInventory = mongoose.model('CompanyInventory');
   const DispatchStockAllocation = mongoose.model('DispatchStockAllocation');
@@ -100,8 +100,8 @@ const calculateAndAllocateStock = async ({ dispatchId, policy = 'FIFO', userId, 
   const dispatch = await DispatchOrder.findById(dispatchId);
   if (!dispatch) throw Object.assign(new Error('Dispatch not found'), { statusCode: 404 });
 
-  if (userRole === 'DELIVERY_PERSON' && String(dispatch.assignedEmployeeId) !== String(userId)) {
-    throw Object.assign(new Error('Access denied: Dispatch is not assigned to you'), { statusCode: 403 });
+  if (['DELIVERY_PERSON', 'SALESPERSON'].includes(userRole) && String(dispatch.assignedEmployeeId) !== String(userId)) {
+    throw Object.assign(new Error('Access denied: Please claim or be assigned this dispatch before picking stock'), { statusCode: 403 });
   }
 
   if (['OUT_FOR_DELIVERY', 'DELIVERED', 'RETURN_SUBMITTED', 'RECONCILED', 'CANCELLED'].includes(dispatch.status)) {
@@ -131,10 +131,33 @@ const calculateAndAllocateStock = async ({ dispatchId, policy = 'FIFO', userId, 
       dispatchId: reserve ? null : dispatch._id
     });
 
+    // If executive explicitly selected specific warehouse batches for this product, order/filter by selection
+    let orderedLots = lots;
+    const customMap = new Map();
+    if (Array.isArray(customAllocations) && customAllocations.length > 0) {
+      const prodCustom = customAllocations.filter(c => String(c.productId) === String(item.productId) && Number(c.quantity) > 0);
+      if (prodCustom.length > 0) {
+        const selectedIds = new Set();
+        const selectedLots = [];
+        for (const c of prodCustom) {
+          const lotMatch = lots.find(l => String(l.companyInventoryId) === String(c.companyInventoryId));
+          if (lotMatch) {
+            customMap.set(String(lotMatch.companyInventoryId), Number(c.quantity));
+            selectedIds.add(String(lotMatch.companyInventoryId));
+            selectedLots.push(lotMatch);
+          }
+        }
+        orderedLots = selectedLots;
+      }
+    }
+
     const itemLots = [];
-    for (const lot of lots) {
+    for (const lot of orderedLots) {
       if (remainingToAllocate <= 0) break;
-      const takeQty = Math.min(remainingToAllocate, lot.availableQty);
+      const requestedLotQty = customMap.has(String(lot.companyInventoryId))
+        ? Math.min(remainingToAllocate, customMap.get(String(lot.companyInventoryId)), lot.availableQty)
+        : Math.min(remainingToAllocate, lot.availableQty);
+      const takeQty = requestedLotQty;
       if (takeQty <= 0) continue;
 
       if (reserve) {
@@ -252,7 +275,7 @@ const confirmProductAllocation = async ({ dispatchId, productId, employeeId, use
   const dispatch = await DispatchOrder.findById(dispatchId);
   if (!dispatch) throw Object.assign(new Error('Dispatch not found'), { statusCode: 404 });
 
-  if (userRole === 'DELIVERY_PERSON' && String(dispatch.assignedEmployeeId) !== String(employeeId)) {
+  if (['DELIVERY_PERSON', 'SALESPERSON'].includes(userRole) && String(dispatch.assignedEmployeeId) !== String(employeeId)) {
     throw Object.assign(new Error('Access denied: Dispatch not assigned to you'), { statusCode: 403 });
   }
 
@@ -331,7 +354,7 @@ const executeTakeToDelivery = async ({ dispatchId, employeeId, userRole, req = n
   const dispatch = await DispatchOrder.findById(dispatchId);
   if (!dispatch) throw Object.assign(new Error('Dispatch not found'), { statusCode: 404 });
 
-  if (userRole === 'DELIVERY_PERSON' && String(dispatch.assignedEmployeeId) !== String(employeeId)) {
+  if (['DELIVERY_PERSON', 'SALESPERSON'].includes(userRole) && String(dispatch.assignedEmployeeId) !== String(employeeId)) {
     throw Object.assign(new Error('Access denied: Dispatch not assigned to you'), { statusCode: 403 });
   }
 

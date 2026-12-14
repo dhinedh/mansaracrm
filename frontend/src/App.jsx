@@ -596,10 +596,30 @@ export default function App() {
           <Route path="margins" element={<SalesProductsPage />} />
           <Route path="schemes" element={<SalesProductsPage />} />
           <Route path="stock" element={<SalesProductsPage />} />
+          <Route path="dispatches" element={<DeliveryDashboard />} />
+          <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+          <Route path="returns" element={<DeliveryReturnsPage />} />
+          <Route path="delivery-history" element={<DeliveryHistoryPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route path="orders" element={<SalesOrdersPage />} />
           <Route path="quotations" element={<SalesOrdersPage />} />
           <Route path="tracking" element={<SalesOrdersPage />} />
           <Route path="amendments" element={<SalesOrdersPage />} />
+          <Route path="dispatches" element={<DeliveryDashboard />} />
+          <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+          <Route path="returns" element={<DeliveryReturnsPage />} />
+          <Route path="delivery-history" element={<DeliveryHistoryPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="dispatches" element={<DeliveryDashboard />} />
+          <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+          <Route path="returns" element={<DeliveryReturnsPage />} />
+          <Route path="delivery-history" element={<DeliveryHistoryPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="dispatches" element={<DeliveryDashboard />} />
+          <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+          <Route path="returns" element={<DeliveryReturnsPage />} />
+          <Route path="delivery-history" element={<DeliveryHistoryPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
           <Route path="collections" element={<SalesCollectionsPage />} />
           <Route path="follow-ups" element={<SalesFollowUpsPage />} />
           <Route path="dar" element={<SalesDarPage />} />
