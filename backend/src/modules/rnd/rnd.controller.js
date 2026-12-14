@@ -28,7 +28,7 @@ const buildInventoryLookup = async () => {
   const [rawItems, invEntries, products] = await Promise.all([
     RawMaterialItem ? RawMaterialItem.find({}).lean().catch(() => []) : Promise.resolve([]),
     CompanyInventory ? CompanyInventory.find({ category: { $ne: 'WIP' } }).lean().catch(() => []) : Promise.resolve([]),
-    Product ? Product.find({ isActive: { $ne: false } }).populate('categoryId', 'name').lean().catch(() => []) : Promise.resolve([])
+    Product ? Product.find({ isActive: { $ne: false } }).populate('category', 'name').populate('categoryId', 'name').lean().catch(() => []) : Promise.resolve([])
   ]);
 
   const rawById = new Map(rawItems.map(r => [String(r._id), r]));
@@ -132,13 +132,18 @@ const seedStarterFormulationsIfEmpty = async (Formulation, lookup, userId) => {
     return m ? m._id : undefined;
   };
 
+  const ragiCategoryName = ragiProd?.category?.name || ragiProd?.categoryId?.name || 'Malt & Health Mix';
+  const ragiPackMatch = String(ragiProd?.name || '').match(/(\d+)\s*g/i);
+  const ragiPackGrams = ragiPackMatch ? parseInt(ragiPackMatch[1], 10) : 250;
+  const ragiPouchRatio = ragiPackGrams > 0 ? Number((1000 / ragiPackGrams).toFixed(2)) : 4;
+
   const starters = [
     {
       code: 'BOM-2026-001',
       name: ragiProd ? `${ragiProd.name} Formulation` : 'Ragi Choco Malt Formulation v1.0',
       productId: ragiProd?._id,
       productName: ragiProd?.name || 'Ragi Choco Malt',
-      category: ragiProd?.categoryId?.name || 'Malt & Health Mix',
+      category: ragiCategoryName,
       version: '1.0',
       status: 'APPROVED',
       fssaiStatus: 'CERTIFIED_PASS',
@@ -154,8 +159,8 @@ const seedStarterFormulationsIfEmpty = async (Formulation, lookup, userId) => {
         { rawMaterialId: pickRawId('cardamom'), itemName: pickRawName('cardamom', 'Cardamom & Nuts Blend'), category: 'Spices & Flavor', percentage: 5, costPerKg: 680 }
       ],
       packaging: [
-        { itemName: '250g Stand-up Laminated Pouch', unit: 'Pouches', ratioPerKg: 4, costPerUnit: 8.5 },
-        { itemName: 'Master Corrugated Carton (24 packs)', unit: 'Cartons', ratioPerKg: 0.17, costPerUnit: 32 }
+        { itemName: `${ragiPackGrams}g Stand-up Laminated Pouch`, unit: 'Pouches', ratioPerKg: ragiPouchRatio, costPerUnit: ragiPackGrams <= 100 ? 5.5 : 8.5 },
+        { itemName: 'Master Corrugated Carton (24 packs)', unit: 'Cartons', ratioPerKg: Number((ragiPouchRatio / 24).toFixed(2)), costPerUnit: 32 }
       ],
       trialNotes: 'Roasting temperature 115°C for 18 mins. Moisture retained below 4.5% for 6-month shelf stability.',
       createdBy: userId

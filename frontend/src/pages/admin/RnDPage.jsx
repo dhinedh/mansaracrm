@@ -1,5 +1,5 @@
 // src/pages/admin/RnDPage.jsx
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
@@ -73,6 +73,7 @@ export default function RnDPage() {
   const [liveProducts, setLiveProducts] = useState([]);
   const [liveCategories, setLiveCategories] = useState([]);
   const [banner, setBanner] = useState({ text: '', type: '' });
+  const detailSectionRef = useRef(null);
 
   // Create / Edit Modal
   const [showModal, setShowModal] = useState(false);
@@ -88,15 +89,38 @@ export default function RnDPage() {
   const loadAll = async (preserveId = null) => {
     setLoading(true);
     try {
-      const [rndRes, rawRes, prodRes, catRes] = await Promise.all([
+      const [rndRes, rawRes, invRes, prodRes, catRes] = await Promise.all([
         axios.get('/rnd'),
         axios.get('/raw-materials/items').catch(() => ({ data: { data: [] } })),
+        axios.get('/inventory/company').catch(() => ({ data: { data: [] } })),
         axios.get('/products', { params: { limit: 250 } }).catch(() => ({ data: { data: [] } })),
         axios.get('/products/categories').catch(() => ({ data: { data: [] } }))
       ]);
       const list = rndRes.data?.data || [];
       setFormulations(list);
-      setLiveMaterials(rawRes.data?.data || []);
+
+      const rmCatalog = Array.isArray(rawRes.data?.data) ? rawRes.data.data : [];
+      const invStock = (Array.isArray(invRes.data?.data) ? invRes.data.data : []).filter(
+        s => s.category !== 'WIP' && s.category !== 'Finished Goods' && s.itemName
+      );
+      const rmMap = new Map();
+      rmCatalog.forEach(m => {
+        const key = String(m.name || '').trim().toLowerCase();
+        if (key) rmMap.set(key, m);
+      });
+      invStock.forEach(s => {
+        const key = String(s.itemName || '').trim().toLowerCase();
+        if (key && !rmMap.has(key)) {
+          rmMap.set(key, {
+            id: s.id || s._id,
+            name: s.itemName,
+            categoryName: s.category || 'Warehouse Raw',
+            costPerUnit: s.costPerUnit || 0
+          });
+        }
+      });
+      setLiveMaterials(Array.from(rmMap.values()));
+
       setLiveProducts(prodRes.data?.data || []);
       setLiveCategories(catRes.data?.data || catRes.data?.categories || []);
 
@@ -143,6 +167,9 @@ export default function RnDPage() {
   const handleSelectFormulation = (form) => {
     setSelectedId(form.id);
     setBatchCalcKg(form.targetBatchKg || 100);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => detailSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    }
   };
 
   const openCreateModal = () => {
@@ -409,11 +436,11 @@ export default function RnDPage() {
       </div>
 
       {/* Main Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left List */}
-        <div className="lg:col-span-5 space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left List (Sticky on desktop while scrolling long details) */}
+        <div className="lg:col-span-5 space-y-3 lg:sticky lg:top-6 lg:self-start">
           <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
@@ -484,11 +511,11 @@ export default function RnDPage() {
 
         {/* Right Detail */}
         {selectedFormulation && (
-          <div className="lg:col-span-7 space-y-5">
+          <div ref={detailSectionRef} className="lg:col-span-7 space-y-5 min-w-0">
             {/* Header Card */}
             <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-100 pb-4">
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center flex-wrap gap-2">
                     <span className="text-xs font-mono font-bold text-rose-600 bg-rose-50 px-2.5 py-0.5 rounded-lg border border-rose-100">
                       {selectedFormulation.code}
@@ -500,14 +527,14 @@ export default function RnDPage() {
                       </span>
                     )}
                   </div>
-                  <h3 className="text-lg font-black text-slate-800 mt-1">{selectedFormulation.name}</h3>
+                  <h3 className="text-lg font-black text-slate-800 mt-1 break-words">{selectedFormulation.name}</h3>
                   <p className="text-xs text-slate-500">{selectedFormulation.category}</p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 shrink-0">
                   <button
                     onClick={() => openEditModal(selectedFormulation)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 whitespace-nowrap cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" /> Edit
                   </button>
@@ -516,21 +543,21 @@ export default function RnDPage() {
                       setTrialForm({ batchKg: batchCalcKg, actualYieldKg: Math.round(batchCalcKg * ((selectedFormulation.expectedYieldPct || 95) / 100)), moisturePct: 4.5, outcome: 'PASS', notes: '' });
                       setShowTrialModal(true);
                     }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap cursor-pointer"
                   >
                     <Beaker className="w-3.5 h-3.5" /> Log Trial
                   </button>
                   {selectedFormulation.status !== 'APPROVED' && (
                     <button
                       onClick={() => handleApprove(selectedFormulation.id)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap cursor-pointer"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" /> Approve BOM
                     </button>
                   )}
                   <button
                     onClick={() => handleDelete(selectedFormulation.id)}
-                    className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 sm:border-transparent cursor-pointer shrink-0"
                     title="Delete Formulation"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -584,7 +611,35 @@ export default function RnDPage() {
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Mobile Ingredient Cards */}
+              <div className="sm:hidden space-y-2">
+                {(selectedFormulation.ingredients || []).map((ing, idx) => {
+                  const reqKg = Number((((Number(ing.percentage) || 0) / 100) * (Number(batchCalcKg) || 1)).toFixed(2));
+                  const avail = Number(ing.availableStock || 0);
+                  const ok = avail >= reqKg;
+                  return (
+                    <div key={`mob-ing-${idx}`} className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-1.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-slate-800">{ing.itemName}</p>
+                          <p className="text-[10px] text-slate-400">{ing.category}</p>
+                        </div>
+                        <span className="font-mono font-black text-rose-600">{ing.percentage}%</span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/70">
+                        <span className="font-bold text-slate-700">Need: {reqKg} kg</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                          {avail} {ing.stockUnit || 'kg'} {ok ? 'OK' : 'Low'}
+                        </span>
+                        <span className="font-mono text-slate-600">₹{ing.resolvedCostPerKg || 0}/kg</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Raw Material Table */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase">
@@ -647,9 +702,27 @@ export default function RnDPage() {
               </div>
 
               {batchSummary.hasShortage && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  Some raw ingredients have lower live inventory than required for a {batchCalcKg} kg batch.
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>Some raw ingredients have lower live inventory than required for a {batchCalcKg} kg batch (rates use last/BOM cost).</span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/admin/procurement')}
+                      className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px] cursor-pointer"
+                    >
+                      Raise PR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/admin/inventories')}
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-[11px] cursor-pointer"
+                    >
+                      Add Stock
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -660,9 +733,11 @@ export default function RnDPage() {
                 </div>
                 <button
                   onClick={handlePushToMaterialIssue}
-                  className="inline-flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs cursor-pointer"
+                  className={`inline-flex items-center justify-center gap-2 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xs cursor-pointer ${
+                    batchSummary.hasShortage ? 'bg-amber-600 hover:bg-amber-700' : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
                 >
-                  <span>Push Batch to Material Issue</span>
+                  <span>{batchSummary.hasShortage ? 'Push Available / Partial BOM' : 'Push Batch to Material Issue'}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
