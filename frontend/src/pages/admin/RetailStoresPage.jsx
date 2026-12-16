@@ -25,7 +25,13 @@ import {
   Navigation,
   ExternalLink,
   RefreshCw,
-  TrendingDown
+  TrendingDown,
+  BarChart3,
+  Receipt,
+  Lock,
+  Unlock,
+  Gift,
+  Trash2
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { getGoogleGstSearchUrl, isValidGstin, lookupGstinDetails } from '../../utils/gstLookup';
@@ -122,13 +128,22 @@ export default function RetailStoresPage() {
   const [filterClassification, setFilterClassification] = useState('');
   const [filterZone, setFilterZone] = useState('');
   const [filterLocationStatus, setFilterLocationStatus] = useState('');
+  const [quickViewFilter, setQuickViewFilter] = useState('ALL'); // 'ALL' | 'TODAY' | 'PENDING_GPS' | 'OUTLETS_ONLY' | 'INDIVIDUAL_BILLS'
+  const [selectedStoreIds, setSelectedStoreIds] = useState([]);
+  const [bulkActionLoading, setBulkActionLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   // 360 Store Modal States
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [historyStore, setHistoryStore] = useState(null);
-  const [historyTab, setHistoryTab] = useState('orders'); // 'orders' | 'stock' | 'location' | 'visits' | 'audit'
+  const [historyTab, setHistoryTab] = useState('orders'); // 'orders' | 'stock' | 'b2c_ops' | 'pnl' | 'location' | 'visits' | 'audit'
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [b2cDetail, setB2cDetail] = useState(null);
+  const [b2cExpenses, setB2cExpenses] = useState([]);
+  const [b2cOffers, setB2cOffers] = useState([]);
+  const [b2cReport, setB2cReport] = useState(null);
+  const [newExpForm, setNewExpForm] = useState({ title: '', amount: '', category: 'STORE', date: new Date().toISOString().split('T')[0], notes: '' });
+  const [savingExp, setSavingExp] = useState(false);
 
   // Store Orders State
   const [storeOrdersData, setStoreOrdersData] = useState({ orders: [], totalOrders: 0, totalOrderValue: 0 });
@@ -233,18 +248,26 @@ export default function RetailStoresPage() {
     setManualLng(store.longitude ? String(store.longitude) : '');
 
     try {
-      const [ordersRes, stockRes, auditRes, visitsRes] = await Promise.all([
+      const [ordersRes, stockRes, auditRes, visitsRes, b2cRes, expRes, offRes, repRes] = await Promise.all([
         axios.get(`/stores/${store.id}/orders`).catch(() => ({ data: { data: { orders: [] } } })),
         axios.get(`/stores/${store.id}/stock`).catch(() => ({ data: { data: { items: [] } } })),
         axios.get(`/audit/logs/Store/${store.id}`).catch(() => ({ data: { data: [] } })),
-        axios.get('/field-sales/visits').catch(() => ({ data: { data: [] } }))
+        axios.get('/field-sales/visits').catch(() => ({ data: { data: [] } })),
+        axios.get(`/b2c-stores/${store.id}`).catch(() => ({ data: { data: null } })),
+        axios.get(`/b2c-stores/${store.id}/expenses`).catch(() => ({ data: { data: [] } })),
+        axios.get(`/b2c-stores/${store.id}/offers`).catch(() => ({ data: { data: [] } })),
+        axios.get(`/b2c-stores/${store.id}/report`).catch(() => ({ data: { data: null } }))
       ]);
 
       setStoreOrdersData(ordersRes.data?.data || { orders: [] });
       setStoreStockData(stockRes.data?.data || { items: [] });
       setStoreAuditLogs(auditRes.data?.data || []);
       const storeIdStr = store.id?.toString();
-      setHistoryVisits((visitsRes.data?.data || []).filter(v => v.storeId?.toString() === storeIdStr));
+      setHistoryVisits((visitsRes.data?.data || []).filter(v => String(v.storeId?._id || v.storeId) === storeIdStr));
+      setB2cDetail(b2cRes.data?.data || null);
+      setB2cExpenses(expRes.data?.data || []);
+      setB2cOffers(offRes.data?.data || []);
+      setB2cReport(repRes.data?.data || null);
     } catch (err) {
       console.error('Failed to load full store 360 data', err);
     } finally {
@@ -536,6 +559,70 @@ export default function RetailStoresPage() {
 
   // ─── Derived data ───────────────────────────────────────────────────────────
 
+  const isRegisteredToday = (s) => {
+    if (!s?.createdAt) return false;
+    return new Date(s.createdAt).toDateString() === new Date().toDateString();
+  };
+
+  const toggleSelectStore = (id) => {
+    setSelectedStoreIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+
+  const handleBulkReclassify = async ({ classification, isActive }) => {
+    if (selectedStoreIds.length === 0) return;
+    const label = classification ? `reclassify ${selectedStoreIds.length} record(s) as ${classification}` : `archive ${selectedStoreIds.length} non-store entry(ies) from Store Beats`;
+    if (!window.confirm(`Confirm: ${label}?`)) return;
+    setBulkActionLoading(true);
+    try {
+      const res = await axios.put('/stores/bulk-reclassify', {
+        storeIds: selectedStoreIds,
+        ...(classification ? { classification } : {}),
+        ...(typeof isActive === 'boolean' ? { isActive } : {})
+      });
+      if (res.data?.success) {
+        setMessage({ text: res.data.message || 'Stores updated!', type: 'success' });
+        setSelectedStoreIds([]);
+        fetchStores();
+      }
+    } catch (err) {
+      setMessage({ text: err.response?.data?.message || 'Bulk update failed', type: 'error' });
+    } finally {
+      setBulkActionLoading(false);
+    }
+  };
+
+  const handleToggleB2CFreeze = async () => {
+    if (!historyStore) return;
+    const isFrozen = (b2cDetail?.stockStatus || historyStore.stockStatus) === 'FROZEN';
+    try {
+      const url = isFrozen ? `/b2c-stores/${historyStore.id}/stock/unfreeze` : `/b2c-stores/${historyStore.id}/stock/freeze`;
+      const res = await axios.post(url);
+      if (res.data?.success) {
+        setMessage({ text: isFrozen ? 'Stock config unlocked to DRAFT' : 'Stock config FROZEN for store', type: 'success' });
+        openHistoryModal(historyStore, 'b2c_ops');
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update stock lock status');
+    }
+  };
+
+  const handleAddB2CExpense = async (e) => {
+    e.preventDefault();
+    if (!historyStore || !newExpForm.title || !newExpForm.amount) return;
+    setSavingExp(true);
+    try {
+      const res = await axios.post(`/b2c-stores/${historyStore.id}/expenses`, newExpForm);
+      if (res.data?.success) {
+        setNewExpForm({ title: '', amount: '', category: 'STORE', date: new Date().toISOString().split('T')[0], notes: '' });
+        openHistoryModal(historyStore, 'b2c_ops');
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to log store expense');
+    } finally {
+      setSavingExp(false);
+    }
+  };
+
   const zones = useMemo(() => {
     const z = new Set(allStores.map(s => s.zone).filter(Boolean));
     return [...z].sort();
@@ -543,6 +630,15 @@ export default function RetailStoresPage() {
 
   const filteredStores = useMemo(() => {
     let result = allStores;
+    if (quickViewFilter === 'TODAY') {
+      result = result.filter(isRegisteredToday);
+    } else if (quickViewFilter === 'PENDING_GPS') {
+      result = result.filter(s => s.locationStatus === 'PENDING_COORDINATES' || (!s.latitude && !s.longitude));
+    } else if (quickViewFilter === 'OUTLETS_ONLY') {
+      result = result.filter(s => s.classification !== 'D2C');
+    } else if (quickViewFilter === 'INDIVIDUAL_BILLS') {
+      result = result.filter(s => s.classification === 'D2C');
+    }
     if (filterClassification) result = result.filter(s => s.classification === filterClassification);
     if (filterZone) result = result.filter(s => s.zone === filterZone);
     if (filterLocationStatus) {
@@ -561,16 +657,18 @@ export default function RetailStoresPage() {
         s.city?.toLowerCase().includes(q) ||
         s.phone?.includes(q) ||
         s.gstNumber?.toLowerCase().includes(q) ||
-        s.dealerName?.toLowerCase().includes(q)
+        s.dealerName?.toLowerCase().includes(q) ||
+        s.beatName?.toLowerCase().includes(q)
       );
     }
     return result;
-  }, [allStores, filterClassification, filterZone, filterLocationStatus, searchQuery]);
+  }, [allStores, quickViewFilter, filterClassification, filterZone, filterLocationStatus, searchQuery]);
 
   const stats = useMemo(() => ({
     total: allStores.length,
-    retail: allStores.filter(s => s.classification !== 'KIRANA').length,
-    kirana: allStores.filter(s => s.classification === 'KIRANA').length,
+    registeredToday: allStores.filter(isRegisteredToday).length,
+    outlets: allStores.filter(s => s.classification !== 'D2C').length,
+    individualD2C: allStores.filter(s => s.classification === 'D2C').length,
     verifiedGps: allStores.filter(s => s.isLocationVerified || s.locationStatus === 'VERIFIED').length,
     pendingGps: allStores.filter(s => s.locationStatus === 'PENDING_COORDINATES' || (!s.latitude && !s.longitude)).length
   }), [allStores]);
@@ -587,13 +685,13 @@ export default function RetailStoresPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-xs font-black uppercase tracking-widest text-rose-500 block">
-            B2B Retail &amp; Outlets Network
+            Unified Retail &amp; B2C Outlets Network
           </span>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">
-            Retail Stores &amp; Outlets
+            Retail &amp; B2C Stores Directory
           </h1>
           <p className="text-slate-500 text-xs mt-1">
-            Track shop-wise orders, current stocks, verified GPS addresses, and audit history.
+            Unified module combining Retail Outlets, B2C Stock Config, Expenses/P&amp;L, Verified GPS Locations, and Today&apos;s Field Registrations.
           </p>
         </div>
 
@@ -644,25 +742,25 @@ export default function RetailStoresPage() {
       {/* KPI Stats Overview */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
         <StatCard
-          label="Total Shops"
+          label="Total Records"
           value={stats.total}
           icon={Store}
           color="rose"
-          sub="Across all territories"
+          sub={`${stats.outlets} outlets · ${stats.individualD2C} D2C`}
         />
         <StatCard
-          label="Supermarket / Retail"
-          value={stats.retail}
-          icon={Store}
+          label="Registered Today"
+          value={stats.registeredToday}
+          icon={Calendar}
           color="emerald"
-          sub="Modern trade"
+          sub="New field onboardings"
         />
         <StatCard
-          label="Kirana Stores"
-          value={stats.kirana}
+          label="Retail / Kirana Outlets"
+          value={stats.outlets}
           icon={Store}
           color="amber"
-          sub="Traditional trade"
+          sub="Excluding D2C person bills"
         />
         <StatCard
           label="Verified GPS"
@@ -672,12 +770,67 @@ export default function RetailStoresPage() {
           sub="Pinpoint locations"
         />
         <StatCard
-          label="Pending GPS"
+          label="Needs GPS Verification"
           value={stats.pendingGps}
           icon={AlertTriangle}
           color="amber"
-          sub="Needs visit match"
+          sub="Billed / unverified stores"
         />
+      </div>
+
+      {/* Quick Segment Tabs + Bulk Cleanup Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-slate-150 rounded-2xl p-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'ALL', label: `All (${stats.total})` },
+            { id: 'TODAY', label: `Registered Today (${stats.registeredToday})` },
+            { id: 'PENDING_GPS', label: `Needs GPS (${stats.pendingGps})` },
+            { id: 'OUTLETS_ONLY', label: `Outlets Only (${stats.outlets})` },
+            { id: 'INDIVIDUAL_BILLS', label: `Individual / D2C Bills (${stats.individualD2C})` }
+          ].map(tab => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setQuickViewFilter(tab.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                quickViewFilter === tab.id
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {isAdmin && selectedStoreIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl text-xs">
+            <span className="font-black text-amber-900">{selectedStoreIds.length} selected</span>
+            <button
+              type="button"
+              disabled={bulkActionLoading}
+              onClick={() => handleBulkReclassify({ classification: 'D2C' })}
+              className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold cursor-pointer"
+            >
+              Mark Individual / D2C
+            </button>
+            <button
+              type="button"
+              disabled={bulkActionLoading}
+              onClick={() => handleBulkReclassify({ isActive: false })}
+              className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer flex items-center gap-1"
+            >
+              <Trash2 className="w-3 h-3" /> Archive
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedStoreIds([])}
+              className="text-slate-600 font-bold hover:underline cursor-pointer"
+            >
+              Clear
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Filter and Search Bar */}
@@ -835,11 +988,25 @@ export default function RetailStoresPage() {
                 {/* Header */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center space-x-3">
+                    {isAdmin && (
+                      <input
+                        type="checkbox"
+                        checked={selectedStoreIds.includes(store.id)}
+                        onChange={() => toggleSelectStore(store.id)}
+                        title="Select for bulk reclassify / archive"
+                        className="w-4 h-4 accent-rose-600 cursor-pointer shrink-0"
+                      />
+                    )}
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${store.classification === 'KIRANA' ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'}`}>
                       <Store className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-slate-800 text-sm leading-tight">{store.name}</h3>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="font-bold text-slate-800 text-sm leading-tight">{store.name}</h3>
+                        {isRegisteredToday(store) && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">NEW TODAY</span>
+                        )}
+                      </div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
                         {isAdmin ? (
                           <select
@@ -933,24 +1100,46 @@ export default function RetailStoresPage() {
                       {store.marginPercent !== null && store.marginPercent !== undefined ? `${store.marginPercent}%` : 'Default (10%)'}
                     </strong>
                   </div>
+                  {(store.revisitDate || store.beatName) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] pt-1">
+                      {store.beatName && (
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">
+                          Beat: {store.beatName}
+                        </span>
+                      )}
+                      {store.revisitDate && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold flex items-center gap-1">
+                          <Calendar className="w-2.5 h-2.5" />
+                          Next Visit: {new Date(store.revisitDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Action Buttons: 360 View, Orders & Stocks */}
-              <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100">
+              {/* Action Buttons: 360 View, Orders, Stocks & P&L */}
+              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100">
                 <button
                   onClick={() => openHistoryModal(store, 'orders')}
-                  className="flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                  className="flex items-center justify-center gap-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
                   <span>Orders</span>
                 </button>
                 <button
                   onClick={() => openHistoryModal(store, 'stock')}
-                  className="flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                  className="flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer"
                 >
                   <Package className="w-3.5 h-3.5" />
                   <span>Stock</span>
+                </button>
+                <button
+                  onClick={() => openHistoryModal(store, 'pnl')}
+                  className="flex items-center justify-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold py-2 rounded-xl text-xs transition-colors cursor-pointer"
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>B2C / P&amp;L</span>
                 </button>
               </div>
             </div>
@@ -1038,6 +1227,28 @@ export default function RetailStoresPage() {
               >
                 <Clock className="w-4 h-4" />
                 Visit History ({historyVisits.length})
+              </button>
+              <button
+                onClick={() => setHistoryTab('b2c_ops')}
+                className={`py-3.5 border-b-2 flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  historyTab === 'b2c_ops'
+                    ? 'border-rose-600 text-rose-600 font-black'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Receipt className="w-4 h-4" />
+                B2C Expenses &amp; Lock ({b2cExpenses.length})
+              </button>
+              <button
+                onClick={() => setHistoryTab('pnl')}
+                className={`py-3.5 border-b-2 flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  historyTab === 'pnl'
+                    ? 'border-rose-600 text-rose-600 font-black'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" />
+                Store P&amp;L
               </button>
               <button
                 onClick={() => setHistoryTab('audit')}
@@ -1295,6 +1506,109 @@ export default function RetailStoresPage() {
                             <p className="text-slate-600 text-[11px]">{v.notes || 'No remarks added'}</p>
                           </div>
                         ))
+                      )}
+                    </div>
+                  )}
+
+                  {/* TAB: B2C OPERATIONS (Stock Lock + Expenses + Offers) */}
+                  {historyTab === 'b2c_ops' && (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                        <div>
+                          <p className="text-xs font-black text-slate-900">B2C Store Stock Allocation Status</p>
+                          <p className="text-[11px] text-slate-500">
+                            Current state: <strong>{b2cDetail?.stockStatus || historyStore?.stockStatus || 'DRAFT'}</strong>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleToggleB2CFreeze}
+                          className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {(b2cDetail?.stockStatus || historyStore?.stockStatus) === 'FROZEN'
+                            ? <><Unlock className="w-3.5 h-3.5" /> Unfreeze Stock</>
+                            : <><Lock className="w-3.5 h-3.5" /> Freeze Stock</>}
+                        </button>
+                      </div>
+
+                      <form onSubmit={handleAddB2CExpense} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2.5 text-xs">
+                        <p className="font-black text-slate-800">Log Store Expense</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            required
+                            placeholder="Expense title..."
+                            value={newExpForm.title}
+                            onChange={(e) => setNewExpForm(f => ({ ...f, title: e.target.value }))}
+                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+                          />
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            placeholder="Amount (₹)"
+                            value={newExpForm.amount}
+                            onChange={(e) => setNewExpForm(f => ({ ...f, amount: e.target.value }))}
+                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+                          />
+                          <button
+                            type="submit"
+                            disabled={savingExp}
+                            className="bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl px-3 py-2 cursor-pointer"
+                          >
+                            {savingExp ? 'Saving...' : 'Add Expense'}
+                          </button>
+                        </div>
+                      </form>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+                          <p className="font-black text-slate-800">Store Expenses ({b2cExpenses.length})</p>
+                          {b2cExpenses.length === 0 ? (
+                            <p className="text-slate-400">No expenses logged.</p>
+                          ) : b2cExpenses.map(ex => (
+                            <div key={ex.id || ex._id} className="flex justify-between border-b border-slate-100 pb-1.5">
+                              <span>{ex.title} <span className="text-slate-400">({ex.category})</span></span>
+                              <strong className="text-rose-700">₹{(ex.amount || 0).toLocaleString('en-IN')}</strong>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+                          <p className="font-black text-slate-800 flex items-center gap-1"><Gift className="w-3.5 h-3.5 text-amber-600" /> Promotional Offers ({b2cOffers.length})</p>
+                          {b2cOffers.length === 0 ? (
+                            <p className="text-slate-400">No offer items distributed.</p>
+                          ) : b2cOffers.map(of => (
+                            <div key={of.id || of._id} className="flex justify-between border-b border-slate-100 pb-1.5">
+                              <span>{of.offerItem?.name || 'Offer Item'}</span>
+                              <strong>{of.quantity} pcs</strong>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* TAB: B2C P&L REPORT */}
+                  {historyTab === 'pnl' && (
+                    <div className="space-y-4 text-xs">
+                      {!b2cReport?.metrics ? (
+                        <div className="py-12 text-center text-slate-400">No B2C P&amp;L report metrics available for this store.</div>
+                      ) : (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                          {[
+                            { label: 'Total Net Billed', val: b2cReport.metrics.totalNetBilled, cls: 'text-slate-900' },
+                            { label: 'Total Collected', val: b2cReport.metrics.totalCollected, cls: 'text-emerald-700' },
+                            { label: 'Pending Due', val: b2cReport.metrics.pendingAmount, cls: 'text-amber-700' },
+                            { label: 'Store Expenses', val: b2cReport.metrics.totalExpenses, cls: 'text-rose-700' },
+                            { label: 'Offer / Promo Cost', val: b2cReport.metrics.totalOfferCost, cls: 'text-purple-700' },
+                            { label: 'Net P&L', val: b2cReport.metrics.netProfit, cls: (b2cReport.metrics.netProfit || 0) >= 0 ? 'text-emerald-700' : 'text-rose-700' }
+                          ].map(m => (
+                            <div key={m.label} className="p-4 rounded-2xl border border-slate-200 bg-slate-50">
+                              <p className="text-[10px] font-bold uppercase text-slate-500">{m.label}</p>
+                              <p className={`text-lg font-black mt-1 ${m.cls}`}>₹{(m.val || 0).toLocaleString('en-IN')}</p>
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </div>
                   )}

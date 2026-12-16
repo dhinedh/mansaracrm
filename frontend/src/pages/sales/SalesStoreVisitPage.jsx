@@ -1388,6 +1388,25 @@ export default function SalesStoreVisitPage() {
               <ArrowRight className="w-4 h-4" />
             </div>
           </div>
+
+          {/* 6. COMPETITOR INTEL */}
+          <div
+            onClick={() => navigate('/sales/competitor-intel', { state: { storeId: store?._id || store?.id, storeName: store?.name } })}
+            className="p-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-rose-400 text-slate-900 cursor-pointer flex items-center justify-between group active:scale-[0.99] transition-all select-none shadow-xs"
+          >
+            <div className="pr-3 min-w-0">
+              <p className="text-sm font-black flex items-center gap-2">
+                <span>🔍</span>
+                <span>Competitor Intel</span>
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Log competitor brand pricing, schemes &amp; shelf notes
+              </p>
+            </div>
+            <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 group-hover:bg-rose-500 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+              <ArrowRight className="w-4 h-4" />
+            </div>
+          </div>
         </div>
       )}
 

@@ -54,6 +54,7 @@ export default function StoreVisitsPage() {
 
   // Today's Visits Board State
   const [todayVisits, setTodayVisits] = useState([]);
+  const [beatSummaries, setBeatSummaries] = useState([]);
   const [todayStats, setTodayStats] = useState({
     totalScheduled: 0,
     completedCount: 0,
@@ -244,6 +245,7 @@ export default function StoreVisitsPage() {
       const res = await axios.get(`/field-sales/admin/visits/today?${params.toString()}`);
       if (res.data?.success) {
         setTodayVisits(res.data.data.visits || []);
+        setBeatSummaries(res.data.data.beatSummaries || []);
         if (res.data.data.stats) {
           setTodayStats(res.data.data.stats);
         }
@@ -1158,6 +1160,32 @@ export default function StoreVisitsPage() {
 
       </div>
 
+      {/* Active Beat Progress Strip */}
+      {beatSummaries.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <Navigation className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Beat Execution Summary ({beatSummaries.length})</span>
+            </h3>
+            <span className="text-[11px] text-slate-400">Beat stops completed vs planned</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {beatSummaries.map(bs => (
+              <div key={bs.sessionId} className="bg-indigo-50/50 border border-indigo-200/80 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <p className="font-black text-slate-900 truncate">{bs.beatName}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{bs.salespersonName} · {bs.status}</p>
+                </div>
+                <span className="shrink-0 font-black px-2 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700">
+                  {bs.completedStops}/{bs.plannedStops} shops
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 5. TODAY'S VISITS FEED TABLE / BOARD */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
         
@@ -1231,6 +1259,11 @@ export default function StoreVisitsPage() {
                         <div className="text-[11px] text-slate-400 mt-0.5">
                           {store?.city || store?.address || 'Area unassigned'}
                         </div>
+                        {visit.beatName && (
+                          <span className="inline-block mt-1 mr-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            Beat: {visit.beatName}
+                          </span>
+                        )}
                         {dealer?.companyName && (
                           <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
                             Dealer: {dealer.companyName}

@@ -18,10 +18,13 @@ exports.getAllB2CStores = async (req, res, next) => {
   try {
     const { classification, zone, search, city } = req.query;
     const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 25;
+    const limit = parseInt(req.query.limit) || 500;
     const skip = (page - 1) * limit;
 
-    const where = { isActive: true, dealerId: null };
+    const where = { isActive: true };
+    if (req.query.dealerOnly === 'false' || req.query.standaloneOnly === 'true') {
+      where.dealerId = null;
+    }
     if (classification) where.classification = classification;
     if (zone) where.zone = zone;
     if (city) where.city = { $regex: city, $options: 'i' };

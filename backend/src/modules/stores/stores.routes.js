@@ -10,6 +10,7 @@ const router = express.Router();
 router.use(verifyToken);
 
 router.get('/', storesController.getDealerStores);
+router.put('/bulk-reclassify', requireRole('ADMIN', 'B2B_MANAGER'), storesController.bulkReclassifyStores);
 router.get('/duplicates', requireRole('ADMIN', 'B2B_MANAGER'), storesController.getDuplicateStores);
 router.post('/merge', requireRole('ADMIN', 'B2B_MANAGER'), storesController.mergeDuplicateStores);
 router.post('/remove-empty-duplicates', requireRole('ADMIN', 'B2B_MANAGER'), storesController.removeEmptyDuplicateStores);

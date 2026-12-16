@@ -167,8 +167,139 @@ exports.getEvents = async (req, res, next) => {
       }));
     }
 
-    const baseMarketing = String(req.user.role || '').toUpperCase() === 'DELIVERY_PERSON' ? [] : events;
-    const combined = [...baseMarketing, ...workflowEvents].sort(
+    // Merge Field Sales Follow-Ups & Store Revisit Dates cleanly so every scheduled store follow-up appears on calendars
+    let followUpCalendarEvents = [];
+    const roleUpper = String(req.user.role || '').toUpperCase();
+    const staffRoleUpper = String(req.user.staffRole || '').toUpperCase();
+    if (roleUpper !== 'DELIVERY_PERSON' && req.query.includeFollowUps !== 'false') {
+      const FollowUpModel = mongoose.models.FollowUp;
+      const StoreModel = mongoose.models.Store;
+      let dateRange = null;
+      if (today === 'true') {
+        const { startOfToday, endOfToday } = getIstTodayBounds();
+        dateRange = { $gte: startOfToday, $lte: endOfToday };
+      } else if (month !== undefined && year !== undefined && month !== '' && year !== '') {
+        const m = parseInt(month, 10);
+        const y = parseInt(year, 10);
+        dateRange = { $gte: new Date(y, m, 1), $lte: new Date(y, m + 1, 0, 23, 59, 59, 999) };
+      } else if (year) {
+        const y = parseInt(year, 10);
+        dateRange = { $gte: new Date(y, 0, 1), $lte: new Date(y, 11, 31, 23, 59, 59, 999) };
+      }
+
+      const isAdminScope = ['ADMIN', 'B2B_MANAGER'].includes(roleUpper) || ['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER'].includes(staffRoleUpper);
+      const seenStoreDateKeys = new Set();
+
+      if (FollowUpModel && (!eventType || eventType === 'ALL' || eventType === 'FOLLOWUP_REVISIT')) {
+        const fuQuery = {};
+        if (dateRange) fuQuery.dueDate = dateRange;
+        if (!isAdminScope || view === 'MY_EVENTS') {
+          fuQuery.salespersonId = req.user.id;
+        } else if (assignedTo) {
+          fuQuery.salespersonId = assignedTo;
+        }
+        const rawFollowUps = await FollowUpModel.find(fuQuery)
+          .populate('storeId', 'name address city phone classification')
+          .populate('salespersonId', 'name email phone role')
+          .sort({ dueDate: 1 })
+          .limit(300)
+          .lean()
+          .catch(() => []);
+
+        for (const fu of rawFollowUps) {
+          if (!fu.dueDate) continue;
+          const storeObj = fu.storeId && typeof fu.storeId === 'object' ? fu.storeId : null;
+          const storeIdStr = storeObj ? String(storeObj._id || storeObj.id) : (fu.storeId ? String(fu.storeId) : '');
+          const dateKey = new Date(fu.dueDate).toISOString().split('T')[0];
+          if (storeIdStr) seenStoreDateKeys.add(`${storeIdStr}_${dateKey}`);
+
+          const calStatus = fu.status === 'COMPLETED' ? 'COMPLETED' : 'UPCOMING';
+          if (status && status !== 'ALL' && calStatus !== status) continue;
+
+          const storeName = storeObj?.name || 'Retail Store';
+          const repObj = fu.salespersonId && typeof fu.salespersonId === 'object' ? fu.salespersonId : null;
+          const evTitle = fu.title || `Follow-up: ${storeName}`;
+          const evLoc = [storeName, storeObj?.city || storeObj?.address].filter(Boolean).join(' · ');
+          const evDesc = [fu.reason ? `Purpose: ${fu.reason}` : '', fu.notes || '', fu.outcomeRemarks ? `Outcome: ${fu.outcomeRemarks}` : ''].filter(Boolean).join(' | ');
+
+          if (search) {
+            const qRe = new RegExp(search, 'i');
+            if (!qRe.test(evTitle) && !qRe.test(evLoc) && !qRe.test(evDesc)) continue;
+          }
+
+          followUpCalendarEvents.push({
+            _id: fu._id,
+            id: `fu-${fu._id}`,
+            title: evTitle,
+            eventType: 'FOLLOWUP_REVISIT',
+            startDate: fu.dueDate,
+            endDate: fu.dueDate,
+            location: evLoc || 'Field Visit Follow-Up',
+            description: evDesc || 'Scheduled field sales follow-up task',
+            status: calStatus,
+            assignedUserIds: repObj ? [repObj] : [],
+            isWorkflowEvent: true,
+            isFollowUpEvent: true,
+            storeId: storeIdStr || null,
+            followUpId: String(fu._id),
+            followUpStatus: fu.status,
+            priority: fu.priority || 'MEDIUM'
+          });
+        }
+      }
+
+      if (StoreModel && (!eventType || eventType === 'ALL' || eventType === 'STORE_NEXT_VISIT')) {
+        const stQuery = { isActive: { $ne: false }, revisitDate: dateRange || { $ne: null } };
+        if (assignedTo && !isAdminScope) {
+          stQuery.locationCapturedBy = assignedTo;
+        }
+        const revisitStores = await StoreModel.find(stQuery)
+          .select('name ownerName phone city address revisitDate classification locationCapturedBy')
+          .populate('locationCapturedBy', 'name email phone role')
+          .sort({ revisitDate: 1 })
+          .limit(300)
+          .lean()
+          .catch(() => []);
+
+        for (const st of revisitStores) {
+          if (!st.revisitDate) continue;
+          const sid = String(st._id);
+          const dateKey = new Date(st.revisitDate).toISOString().split('T')[0];
+          if (seenStoreDateKeys.has(`${sid}_${dateKey}`)) continue;
+
+          if (status && status !== 'ALL' && status !== 'UPCOMING') continue;
+
+          const evTitle = `Store Next Visit: ${st.name}`;
+          const evLoc = [st.city, st.address].filter(Boolean).join(' · ') || st.name;
+          const evDesc = `Next revisit scheduled on store record${st.ownerName ? ` (Contact: ${st.ownerName})` : ''}${st.phone ? ` · Tel: ${st.phone}` : ''}`;
+
+          if (search) {
+            const qRe = new RegExp(search, 'i');
+            if (!qRe.test(evTitle) && !qRe.test(evLoc) && !qRe.test(evDesc)) continue;
+          }
+
+          const repObj = st.locationCapturedBy && typeof st.locationCapturedBy === 'object' ? st.locationCapturedBy : null;
+          followUpCalendarEvents.push({
+            _id: `revisit-${sid}-${dateKey}`,
+            id: `revisit-${sid}-${dateKey}`,
+            title: evTitle,
+            eventType: 'STORE_NEXT_VISIT',
+            startDate: st.revisitDate,
+            endDate: st.revisitDate,
+            location: evLoc,
+            description: evDesc,
+            status: 'UPCOMING',
+            assignedUserIds: repObj ? [repObj] : [],
+            isWorkflowEvent: true,
+            isFollowUpEvent: true,
+            storeId: sid
+          });
+        }
+      }
+    }
+
+    const baseMarketing = roleUpper === 'DELIVERY_PERSON' ? [] : events;
+    const combined = [...baseMarketing, ...workflowEvents, ...followUpCalendarEvents].sort(
       (a, b) => new Date(a.startDate) - new Date(b.startDate)
     );
 

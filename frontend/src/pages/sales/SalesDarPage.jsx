@@ -296,6 +296,7 @@ export default function SalesDarPage() {
           </div>
           <p className="text-[10px] text-slate-400 mt-0.5">
             {kpis.gpsVerifiedVisits || 0} GPS verified visits
+            {(kpis.beatPlannedStops > 0 || kpis.beatSessionsCount > 0) && ` · Beat: ${kpis.beatCompletedStops || 0}/${kpis.beatPlannedStops || 0} shops`}
           </p>
         </div>
 

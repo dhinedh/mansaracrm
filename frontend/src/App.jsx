@@ -99,6 +99,7 @@ const SalesSyncPage = lazy(() => import('./pages/sales/SalesSyncPage'));
 const SalesProfilePage = lazy(() => import('./pages/sales/SalesProfilePage'));
 const SalesStoreVisitPage = lazy(() => import('./pages/sales/SalesStoreVisitPage'));
 const SalesKpiDetailPage = lazy(() => import('./pages/sales/SalesKpiDetailPage'));
+const SalesCompetitorPage = lazy(() => import('./pages/sales/SalesCompetitorPage'));
 
 // Delivery Person Layout & Pages
 import DeliveryLayout from './layouts/DeliveryLayout';
@@ -478,11 +479,7 @@ export default function App() {
               <PriceSimulatorPage />
             </ProtectedRoute>
           } />
-          <Route path="b2c-stores" element={
-            <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER']}>
-              <B2CStorePage />
-            </ProtectedRoute>
-          } />
+          <Route path="b2c-stores" element={<Navigate to="/admin/retail-stores" replace />} />
           <Route path="marketing-calendar" element={
             <ProtectedRoute allowedStaffRoles={['ADMIN', 'B2B_MANAGER', 'MARKETING_MANAGER']}>
               <MarketingCalendarPage />
@@ -552,123 +549,123 @@ export default function App() {
           } />
         </Route>
 
-            {/* Dealer Portal Protected Routes */}
-            <Route
-              path="/dealer"
-              element={
-                <ProtectedRoute allowedRole="DEALER">
-                  <DealerLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<Navigate to="dashboard" replace />} />
-              <Route path="dashboard" element={<DealerDashboard />} />
-              <Route path="stores" element={<StoresPage />} />
-              <Route path="products" element={<DealerProductsPage />} />
-              <Route path="pricing" element={<PriceSimulatorPage />} />
-              <Route path="cart" element={<CartPage />} />
-              <Route path="ledgers" element={<MyLedgersPage />} />
-              <Route path="invoices" element={<Navigate to="/dealer/ledgers" state={{ activeTab: 'invoices' }} replace />} />
-              <Route path="transfers" element={<Navigate to="/dealer/ledgers" state={{ activeTab: 'transfers' }} replace />} />
-              <Route path="profile" element={<ProfilePage />} />
-              <Route path="requests" element={<RequestsPage />} />
-              <Route path="returns" element={<ReturnsPage />} />
-              <Route path="services" element={<TicketsPage />} />
-              <Route path="analytics" element={<DealerAnalyticsPage />} />
-              <Route path="notifications" element={<NotificationsPage />} />
-            </Route>
+          {/* Dealer Portal Protected Routes */}
+          <Route
+            path="/dealer"
+            element={
+              <ProtectedRoute allowedRole="DEALER">
+                <DealerLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<DealerDashboard />} />
+            <Route path="stores" element={<StoresPage />} />
+            <Route path="products" element={<DealerProductsPage />} />
+            <Route path="pricing" element={<PriceSimulatorPage />} />
+            <Route path="cart" element={<CartPage />} />
+            <Route path="ledgers" element={<MyLedgersPage />} />
+            <Route path="invoices" element={<Navigate to="/dealer/ledgers" state={{ activeTab: 'invoices' }} replace />} />
+            <Route path="transfers" element={<Navigate to="/dealer/ledgers" state={{ activeTab: 'transfers' }} replace />} />
+            <Route path="profile" element={<ProfilePage />} />
+            <Route path="requests" element={<RequestsPage />} />
+            <Route path="returns" element={<ReturnsPage />} />
+            <Route path="services" element={<TicketsPage />} />
+            <Route path="analytics" element={<DealerAnalyticsPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
+          </Route>
 
-            {/* Separate Field Salesperson Login Routes */}
-            <Route path="/sales/login" element={<SalesLoginPage />} />
-            <Route path="/sales-login" element={<Navigate to="/sales/login" replace />} />
+          {/* Separate Field Salesperson Login Routes */}
+          <Route path="/sales/login" element={<SalesLoginPage />} />
+          <Route path="/sales-login" element={<Navigate to="/sales/login" replace />} />
 
-            {/* Field Salesperson Portal Protected Routes */}
-            <Route
-              path="/sales"
-              element={
-                <ProtectedRoute allowedRole="SALESPERSON">
-                  <SalespersonLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<Navigate to="dashboard" replace />} />
-              <Route path="dashboard" element={<SalesDashboard />} />
-              <Route path="checkin" element={<SalesGpsCheckInPage />} />
-              <Route path="checkin/purpose" element={<SalesCheckInPurposePage />} />
-              <Route path="beat" element={<SalesBeatPage />} />
-              <Route path="gps" element={<Navigate to="/sales/checkin" replace />} />
-              <Route path="visits" element={<SalesVisitsPage />} />
-              <Route path="store-visit" element={<SalesStoreVisitPage />} />
-              <Route path="store-visit/:storeId" element={<SalesStoreVisitPage />} />
-              <Route path="customer-360" element={<SalesVisitsPage />} />
-              <Route path="competitor-intel" element={<SalesVisitsPage />} />
-              <Route path="catalogue" element={<SalesProductsPage />} />
-              <Route path="pricing" element={<PriceSimulatorPage />} />
-              <Route path="price-simulator" element={<Navigate to="/sales/pricing" replace />} />
-              <Route path="margins" element={<SalesProductsPage />} />
-              <Route path="schemes" element={<SalesProductsPage />} />
-              <Route path="stock" element={<SalesProductsPage />} />
-              <Route path="dispatches" element={<DeliveryDashboard />} />
-              <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
-              <Route path="returns" element={<DeliveryReturnsPage />} />
-              <Route path="delivery-history" element={<DeliveryHistoryPage />} />
-              <Route path="notifications" element={<NotificationsPage />} />
-              <Route path="orders" element={<SalesOrdersPage />} />
-              <Route path="quotations" element={<SalesOrdersPage />} />
-              <Route path="tracking" element={<SalesOrdersPage />} />
-              <Route path="amendments" element={<SalesOrdersPage />} />
-              <Route path="dispatches" element={<DeliveryDashboard />} />
-              <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
-              <Route path="returns" element={<DeliveryReturnsPage />} />
-              <Route path="delivery-history" element={<DeliveryHistoryPage />} />
-              <Route path="notifications" element={<NotificationsPage />} />
-              <Route path="dispatches" element={<DeliveryDashboard />} />
-              <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
-              <Route path="returns" element={<DeliveryReturnsPage />} />
-              <Route path="delivery-history" element={<DeliveryHistoryPage />} />
-              <Route path="notifications" element={<NotificationsPage />} />
-              <Route path="dispatches" element={<DeliveryDashboard />} />
-              <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
-              <Route path="returns" element={<DeliveryReturnsPage />} />
-              <Route path="delivery-history" element={<DeliveryHistoryPage />} />
-              <Route path="notifications" element={<NotificationsPage />} />
-              <Route path="collections" element={<SalesCollectionsPage />} />
-              <Route path="follow-ups" element={<SalesFollowUpsPage />} />
-              <Route path="dar" element={<SalesDarPage />} />
-              <Route path="marketing-calendar" element={<MarketingCalendarPage />} />
-              <Route path="performance" element={<SalesPerformancePage />} />
-              <Route path="sync" element={<SalesSyncPage />} />
-              <Route path="profile" element={<SalesProfilePage />} />
-              <Route path="help" element={<SalesProfilePage />} />
-              <Route path="kpi/:type" element={<SalesKpiDetailPage />} />
-            </Route>
+          {/* Field Salesperson Portal Protected Routes */}
+          <Route
+            path="/sales"
+            element={
+              <ProtectedRoute allowedRole="SALESPERSON">
+                <SalespersonLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<SalesDashboard />} />
+            <Route path="checkin" element={<SalesGpsCheckInPage />} />
+            <Route path="checkin/purpose" element={<SalesCheckInPurposePage />} />
+            <Route path="beat" element={<SalesBeatPage />} />
+            <Route path="gps" element={<Navigate to="/sales/checkin" replace />} />
+            <Route path="visits" element={<SalesVisitsPage />} />
+            <Route path="store-visit" element={<SalesStoreVisitPage />} />
+            <Route path="store-visit/:storeId" element={<SalesStoreVisitPage />} />
+            <Route path="customer-360" element={<SalesVisitsPage />} />
+            <Route path="competitor-intel" element={<SalesCompetitorPage />} />
+            <Route path="catalogue" element={<SalesProductsPage />} />
+            <Route path="pricing" element={<PriceSimulatorPage />} />
+            <Route path="price-simulator" element={<Navigate to="/sales/pricing" replace />} />
+            <Route path="margins" element={<SalesProductsPage />} />
+            <Route path="schemes" element={<SalesProductsPage />} />
+            <Route path="stock" element={<SalesProductsPage />} />
+            <Route path="dispatches" element={<DeliveryDashboard />} />
+            <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+            <Route path="returns" element={<DeliveryReturnsPage />} />
+            <Route path="delivery-history" element={<DeliveryHistoryPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="orders" element={<SalesOrdersPage />} />
+            <Route path="quotations" element={<SalesOrdersPage />} />
+            <Route path="tracking" element={<SalesOrdersPage />} />
+            <Route path="amendments" element={<SalesOrdersPage />} />
+            <Route path="dispatches" element={<DeliveryDashboard />} />
+            <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+            <Route path="returns" element={<DeliveryReturnsPage />} />
+            <Route path="delivery-history" element={<DeliveryHistoryPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="dispatches" element={<DeliveryDashboard />} />
+            <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+            <Route path="returns" element={<DeliveryReturnsPage />} />
+            <Route path="delivery-history" element={<DeliveryHistoryPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="dispatches" element={<DeliveryDashboard />} />
+            <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+            <Route path="returns" element={<DeliveryReturnsPage />} />
+            <Route path="delivery-history" element={<DeliveryHistoryPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="collections" element={<SalesCollectionsPage />} />
+            <Route path="follow-ups" element={<SalesFollowUpsPage />} />
+            <Route path="dar" element={<SalesDarPage />} />
+            <Route path="marketing-calendar" element={<MarketingCalendarPage />} />
+            <Route path="performance" element={<SalesPerformancePage />} />
+            <Route path="sync" element={<SalesSyncPage />} />
+            <Route path="profile" element={<SalesProfilePage />} />
+            <Route path="help" element={<SalesProfilePage />} />
+            <Route path="kpi/:type" element={<SalesKpiDetailPage />} />
+          </Route>
 
-            {/* Separate Delivery Person Login & Mobile Portal */}
-            <Route path="/delivery/login" element={<DeliveryLoginPage />} />
-            <Route path="/delivery-login" element={<Navigate to="/delivery/login" replace />} />
-            <Route
-              path="/delivery"
-              element={
-                <ProtectedRoute allowedRole="DELIVERY_PERSON">
-                  <DeliveryLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<Navigate to="dashboard" replace />} />
-              <Route path="dashboard" element={<DeliveryDashboard />} />
-              <Route path="dispatches" element={<DeliveryDashboard />} />
-              <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
-              <Route path="calendar" element={<MarketingCalendarPage />} />
-              <Route path="returns" element={<DeliveryReturnsPage />} />
-              <Route path="history" element={<DeliveryHistoryPage />} />
-              <Route path="notifications" element={<NotificationsPage />} />
-            </Route>
+          {/* Separate Delivery Person Login & Mobile Portal */}
+          <Route path="/delivery/login" element={<DeliveryLoginPage />} />
+          <Route path="/delivery-login" element={<Navigate to="/delivery/login" replace />} />
+          <Route
+            path="/delivery"
+            element={
+              <ProtectedRoute allowedRole="DELIVERY_PERSON">
+                <DeliveryLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<DeliveryDashboard />} />
+            <Route path="dispatches" element={<DeliveryDashboard />} />
+            <Route path="dispatches/:id" element={<DeliveryDispatchDetailPage />} />
+            <Route path="calendar" element={<MarketingCalendarPage />} />
+            <Route path="returns" element={<DeliveryReturnsPage />} />
+            <Route path="history" element={<DeliveryHistoryPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
+          </Route>
 
-            {/* Wildcard Fallback redirects to Login */}
-            <Route path="*" element={<Navigate to="/login" replace />} />
-          </Routes>
-        </Suspense>
-      </ChunkErrorBoundary>
-    </BrowserRouter>
+          {/* Wildcard Fallback redirects to Login */}
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
+    </ChunkErrorBoundary>
+    </BrowserRouter >
   );
 }

@@ -518,6 +518,8 @@ const StoreSchema = new Schema({
   visitFrequency: { type: String, enum: ['DAILY', 'THRICE_WEEKLY', 'TWICE_WEEKLY', 'WEEKLY', 'MONTHLY'], default: 'WEEKLY' },
   storePriority: { type: String, enum: ['HIGH', 'MEDIUM', 'REGULAR', 'LOW'], default: 'REGULAR' },
   gpsAccuracy: { type: Number, default: null },
+  locationCapturedAt: { type: Date },
+  locationCapturedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   addressVerificationNotes: { type: String },
   // B2C Stock Configuration (freeze workflow)
   stockStatus: { type: String, enum: ['DRAFT', 'FROZEN'], default: 'DRAFT' },

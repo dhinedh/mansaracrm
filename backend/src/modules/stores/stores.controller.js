@@ -38,15 +38,30 @@ exports.getDealerStores = async (req, res, next) => {
       orderBy: { name: 'asc' }
     });
 
-    // Load dealers to map accurate dealer names without hardcoded fallbacks
-    const allDealers = await prisma.dealer.findMany({
-      select: { id: true, companyName: true, name: true, phone: true, city: true, zone: true }
-    });
+    // Load dealers & beats & capturing users to map accurately without hardcoded fallbacks
+    const BeatModel = mongoose.model('Beat');
+    const UserModel = mongoose.model('User');
+    const [allDealers, allBeats, capturerUsers] = await Promise.all([
+      prisma.dealer.findMany({
+        select: { id: true, companyName: true, name: true, phone: true, city: true, zone: true }
+      }),
+      BeatModel.find({}).select('name stores').lean().catch(() => []),
+      UserModel.find({}).select('name phone role').lean().catch(() => [])
+    ]);
     const dealerMap = new Map();
     allDealers.forEach(d => {
       dealerMap.set(String(d.id), d);
       if (d._id) dealerMap.set(String(d._id), d);
     });
+    const userMap = new Map(capturerUsers.map(u => [String(u._id), u.name]));
+    const beatByStoreMap = new Map();
+    const beatByIdMap = new Map();
+    for (const b of allBeats) {
+      beatByIdMap.set(String(b._id), b.name);
+      for (const sid of (b.stores || [])) {
+        beatByStoreMap.set(String(sid), b.name);
+      }
+    }
 
     const enriched = [];
     for (const store of stores) {
@@ -62,11 +77,13 @@ exports.getDealerStores = async (req, res, next) => {
         });
       }
 
-      // Map correct dealer name or display 'Direct / Head Office'
       const assignedDealer = store.dealerId ? dealerMap.get(String(store.dealerId)) : null;
       const dealerName = assignedDealer 
         ? (assignedDealer.companyName || assignedDealer.name || 'Assigned Dealer')
         : 'Direct / Head Office';
+      const sid = String(store.id || store._id);
+      const beatName = (store.primaryBeatId && beatByIdMap.get(String(store.primaryBeatId))) || beatByStoreMap.get(sid) || null;
+      const registeredByName = store.locationCapturedBy ? (userMap.get(String(store.locationCapturedBy)) || null) : null;
 
       enriched.push({
         ...store,
@@ -79,6 +96,11 @@ exports.getDealerStores = async (req, res, next) => {
         } : null,
         dealerName,
         dealerCity: assignedDealer ? assignedDealer.city : '',
+        beatName,
+        registeredByName,
+        revisitDate: store.revisitDate || null,
+        lastVisitDate: store.lastVisitDate || null,
+        stockStatus: store.stockStatus || 'DRAFT',
         marginPercent: marginRule ? marginRule.marginPercent : null,
         locationStatus: store.locationStatus || (store.latitude && store.longitude ? 'COORDINATES_CAPTURED' : 'PENDING_COORDINATES'),
         isLocationVerified: !!store.isLocationVerified
@@ -922,10 +944,14 @@ async function scanDuplicateStoreGroups() {
   const visMap = new Map(visAgg.map(x => [String(x._id), x.count]));
   const ordMap = new Map(ordAgg.map(x => [String(x._id), x.count]));
 
-  const norm = (s) => String(s || '')
-    .toLowerCase()
-    .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
-    .replace(/[^a-z0-9]/g, '');
+  const norm = (s) => {
+    const cleaned = String(s || '')
+      .toLowerCase()
+      .replace(/\b(super\s*market|supermarket|mart|store|stores|shop|shops|bazaar|mini|chennai)\b/g, '')
+      .replace(/[^a-z0-9]/g, '');
+    const noTrailingDigits = cleaned.replace(/\d+$/, '');
+    return noTrailingDigits.length >= 4 ? noTrailingDigits : cleaned;
+  };
 
   const groups = new Map();
   for (const s of stores) {
@@ -1122,6 +1148,52 @@ exports.mergeDuplicateStores = async (req, res, next) => {
     });
 
     res.json({ success: true, message: `Merged ${mergedCount} duplicate store(s) into ${dstStore.name}`, data: { mergedCount } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Bulk reclassify or archive non-store individual bill entries (e.g. D2C personal invoices)
+exports.bulkReclassifyStores = async (req, res, next) => {
+  try {
+    const { storeIds = [], classification, isActive } = req.body;
+    if (!Array.isArray(storeIds) || storeIds.length === 0) {
+      return res.status(400).json({ success: false, message: 'At least one store ID is required' });
+    }
+    const validIds = storeIds.filter(id => mongoose.Types.ObjectId.isValid(id));
+    if (validIds.length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid store IDs provided' });
+    }
+
+    const patch = {};
+    if (classification && ['RETAIL', 'KIRANA', 'DEALER', 'D2C'].includes(String(classification).toUpperCase())) {
+      patch.classification = String(classification).toUpperCase();
+    }
+    if (typeof isActive === 'boolean') {
+      patch.isActive = isActive;
+    }
+    if (Object.keys(patch).length === 0) {
+      return res.status(400).json({ success: false, message: 'classification or isActive update is required' });
+    }
+
+    const StoreModel = mongoose.model('Store');
+    const result = await StoreModel.updateMany({ _id: { $in: validIds } }, { $set: patch });
+    invalidateFieldShopsCache();
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'UPDATE',
+      entity: 'Store',
+      recordTitle: 'Bulk Store Reclassification',
+      details: `Updated ${result.modifiedCount ?? validIds.length} store(s): ${JSON.stringify(patch)}`,
+      req
+    });
+
+    res.json({
+      success: true,
+      message: `Updated ${validIds.length} store record(s)`,
+      data: { updatedCount: validIds.length, ...patch }
+    });
   } catch (error) {
     next(error);
   }

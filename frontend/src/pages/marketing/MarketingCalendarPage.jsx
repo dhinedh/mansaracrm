@@ -46,6 +46,8 @@ const WORKFLOW_EVENT_TYPES = [
   { value: 'DELIVERED', label: 'Delivered', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
   { value: 'RETURN_SUBMITTED', label: 'Return Submitted', color: 'bg-amber-50 text-amber-800 border-amber-200', dot: 'bg-amber-600' },
   { value: 'RETURN_VERIFIED', label: 'Return Verified', color: 'bg-teal-50 text-teal-700 border-teal-200', dot: 'bg-teal-500' },
+  { value: 'FOLLOWUP_REVISIT', label: 'Store Follow-Up', color: 'bg-amber-100 text-amber-900 border-amber-300', dot: 'bg-amber-600' },
+  { value: 'STORE_NEXT_VISIT', label: 'Store Next Visit', color: 'bg-rose-100 text-rose-900 border-rose-300', dot: 'bg-rose-600' },
 ];
 
 const EVENT_TYPES = [...MARKETING_EVENT_TYPES, ...WORKFLOW_EVENT_TYPES];
@@ -1400,6 +1402,22 @@ export default function MarketingCalendarPage() {
 
             <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-slate-100">
               <div className="flex items-center gap-2">
+                {selectedEvent.isFollowUpEvent && selectedEvent.storeId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDetailModal(false);
+                      if (isAdmin) {
+                        navigate('/admin/retail-stores', { state: { storeId: selectedEvent.storeId } });
+                      } else {
+                        navigate('/sales/follow-ups');
+                      }
+                    }}
+                    className="bg-amber-500 hover:bg-amber-600 text-white font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <span>{isAdmin ? 'Open Store 360°' : 'Open Follow-Ups'}</span>
+                  </button>
+                )}
                 {canManageEvents && !selectedEvent.isWorkflowEvent && (
                   <button
                     type="button"

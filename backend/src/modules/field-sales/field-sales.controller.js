@@ -1651,10 +1651,10 @@ exports.clearShopsCache = () => shopsCache.clear();
 // ======================================================
 exports.getShops = async (req, res, next) => {
   try {
-    const { search, category, zone, lat, lng } = req.query;
+    const { search, category, zone, lat, lng, includeD2c } = req.query;
 
     // Fast-path in-memory cache check
-    const cacheKey = `${search || ''}_${category || ''}_${lat ? parseFloat(lat).toFixed(3) : ''}_${lng ? parseFloat(lng).toFixed(3) : ''}`;
+    const cacheKey = `${search || ''}_${category || ''}_${includeD2c || ''}_${lat ? parseFloat(lat).toFixed(3) : ''}_${lng ? parseFloat(lng).toFixed(3) : ''}`;
     const cachedEntry = shopsCache.get(cacheKey);
     if (cachedEntry && (Date.now() - cachedEntry.timestamp < 15000)) {
       return res.json({ success: true, data: cachedEntry.data, cached: true });
@@ -1670,21 +1670,30 @@ exports.getShops = async (req, res, next) => {
         { city: { $regex: search, $options: 'i' } }
       ];
     }
-    if (category) query.category = category;
+    if (category) {
+      query.classification = String(category).toUpperCase();
+    } else if (includeD2c !== 'true') {
+      // Exclude D2C individual consumer bill entries from retail store beat lists by default
+      query.classification = { $ne: 'D2C' };
+    }
 
     const StoreModel = mongoose.model('Store');
     const rawStores = await StoreModel.find(query)
-      .select('name ownerName phone address city state pincode gstNumber gstLegalName gstAddress gstCity gstState gstPincode category latitude longitude isLocationVerified locationStatus dealerId')
+      .select('name ownerName phone address city state pincode gstNumber gstLegalName gstAddress gstCity gstState gstPincode classification latitude longitude isLocationVerified locationStatus dealerId revisitDate createdAt locationCapturedAt')
       .populate('dealerId', 'companyName name phone city zone')
       .sort({ updatedAt: -1 })
-      .limit(500)
+      .limit(2000)
       .lean();
 
-    // Deduplicate near-identical store names (e.g. Thawa mart vs THAWA MART), keeping the record with stock/invoices first
-    const normShopKey = (s) => String(s || '')
-      .toLowerCase()
-      .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
-      .replace(/[^a-z0-9]/g, '');
+    // Deduplicate near-identical store names (e.g. Thawa mart vs THAWA MART, Sai Maharaja 1 vs 2), keeping the record with stock/invoices first
+    const normShopKey = (s) => {
+      const cleaned = String(s || '')
+        .toLowerCase()
+        .replace(/\b(super\s*market|supermarket|mart|store|stores|shop|shops|bazaar|mini|chennai)\b/g, '')
+        .replace(/[^a-z0-9]/g, '');
+      const noDigits = cleaned.replace(/\d+$/, '');
+      return noDigits.length >= 4 ? noDigits : cleaned;
+    };
 
     const groupedByKey = new Map();
     for (const st of rawStores) {
@@ -1793,6 +1802,8 @@ exports.getShops = async (req, res, next) => {
 
     stores = stores.map((store) => {
       const sObj = { ...store };
+      sObj.category = sObj.classification || 'RETAIL';
+      sObj.hasCoordinates = sObj.latitude != null && sObj.longitude != null;
       const rawDealer = (sObj.dealerId && typeof sObj.dealerId === 'object') ? sObj.dealerId : null;
       if (rawDealer) {
         sObj.dealer = {
@@ -1854,6 +1865,72 @@ exports.getShopById = async (req, res, next) => {
   }
 };
 
+// Verify & capture live GPS coordinates on an existing billed / unverified store (prevents duplicate store creation)
+exports.verifyShopGps = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid store ID' });
+    }
+
+    const { latitude, longitude, address, city, state, pincode, phone, gstNumber, locationName } = req.body;
+    const parsedLat = parseFloat(latitude);
+    const parsedLng = parseFloat(longitude);
+    if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng) || (parsedLat === 0 && parsedLng === 0)) {
+      return res.status(400).json({ success: false, message: 'Valid live GPS latitude and longitude are required' });
+    }
+
+    const StoreModel = mongoose.model('Store');
+    const store = await StoreModel.findById(id);
+    if (!store) {
+      return res.status(404).json({ success: false, message: 'Store not found' });
+    }
+
+    store.latitude = parsedLat;
+    store.longitude = parsedLng;
+    store.isLocationVerified = true;
+    store.locationStatus = 'VERIFIED';
+    store.locationCapturedAt = new Date();
+    store.locationCapturedBy = req.user?.id || req.user?._id;
+    if (locationName) store.locationName = locationName;
+    if (address && (!store.address || /^not provided|na|nil|-$/i.test(store.address.trim()))) {
+      store.address = String(address).trim();
+    }
+    if (city && !store.city) store.city = String(city).trim();
+    if (state && !store.state) store.state = String(state).trim();
+    if (pincode && !store.pincode) store.pincode = String(pincode).trim();
+    if (phone && (!store.phone || /^0+$|9840000000/.test(String(store.phone).trim()))) {
+      store.phone = String(phone).trim();
+    }
+    if (gstNumber && !store.gstNumber) {
+      store.gstNumber = String(gstNumber).trim().toUpperCase();
+    }
+    await store.save();
+
+    let assignedBeat = null;
+    if (!store.primaryBeatId) {
+      try {
+        const { assignBeatByLocationAndNearestShop } = require('./beat.controller');
+        const assignResult = await assignBeatByLocationAndNearestShop(store);
+        if (assignResult?.assigned && assignResult.beat) assignedBeat = assignResult.beat;
+      } catch (_) {}
+    }
+
+    shopsCache.clear();
+
+    const obj = store.toObject ? store.toObject() : { ...store };
+    obj.id = String(obj._id);
+    res.json({
+      success: true,
+      message: `Live GPS verified for "${store.name}"`,
+      data: obj,
+      assignedBeat
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.registerShopLead = async (req, res, next) => {
   try {
     const {
@@ -1871,21 +1948,34 @@ exports.registerShopLead = async (req, res, next) => {
 
     const StoreModel = mongoose.model('Store');
 
-    // Prevent duplicate store creation by salesperson (case-insensitive normalized name check)
-    const normKey = (s) => String(s || '')
-      .toLowerCase()
-      .replace(/\b(super\s*market|supermarket|mart|store|shop|bazaar|mini|chennai)\b/g, '')
-      .replace(/[^a-z0-9]/g, '');
+    // Prevent duplicate store creation by salesperson (normalized name + trailing digit check + phone match)
+    const normKey = (s) => {
+      const cleaned = String(s || '')
+        .toLowerCase()
+        .replace(/\b(super\s*market|supermarket|mart|store|stores|shop|shops|bazaar|mini|chennai)\b/g, '')
+        .replace(/[^a-z0-9]/g, '');
+      const noDigits = cleaned.replace(/\d+$/, '');
+      return noDigits.length >= 4 ? noDigits : cleaned;
+    };
+    const normPhone = (p) => String(p || '').replace(/\D/g, '').slice(-10);
     const targetKey = normKey(name) || String(name).toLowerCase().replace(/[^a-z0-9]/g, '');
-    const activeStores = await StoreModel.find({ isActive: { $ne: false } }).select('name city phone').lean();
+    const targetPhone = normPhone(phone);
+    const activeStores = await StoreModel.find({ isActive: { $ne: false } })
+      .select('name ownerName city address phone latitude longitude isLocationVerified locationStatus classification')
+      .lean();
     const duplicateStore = activeStores.find(st => {
       const k = normKey(st.name) || String(st.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      return k && targetKey && k === targetKey;
+      if (k && targetKey && k === targetKey) return true;
+      const p = normPhone(st.phone);
+      if (targetPhone && targetPhone.length === 10 && targetPhone !== '9840000000' && p === targetPhone) {
+        return st.classification !== 'D2C';
+      }
+      return false;
     });
     if (duplicateStore) {
       return res.status(409).json({
         success: false,
-        message: `Shop "${duplicateStore.name}" already exists. Please select it from the list instead of registering a duplicate.`,
+        message: `Shop "${duplicateStore.name}" already exists. Please select it from the list (or verify its GPS) instead of registering a duplicate.`,
         existingStore: duplicateStore
       });
     }
@@ -3401,7 +3491,6 @@ function normalizeFollowUpReason(rawReason) {
 
 function normalizeFollowUpPriority(rawPriority) {
   const upper = String(rawPriority || '').trim().toUpperCase();
-  if (upper === 'URGENT') return 'HIGH';
   return VALID_FOLLOWUP_PRIORITIES.includes(upper) ? upper : 'MEDIUM';
 }
 
@@ -3495,7 +3584,7 @@ exports.createFollowUp = async (req, res, next) => {
     });
 
     if (storeDoc?._id) {
-      await mongoose.model('Store').findByIdAndUpdate(storeDoc._id, { $set: { revisitDate: effectiveDate } }).catch(() => {});
+      await mongoose.model('Store').findByIdAndUpdate(storeDoc._id, { $set: { revisitDate: effectiveDate } }).catch(() => { });
     }
 
     const populated = await FollowUpModel.findById(created._id)
@@ -3575,7 +3664,7 @@ exports.updateFollowUp = async (req, res, next) => {
       if (!parsed) return res.status(400).json({ success: false, message: 'Invalid due date' });
       existing.dueDate = parsed;
       if (existing.storeId) {
-        await mongoose.model('Store').findByIdAndUpdate(existing.storeId, { $set: { revisitDate: parsed } }).catch(() => {});
+        await mongoose.model('Store').findByIdAndUpdate(existing.storeId, { $set: { revisitDate: parsed } }).catch(() => { });
       }
     }
     if (priority !== undefined) existing.priority = normalizeFollowUpPriority(priority);
@@ -3857,6 +3946,37 @@ exports.getDailyActivityReport = async (req, res, next) => {
     const aov = ordersCount > 0 ? Math.round(totalSalesValue / ordersCount) : 0;
     const achievementPercent = targetOrderValue > 0 ? Math.round((totalSalesValue / targetOrderValue) * 100) : 0;
 
+    // 8. Beat Execution Summary for DAR period
+    let beatSummary = [];
+    let beatPlannedStops = 0;
+    let beatCompletedStops = 0;
+    try {
+      const BeatSessionModel = mongoose.model('BeatSession');
+      const startStr = startDate.toISOString().split('T')[0];
+      const endStr = endDate.toISOString().split('T')[0];
+      const sessions = await BeatSessionModel.find({
+        salespersonId: userId,
+        date: { $gte: startStr, $lte: endStr }
+      })
+        .populate('beatId', 'name beatCode territory stores')
+        .lean()
+        .catch(() => []);
+      for (const s of sessions) {
+        const planned = (s.plannedStops || []).length || (s.beatId?.stores || []).length || 0;
+        const completed = new Set((s.actualStops || []).filter(a => !a.skipped && a.storeId).map(a => String(a.storeId))).size;
+        beatPlannedStops += planned;
+        beatCompletedStops += completed;
+        beatSummary.push({
+          sessionId: String(s._id),
+          beatName: s.beatId?.name || 'Assigned Beat',
+          date: s.date,
+          status: s.status,
+          plannedStops: planned,
+          completedStops: completed
+        });
+      }
+    } catch (_) {}
+
     res.json({
       success: true,
       data: {
@@ -3865,8 +3985,9 @@ exports.getDailyActivityReport = async (req, res, next) => {
         salesperson: {
           name: req.user.name || profile?.user?.name || 'Sales Representative',
           phone: req.user.phone || profile?.user?.phone || '',
-          beat: profile?.activeBeatRoute || 'Assigned Territory Beat'
+          beat: beatSummary[0]?.beatName || profile?.activeBeatRoute || 'Assigned Territory Beat'
         },
+        beatSummary,
         kpis: {
           targetOrderValue,
           salesValue: totalSalesValue,
@@ -3879,6 +4000,9 @@ exports.getDailyActivityReport = async (req, res, next) => {
           gpsVerifiedVisits: gpsVerifiedVisits.length,
           productiveVisits: productiveVisits.length,
           strikeRate,
+          beatSessionsCount: beatSummary.length,
+          beatPlannedStops,
+          beatCompletedStops,
 
           ordersBookedCount: ordersCount,
           totalItemsSold,
@@ -5501,15 +5625,60 @@ exports.getAdminTodayVisits = async (req, res, next) => {
       });
     }
 
-    // Attach salesperson employeeCode if available
+    // Attach salesperson employeeCode & Beat metadata cleanly
     const salesUserIds = [...new Set(visits.map(v => v.salespersonId?._id?.toString()).filter(Boolean))];
-    const profiles = await SalespersonProfileModel.find({ userId: { $in: salesUserIds } });
+    const BeatModel = mongoose.model('Beat');
+    const BeatSessionModel = mongoose.model('BeatSession');
+    const targetDateStrForBeats = date === 'ALL' ? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : (date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+
+    const [profiles, allBeats, beatSessions] = await Promise.all([
+      SalespersonProfileModel.find({ userId: { $in: salesUserIds } }),
+      BeatModel.find({}).select('name beatCode territory stores').lean().catch(() => []),
+      BeatSessionModel.find({ date: targetDateStrForBeats })
+        .populate('beatId', 'name beatCode territory stores')
+        .populate('salespersonId', 'name phone')
+        .lean()
+        .catch(() => [])
+    ]);
     const profileMap = new Map(profiles.map(p => [p.userId.toString(), p]));
+    const beatByStoreMap = new Map();
+    const beatByIdMap = new Map();
+    for (const b of allBeats) {
+      beatByIdMap.set(String(b._id), b.name);
+      for (const sid of (b.stores || [])) {
+        beatByStoreMap.set(String(sid), b.name);
+      }
+    }
+    const activeBeatByRepMap = new Map();
+    const beatSummaries = beatSessions.map(s => {
+      const repKey = s.salespersonId?._id ? String(s.salespersonId._id) : String(s.salespersonId || '');
+      const bName = s.beatId?.name || 'Beat Route';
+      if (repKey && !activeBeatByRepMap.has(repKey)) activeBeatByRepMap.set(repKey, bName);
+      const plannedStops = (s.plannedStops || []).length || (s.beatId?.stores || []).length || 0;
+      const completedStops = new Set((s.actualStops || []).filter(a => !a.skipped && a.storeId).map(a => String(a.storeId))).size;
+      return {
+        sessionId: String(s._id),
+        beatId: s.beatId?._id ? String(s.beatId._id) : null,
+        beatName: bName,
+        salespersonId: repKey,
+        salespersonName: s.salespersonId?.name || 'Sales Executive',
+        status: s.status || 'IN_PROGRESS',
+        plannedStops,
+        completedStops
+      };
+    });
 
     const enrichedVisits = visits.map(v => {
       const visitObj = v.toObject ? v.toObject() : v;
-      if (visitObj.salespersonId?._id) {
-        const prof = profileMap.get(visitObj.salespersonId._id.toString());
+      const repIdStr = visitObj.salespersonId?._id?.toString();
+      const storeIdStr = visitObj.storeId?._id?.toString() || (visitObj.storeId ? String(visitObj.storeId) : '');
+      visitObj.beatName =
+        (storeIdStr && beatByStoreMap.get(storeIdStr)) ||
+        (visitObj.storeId?.primaryBeatId && beatByIdMap.get(String(visitObj.storeId.primaryBeatId))) ||
+        (repIdStr && activeBeatByRepMap.get(repIdStr)) ||
+        null;
+      if (repIdStr) {
+        const prof = profileMap.get(repIdStr);
         if (prof) {
           visitObj.salespersonProfile = {
             employeeCode: prof.employeeCode,
@@ -5543,6 +5712,7 @@ exports.getAdminTodayVisits = async (req, res, next) => {
       success: true,
       data: {
         visits: enrichedVisits,
+        beatSummaries,
         stats: {
           totalScheduled,
           completedCount,

@@ -26,6 +26,7 @@ router.get('/dashboard/stats', fieldSalesController.getDashboardStats);
 router.get('/shops', fieldSalesController.getShops);
 router.get('/shops/:id', fieldSalesController.getShopById);
 router.post('/shops', fieldSalesController.registerShopLead);
+router.put('/shops/:id/verify-gps', fieldSalesController.verifyShopGps);
 router.get('/shops/:id/360', fieldSalesController.getCustomer360);
 router.put('/shops/:id/stock', fieldSalesController.updateFieldStoreStock);
 router.get('/visits/active', fieldSalesController.getActiveVisit);

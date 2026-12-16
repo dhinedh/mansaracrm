@@ -84,6 +84,9 @@ export default function SalesGpsCheckInPage() {
   const [selectedPurposes, setSelectedPurposes] = useState([]);
   const [checkInSubmitting, setCheckInSubmitting] = useState(false);
   const [revisitModalStore, setRevisitModalStore] = useState(null);
+  const [unverifiedSearch, setUnverifiedSearch] = useState('');
+  const [showUnverifiedSection, setShowUnverifiedSection] = useState(true);
+  const [verifyingShopId, setVerifyingShopId] = useState(null);
 
   // Register New Shop Lead Form State
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
@@ -338,6 +341,81 @@ export default function SalesGpsCheckInPage() {
       return a.computedDistance - b.computedDistance;
     });
   }, [shops, currentCoords]);
+
+  const unverifiedBilledShops = useMemo(() => {
+    const list = shops.filter(s => !s.latitude || !s.longitude || s.locationStatus === 'PENDING_COORDINATES' || !s.isLocationVerified);
+    if (!unverifiedSearch.trim()) return list;
+    const q = unverifiedSearch.toLowerCase();
+    return list.filter(s =>
+      s.name?.toLowerCase().includes(q) ||
+      s.phone?.includes(q) ||
+      s.city?.toLowerCase().includes(q) ||
+      s.address?.toLowerCase().includes(q)
+    );
+  }, [shops, unverifiedSearch]);
+
+  const liveRegisterDuplicateMatches = useMemo(() => {
+    if (!registerModalOpen) return [];
+    const norm = (s) => {
+      const c = String(s || '')
+        .toLowerCase()
+        .replace(/\b(super\s*market|supermarket|mart|store|stores|shop|shops|bazaar|mini|chennai)\b/g, '')
+        .replace(/[^a-z0-9]/g, '');
+      const noNum = c.replace(/\d+$/, '');
+      return noNum.length >= 4 ? noNum : c;
+    };
+    const qName = norm(newShopName);
+    const qPhone = String(newShopPhone || '').replace(/\D/g, '').slice(-10);
+    if (qName.length < 3 && qPhone.length < 7) return [];
+    return shops.filter(s => {
+      const sn = norm(s.name);
+      const sp = String(s.phone || '').replace(/\D/g, '').slice(-10);
+      return (qName.length >= 3 && sn && (sn.includes(qName) || qName.includes(sn))) ||
+        (qPhone.length >= 7 && sp && sp.includes(qPhone));
+    }).slice(0, 4);
+  }, [registerModalOpen, newShopName, newShopPhone, shops]);
+
+  const handleVerifyGpsAndCheckIn = async (shop) => {
+    if (!shop) return;
+    let lat = currentCoords?.latitude;
+    let lng = currentCoords?.longitude;
+    if ((lat == null || lng == null) && navigator.geolocation) {
+      try {
+        const pos = await new Promise((resolve, reject) =>
+          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 6000 })
+        );
+        lat = pos.coords.latitude;
+        lng = pos.coords.longitude;
+      } catch (_) {}
+    }
+    if (lat == null || lng == null) {
+      alert('Please enable live GPS / Location first to verify this store location.');
+      return;
+    }
+
+    setVerifyingShopId(shop._id || shop.id);
+    try {
+      const res = await axios.put(`/field-sales/shops/${shop._id || shop.id}/verify-gps`, {
+        latitude: lat,
+        longitude: lng,
+        address: geoAddress?.fullAddress || undefined,
+        city: geoAddress?.city || undefined,
+        state: geoAddress?.state || undefined,
+        pincode: geoAddress?.pincode || undefined,
+        locationName: geoAddress?.street || geoAddress?.city || undefined
+      });
+      if (res.data?.success) {
+        const updatedShop = res.data.data || { ...shop, latitude: lat, longitude: lng, isLocationVerified: true, locationStatus: 'VERIFIED' };
+        setRegisterModalOpen(false);
+        await fetchShops(lat, lng);
+        await handleStartCheckIn(updatedShop, false);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to verify store GPS');
+    } finally {
+      setVerifyingShopId(null);
+    }
+  };
 
   // Toggle Purpose selection
   const togglePurposeSelection = (purposeId) => {
@@ -667,7 +745,16 @@ export default function SalesGpsCheckInPage() {
         handleStartCheckIn(createdShop, true);
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Error registering shop');
+      const existing = err.response?.data?.existingStore;
+      if (err.response?.status === 409 && existing) {
+        if (window.confirm(`"${existing.name}" already exists in the system (no need for duplicate). Capture your current GPS on "${existing.name}" and check in now?`)) {
+          setRegisterSubmitting(false);
+          await handleVerifyGpsAndCheckIn(existing);
+          return;
+        }
+      } else {
+        alert(err.response?.data?.message || 'Error registering shop');
+      }
     } finally {
       setRegisterSubmitting(false);
     }
@@ -813,6 +900,75 @@ export default function SalesGpsCheckInPage() {
             </p>
           </div>
         )}
+
+        {/* ACTION: UNVERIFIED / BILLED OUTLETS (CAPTURE GPS & PREVENT DUPLICATES) */}
+        <div className="bg-amber-50/50 border border-amber-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                <Navigation className="w-3.5 h-3.5 text-amber-600" />
+                <span>Unverified / Billed Outlets ({unverifiedBilledShops.length})</span>
+              </h4>
+              <p className="text-[11px] text-amber-800/80">
+                Existing or billed stores awaiting GPS capture. Verify location here instead of registering a duplicate.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowUnverifiedSection(s => !s)}
+              className="text-[11px] font-bold text-amber-800 bg-white border border-amber-200 px-2.5 py-1 rounded-lg cursor-pointer self-start"
+            >
+              {showUnverifiedSection ? 'Hide List' : 'Show List'}
+            </button>
+          </div>
+
+          {showUnverifiedSection && (
+            <div className="space-y-2.5">
+              <input
+                type="text"
+                value={unverifiedSearch}
+                onChange={(e) => setUnverifiedSearch(e.target.value)}
+                placeholder="Search billed/unverified shop name, city, phone..."
+                className="w-full bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
+              />
+              {unverifiedBilledShops.length === 0 ? (
+                <p className="text-[11px] text-slate-500 text-center py-2">
+                  {unverifiedSearch ? 'No unverified billed stores match your search.' : 'All active outlets already have verified GPS.'}
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {unverifiedBilledShops.slice(0, 20).map(shop => {
+                    const sid = shop._id || shop.id;
+                    return (
+                      <div key={sid} className="bg-white border border-amber-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-black text-slate-900 truncate">{shop.name}</span>
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                              {!shop.latitude ? 'Needs GPS' : 'Unverified GPS'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {shop.address || shop.city || 'No address'} {shop.phone ? `• ${shop.phone}` : ''}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={verifyingShopId === sid || checkInSubmitting}
+                          onClick={() => handleVerifyGpsAndCheckIn(shop)}
+                          className="shrink-0 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-black px-3 py-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <MapPin className="w-3 h-3" />
+                          <span>{verifyingShopId === sid ? 'Verifying...' : 'Verify GPS & Check-In'}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* ACTION: REGISTER NEW SHOP BUTTON */}
         <div className="pt-2">
@@ -1010,6 +1166,35 @@ export default function SalesGpsCheckInPage() {
               onSubmit={handleRegisterShopSubmit}
               className="flex-1 overflow-y-auto px-4 sm:px-5 py-3.5 space-y-3 text-sm"
             >
+              {liveRegisterDuplicateMatches.length > 0 && (
+                <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3 space-y-2 text-xs">
+                  <p className="font-black text-amber-900 flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                    Matching Store Already Exists ({liveRegisterDuplicateMatches.length})
+                  </p>
+                  <p className="text-[11px] text-amber-800">
+                    Avoid creating a duplicate — tap below to verify live GPS on the existing/billed store and check in directly:
+                  </p>
+                  <div className="space-y-1.5">
+                    {liveRegisterDuplicateMatches.map(m => (
+                      <div key={m._id || m.id} className="bg-white border border-amber-200 rounded-xl p-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 truncate">{m.name}</p>
+                          <p className="text-[10px] text-slate-500 truncate">{m.phone || ''} {m.city || ''}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleVerifyGpsAndCheckIn(m)}
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer"
+                        >
+                          Use &amp; Verify GPS
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wide mb-1">
                   Shop Name <span className="text-rose-500">*</span>

@@ -253,6 +253,7 @@ export default function SalespersonLayout() {
         { name: "Today's Beat & Route", path: '/sales/beat', icon: Navigation, badge: 'Route' },
         { name: 'Beat & Shop Visits', path: '/sales/visits', icon: MapPin, badge: 'GPS' },
         { name: 'Marketing Calendar', path: '/sales/marketing-calendar', icon: Calendar, badge: 'Events' },
+        { name: 'Competitor Intel', path: '/sales/competitor-intel', icon: ShieldAlert },
       ]
     },
     {
