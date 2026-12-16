@@ -33,6 +33,7 @@ router.get('/visits/active-checkin', fieldSalesController.getActiveVisit);
 router.post('/visits/check-in', fieldSalesController.checkInVisit);
 router.put('/visits/:id/purpose', fieldSalesController.updateVisitPurpose);
 router.put('/visits/:id', fieldSalesController.updateVisit);
+router.post('/visits/initial-visit-report', fieldSalesController.saveInitialVisitReport);
 router.post('/visits/active/check-out', fieldSalesController.checkOutActiveVisit);
 router.post('/visits/active-checkout', fieldSalesController.checkOutActiveVisit);
 router.post('/visits/:id/check-out', fieldSalesController.checkOutVisit);
@@ -66,7 +67,9 @@ router.post('/commitments', fieldSalesController.recordPaymentCommitment);
 router.get('/commitments', fieldSalesController.getPaymentCommitments);
 router.post('/follow-ups', fieldSalesController.createFollowUp);
 router.get('/follow-ups', fieldSalesController.getFollowUps);
+router.put('/follow-ups/:id', fieldSalesController.updateFollowUp);
 router.put('/follow-ups/:id/complete', fieldSalesController.completeFollowUp);
+router.delete('/follow-ups/:id', fieldSalesController.deleteFollowUp);
 router.get('/dar', fieldSalesController.getDailyActivityReport);
 // 30–34. Performance & Offline Sync (Modules 30–34)
 router.get('/performance', fieldSalesController.getPerformanceHistory);

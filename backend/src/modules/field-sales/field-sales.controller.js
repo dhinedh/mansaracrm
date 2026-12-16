@@ -668,6 +668,80 @@ exports.updateVisit = async (req, res, next) => {
   }
 };
 
+exports.saveInitialVisitReport = async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const {
+      storeId,
+      visitId,
+      description,
+      photoProof,
+      orderDecision,
+      followUpDate,
+      followUpReason,
+      closeReason
+    } = req.body;
+
+    if (!storeId && !visitId) {
+      return res.status(400).json({ success: false, message: 'storeId or visitId is required' });
+    }
+
+    let storeDoc = null;
+    if (storeId && mongoose.Types.ObjectId.isValid(storeId)) {
+      storeDoc = await mongoose.model('Store').findById(storeId).lean();
+    }
+
+    const decisionOutcome =
+      orderDecision === 'FOLLOWUP'
+        ? `Initial Visit: Follow-up scheduled for ${followUpDate || 'revisit'} (${followUpReason || 'Order discussion'})`
+        : orderDecision === 'CLOSED'
+          ? `Initial Visit: No Deal (${closeReason || 'Closed'})`
+          : 'Initial Visit Report Saved';
+
+    if (visitId && mongoose.Types.ObjectId.isValid(visitId)) {
+      const visitUpdate = {
+        remarks: description || undefined,
+        outcome: decisionOutcome
+      };
+      if (photoProof) visitUpdate.photos = [photoProof];
+      if (orderDecision === 'FOLLOWUP' && followUpDate) {
+        visitUpdate.revisitDate = new Date(followUpDate);
+      }
+      await mongoose.model('Visit').findByIdAndUpdate(visitId, { $set: visitUpdate });
+    }
+
+    let scheduledFollowUp = null;
+    if (orderDecision === 'FOLLOWUP' && followUpDate) {
+      const parsedDue = parseValidFollowUpDate(followUpDate);
+      if (!parsedDue) {
+        return res.status(400).json({ success: false, message: 'Valid followUpDate is required' });
+      }
+      if (storeId && mongoose.Types.ObjectId.isValid(storeId)) {
+        await mongoose.model('Store').findByIdAndUpdate(storeId, { $set: { revisitDate: parsedDue } });
+      }
+      scheduledFollowUp = await upsertVisitFollowUp({
+        salespersonId: userId,
+        storeId: storeId || null,
+        title: `Initial Visit Follow-up: ${storeDoc?.name || 'Retail Store'}`,
+        contactPerson: storeDoc?.ownerName || '',
+        phone: storeDoc?.phone || '',
+        dueDate: parsedDue,
+        priority: 'HIGH',
+        reason: followUpReason || 'ORDER_BOOKING',
+        notes: [followUpReason ? `Reason: ${followUpReason}` : '', description ? `Notes: ${description}` : ''].filter(Boolean).join(' | ')
+      });
+    }
+
+    res.json({
+      success: true,
+      message: scheduledFollowUp ? 'Initial visit report & follow-up saved' : 'Initial visit report saved',
+      data: { followUp: scheduledFollowUp }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.recordBeatVisit = async (req, res, next) => {
   try {
     const { storeId, visitType, feedback, competitorNotes, nextBeatDate, visitId } = req.body;
@@ -790,15 +864,32 @@ exports.checkOutVisit = async (req, res, next) => {
       data: updateData
     });
 
-    // B. Safely update store's revisitDate if applicable
+    // B. Safely update store's revisitDate and auto-schedule FollowUp if applicable
     if (revisitDate && storeId) {
       try {
-        await prisma.store.update({
-          where: { id: storeId },
-          data: { revisitDate: new Date(revisitDate) }
-        });
+        const parsedRevisit = parseValidFollowUpDate(revisitDate);
+        if (parsedRevisit) {
+          await prisma.store.update({
+            where: { id: storeId },
+            data: { revisitDate: parsedRevisit }
+          });
+          const storeDoc = mongoose.Types.ObjectId.isValid(storeId)
+            ? await mongoose.model('Store').findById(storeId).lean()
+            : null;
+          await upsertVisitFollowUp({
+            salespersonId: visit.salespersonId || req.user.id,
+            storeId,
+            title: `Revisit Follow-up: ${storeDoc?.name || 'Retail Store'}`,
+            contactPerson: storeDoc?.ownerName || '',
+            phone: storeDoc?.phone || '',
+            dueDate: parsedRevisit,
+            priority: 'MEDIUM',
+            reason: purpose || outcome || 'ORDER_BOOKING',
+            notes: [outcome, remarks].filter(Boolean).join(' | ')
+          });
+        }
       } catch (e) {
-        console.warn('Could not update store revisit date:', e);
+        console.warn('Could not update store revisit date / follow-up:', e);
       }
     }
 
@@ -1511,14 +1602,12 @@ exports.getDashboardStats = async (req, res, next) => {
     const monthlySalesAchieved = Math.max(monthVisitSales, monthFieldSales);
     const monthlyCollectionsAchieved = monthVisits.reduce((acc, v) => acc + (parseFloat(v.paymentsCollected) || 0), 0);
 
-    // Pending follow-ups
-    const { data: pendingFollowUps } = await prisma.followUp.findMany({
-      where: {
-        salespersonId: userId,
-        status: 'PENDING',
-        dueDate: { lte: todayEnd }
-      }
-    });
+    // Pending follow-ups (include all active PENDING follow-ups plus due today/overdue count)
+    const FollowUpModel = mongoose.model('FollowUp');
+    const [pendingFollowUpsAll, pendingFollowUpsDueToday] = await Promise.all([
+      FollowUpModel.find({ salespersonId: userId, status: 'PENDING' }).select('_id dueDate').lean(),
+      FollowUpModel.countDocuments({ salespersonId: userId, status: 'PENDING', dueDate: { $lte: todayEnd } })
+    ]);
 
     // Pending margin approvals
     const { data: pendingMargins } = await prisma.margin.findMany({
@@ -1542,7 +1631,8 @@ exports.getDashboardStats = async (req, res, next) => {
           collections: monthlyCollectionsAchieved,
           visitsTotal: uniqueMonthVisits.length
         },
-        pendingFollowUpsCount: pendingFollowUps.length,
+        pendingFollowUpsCount: pendingFollowUpsAll.length,
+        dueTodayFollowUpsCount: pendingFollowUpsDueToday,
         pendingMarginApprovalsCount: pendingMargins.length,
         activeBeatRoute: profile?.activeBeatRoute || 'Zone Market Beat'
       }
@@ -3287,32 +3377,134 @@ exports.getPaymentCommitments = async (req, res, next) => {
   }
 };
 
+const VALID_FOLLOWUP_REASONS = ['PAYMENT_COLLECTION', 'ORDER_BOOKING', 'PROPOSAL_REVIEW', 'COMPLAINT', 'GENERAL'];
+const VALID_FOLLOWUP_PRIORITIES = ['HIGH', 'MEDIUM', 'LOW'];
+
+function parseValidFollowUpDate(raw) {
+  if (!raw) return null;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function normalizeFollowUpReason(rawReason) {
+  if (!rawReason) return 'GENERAL';
+  const str = String(rawReason).trim();
+  const upper = str.toUpperCase();
+  if (VALID_FOLLOWUP_REASONS.includes(upper)) return upper;
+  const lower = str.toLowerCase();
+  if (/(payment|collect|due|cheque|credit|outstanding|balance)/.test(lower)) return 'PAYMENT_COLLECTION';
+  if (/(order|book|sold|stock|replenish|revisit|restock|purchase)/.test(lower)) return 'ORDER_BOOKING';
+  if (/(proposal|margin|price|quote|sample|review)/.test(lower)) return 'PROPOSAL_REVIEW';
+  if (/(complaint|return|replace|damage|issue|expired)/.test(lower)) return 'COMPLAINT';
+  return 'GENERAL';
+}
+
+function normalizeFollowUpPriority(rawPriority) {
+  const upper = String(rawPriority || '').trim().toUpperCase();
+  if (upper === 'URGENT') return 'HIGH';
+  return VALID_FOLLOWUP_PRIORITIES.includes(upper) ? upper : 'MEDIUM';
+}
+
+async function upsertVisitFollowUp({ salespersonId, storeId, title, contactPerson, phone, dueDate, priority, reason, notes }) {
+  const FollowUpModel = mongoose.model('FollowUp');
+  const dayStart = new Date(dueDate);
+  dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(dueDate);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  if (storeId && mongoose.Types.ObjectId.isValid(storeId)) {
+    const existing = await FollowUpModel.findOne({
+      salespersonId,
+      storeId,
+      status: 'PENDING',
+      dueDate: { $gte: dayStart, $lte: dayEnd }
+    });
+    if (existing) {
+      if (title) existing.title = title;
+      if (notes) existing.notes = notes;
+      if (priority) existing.priority = normalizeFollowUpPriority(priority);
+      existing.reason = normalizeFollowUpReason(reason);
+      await existing.save();
+      const obj = existing.toObject();
+      obj.id = String(obj._id);
+      return obj;
+    }
+  }
+
+  const created = await FollowUpModel.create({
+    salespersonId,
+    storeId: storeId && mongoose.Types.ObjectId.isValid(storeId) ? storeId : null,
+    title: title || 'Store Follow-up',
+    contactPerson: contactPerson || '',
+    phone: phone || '',
+    dueDate,
+    priority: normalizeFollowUpPriority(priority),
+    reason: normalizeFollowUpReason(reason),
+    notes: notes || '',
+    status: 'PENDING'
+  });
+  const obj = created.toObject();
+  obj.id = String(obj._id);
+  return obj;
+}
+
 exports.createFollowUp = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const { storeId, leadId, title, contactPerson, phone, dueDate, priority, reason, notes } = req.body;
+    const { storeId, leadId, title, contactPerson, phone, dueDate, revisitDate, followUpDate, priority, reason, notes } = req.body;
 
-    if (!title || !dueDate) {
+    const effectiveDate = parseValidFollowUpDate(dueDate || revisitDate || followUpDate);
+    if (!effectiveDate) {
+      return res.status(400).json({ success: false, message: 'A valid due date is required' });
+    }
+
+    let storeDoc = null;
+    if (storeId && mongoose.Types.ObjectId.isValid(storeId)) {
+      storeDoc = await mongoose.model('Store').findById(storeId).lean();
+    }
+
+    const rawReasonStr = reason ? String(reason).trim() : '';
+    const normalizedReason = normalizeFollowUpReason(rawReasonStr);
+    const reasonIsCustomText = rawReasonStr && !VALID_FOLLOWUP_REASONS.includes(rawReasonStr.toUpperCase());
+
+    const resolvedTitle = (title || '').trim()
+      || (reasonIsCustomText ? rawReasonStr.slice(0, 120) : '')
+      || (storeDoc?.name ? `Follow-up: ${storeDoc.name}` : '');
+
+    if (!resolvedTitle) {
       return res.status(400).json({ success: false, message: 'Title and due date are required' });
     }
 
-    const followUp = await prisma.followUp.create({
-      data: {
-        salespersonId: userId,
-        storeId: storeId || null,
-        leadId: leadId || null,
-        title,
-        contactPerson,
-        phone,
-        dueDate: new Date(dueDate),
-        priority: priority || 'MEDIUM',
-        reason: reason || 'GENERAL',
-        notes,
-        status: 'PENDING'
-      }
+    const mergedNotes = [reasonIsCustomText && resolvedTitle !== rawReasonStr ? `Reason: ${rawReasonStr}` : '', notes || '']
+      .filter(Boolean)
+      .join(' | ');
+
+    const FollowUpModel = mongoose.model('FollowUp');
+    const created = await FollowUpModel.create({
+      salespersonId: userId,
+      storeId: storeId && mongoose.Types.ObjectId.isValid(storeId) ? storeId : null,
+      leadId: leadId && mongoose.Types.ObjectId.isValid(leadId) ? leadId : null,
+      title: resolvedTitle,
+      contactPerson: (contactPerson || storeDoc?.ownerName || '').trim(),
+      phone: (phone || storeDoc?.phone || '').trim(),
+      dueDate: effectiveDate,
+      priority: normalizeFollowUpPriority(priority),
+      reason: normalizedReason,
+      notes: mergedNotes,
+      status: 'PENDING'
     });
 
-    res.status(201).json({ success: true, message: 'Follow-up task scheduled', data: followUp });
+    if (storeDoc?._id) {
+      await mongoose.model('Store').findByIdAndUpdate(storeDoc._id, { $set: { revisitDate: effectiveDate } }).catch(() => {});
+    }
+
+    const populated = await FollowUpModel.findById(created._id)
+      .populate('storeId', 'name phone city address ownerName')
+      .populate('leadId', 'name shopName phone')
+      .lean();
+    if (populated) populated.id = String(populated._id);
+
+    res.status(201).json({ success: true, message: 'Follow-up task scheduled', data: populated || created });
   } catch (error) {
     next(error);
   }
@@ -3321,16 +3513,92 @@ exports.createFollowUp = async (req, res, next) => {
 exports.getFollowUps = async (req, res, next) => {
   try {
     const userId = req.user.id;
-    const { status } = req.query;
-    const where = { salespersonId: userId };
-    if (status) where.status = status;
+    const { status, storeId, salespersonId } = req.query;
+    const FollowUpModel = mongoose.model('FollowUp');
 
-    const { data: followUps } = await prisma.followUp.findMany({
-      where,
-      orderBy: { dueDate: 'asc' }
-    });
+    const query = {};
+    if (req.user.role === 'ADMIN' && salespersonId) {
+      query.salespersonId = salespersonId;
+    } else if (req.user.role !== 'ADMIN') {
+      query.salespersonId = userId;
+    } else if (!req.query.all) {
+      query.salespersonId = userId;
+    }
+
+    const statusUpper = status ? String(status).toUpperCase() : '';
+    if (statusUpper === 'OVERDUE') {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      query.status = 'PENDING';
+      query.dueDate = { $lt: startOfToday };
+    } else if (statusUpper && ['PENDING', 'COMPLETED', 'CANCELLED'].includes(statusUpper)) {
+      query.status = statusUpper;
+    }
+
+    if (storeId && mongoose.Types.ObjectId.isValid(storeId)) {
+      query.storeId = storeId;
+    }
+
+    const docs = await FollowUpModel.find(query)
+      .populate('storeId', 'name phone city address ownerName')
+      .populate('leadId', 'name shopName phone')
+      .sort({ dueDate: 1, createdAt: -1 })
+      .lean();
+
+    const followUps = docs.map(d => ({ ...d, id: String(d._id) }));
 
     res.json({ success: true, data: followUps });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.updateFollowUp = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid follow-up ID' });
+    }
+    const FollowUpModel = mongoose.model('FollowUp');
+    const existing = await FollowUpModel.findById(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Follow-up task not found' });
+    }
+    if (String(existing.salespersonId) !== String(req.user.id) && req.user.role !== 'ADMIN') {
+      return res.status(403).json({ success: false, message: 'Not authorized to update this follow-up' });
+    }
+
+    const { title, dueDate, revisitDate, priority, reason, notes, contactPerson, phone, status } = req.body;
+    if (title !== undefined && String(title).trim()) existing.title = String(title).trim();
+    if (dueDate !== undefined || revisitDate !== undefined) {
+      const parsed = parseValidFollowUpDate(dueDate || revisitDate);
+      if (!parsed) return res.status(400).json({ success: false, message: 'Invalid due date' });
+      existing.dueDate = parsed;
+      if (existing.storeId) {
+        await mongoose.model('Store').findByIdAndUpdate(existing.storeId, { $set: { revisitDate: parsed } }).catch(() => {});
+      }
+    }
+    if (priority !== undefined) existing.priority = normalizeFollowUpPriority(priority);
+    if (reason !== undefined) existing.reason = normalizeFollowUpReason(reason);
+    if (notes !== undefined) existing.notes = notes;
+    if (contactPerson !== undefined) existing.contactPerson = contactPerson;
+    if (phone !== undefined) existing.phone = phone;
+    if (status && ['PENDING', 'COMPLETED', 'CANCELLED'].includes(String(status).toUpperCase())) {
+      existing.status = String(status).toUpperCase();
+      if (existing.status === 'COMPLETED' && !existing.completedAt) {
+        existing.completedAt = new Date();
+      } else if (existing.status === 'PENDING') {
+        existing.completedAt = null;
+      }
+    }
+
+    await existing.save();
+    const populated = await FollowUpModel.findById(existing._id)
+      .populate('storeId', 'name phone city address ownerName')
+      .lean();
+    if (populated) populated.id = String(populated._id);
+
+    res.json({ success: true, message: 'Follow-up updated', data: populated || existing });
   } catch (error) {
     next(error);
   }
@@ -3340,17 +3608,50 @@ exports.completeFollowUp = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { outcomeRemarks } = req.body;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid follow-up ID' });
+    }
+    const FollowUpModel = mongoose.model('FollowUp');
+    const existing = await FollowUpModel.findById(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Follow-up task not found' });
+    }
+    if (String(existing.salespersonId) !== String(req.user.id) && req.user.role !== 'ADMIN') {
+      return res.status(403).json({ success: false, message: 'Not authorized to complete this follow-up' });
+    }
 
-    const updated = await prisma.followUp.update({
-      where: { id },
-      data: {
-        status: 'COMPLETED',
-        completedAt: new Date(),
-        outcomeRemarks: outcomeRemarks || 'Completed'
-      }
-    });
+    existing.status = 'COMPLETED';
+    existing.completedAt = new Date();
+    existing.outcomeRemarks = (outcomeRemarks || '').trim() || 'Completed';
+    await existing.save();
 
-    res.json({ success: true, message: 'Follow-up marked as completed', data: updated });
+    const populated = await FollowUpModel.findById(existing._id)
+      .populate('storeId', 'name phone city address ownerName')
+      .lean();
+    if (populated) populated.id = String(populated._id);
+
+    res.json({ success: true, message: 'Follow-up marked as completed', data: populated || existing });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.deleteFollowUp = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid follow-up ID' });
+    }
+    const FollowUpModel = mongoose.model('FollowUp');
+    const existing = await FollowUpModel.findById(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Follow-up task not found' });
+    }
+    if (String(existing.salespersonId) !== String(req.user.id) && req.user.role !== 'ADMIN') {
+      return res.status(403).json({ success: false, message: 'Not authorized to delete this follow-up' });
+    }
+    await FollowUpModel.findByIdAndDelete(id);
+    res.json({ success: true, message: 'Follow-up deleted' });
   } catch (error) {
     next(error);
   }
@@ -3509,13 +3810,20 @@ exports.getDailyActivityReport = async (req, res, next) => {
 
     const totalCollections = totalCashCollected + totalUpiCollected + totalChequeCollected;
 
-    // 6. Follow-ups
-    const { data: followUps } = await prisma.followUp.findMany({
-      where: {
+    // 6. Follow-ups (scheduled due in range OR completed during range)
+    const FollowUpModel = mongoose.model('FollowUp');
+    const [followUpsDueInRange, followUpsCompletedInRange] = await Promise.all([
+      FollowUpModel.find({
         salespersonId: userId,
-        dueDate: { gte: startDate, lte: endDate }
-      }
-    });
+        dueDate: { $gte: startDate, $lte: endDate }
+      }).lean(),
+      FollowUpModel.find({
+        salespersonId: userId,
+        status: 'COMPLETED',
+        completedAt: { $gte: startDate, $lte: endDate }
+      }).lean()
+    ]);
+    const followUps = followUpsDueInRange;
 
     // 7. Calculate Duty Timing (Earliest check-in & Latest check-out)
     let dutyDurationMinutes = 0;
@@ -3586,7 +3894,7 @@ exports.getDailyActivityReport = async (req, res, next) => {
           lastCheckOut,
 
           followUpsScheduled: followUps.length,
-          followUpsCompleted: followUps.filter(f => f.status === 'COMPLETED').length,
+          followUpsCompleted: followUpsCompletedInRange.length,
           billsGeneratedCount: generatedBills.length,
           billsTotalAmount: generatedBills.reduce((acc, b) => acc + (parseFloat(b.totalAmount) || 0), 0)
         },
@@ -3705,12 +4013,21 @@ exports.syncOfflineData = async (req, res, next) => {
 
     // Bulk sync follow-ups
     for (const f of followUps) {
-      await prisma.followUp.create({
-        data: {
-          ...f,
-          salespersonId: userId,
-          dueDate: f.dueDate ? new Date(f.dueDate) : new Date()
-        }
+      const parsedDue = parseValidFollowUpDate(f.dueDate || f.revisitDate) || new Date();
+      await mongoose.model('FollowUp').create({
+        salespersonId: userId,
+        storeId: f.storeId && mongoose.Types.ObjectId.isValid(f.storeId) ? f.storeId : null,
+        leadId: f.leadId && mongoose.Types.ObjectId.isValid(f.leadId) ? f.leadId : null,
+        title: (f.title || '').trim() || 'Offline Synced Follow-up',
+        contactPerson: f.contactPerson || '',
+        phone: f.phone || '',
+        dueDate: parsedDue,
+        priority: normalizeFollowUpPriority(f.priority),
+        reason: normalizeFollowUpReason(f.reason),
+        notes: f.notes || '',
+        status: ['PENDING', 'COMPLETED', 'CANCELLED'].includes(String(f.status || '').toUpperCase())
+          ? String(f.status).toUpperCase()
+          : 'PENDING'
       });
       syncedResults.followUpsSynced++;
     }
@@ -4054,7 +4371,7 @@ exports.getAdminSalespersonDetails = async (req, res, next) => {
     const pendingFollowUps = await FollowUpModel.find({
       salespersonId: userId,
       status: 'PENDING'
-    }).populate('storeId', 'name phone').sort({ scheduledDate: 1 }).limit(10);
+    }).populate('storeId', 'name phone').sort({ dueDate: 1 }).limit(10);
 
     const todayToDo = [];
 
@@ -4105,11 +4422,12 @@ exports.getAdminSalespersonDetails = async (req, res, next) => {
       todayToDo.push({
         id: fu._id,
         type: 'FOLLOW_UP',
-        title: `Follow-up: ${fu.storeId?.name || 'Store'} (${fu.reason || 'Revisit'})`,
+        title: fu.title || `Follow-up: ${fu.storeId?.name || 'Store'} (${fu.reason || 'Revisit'})`,
         storeName: fu.storeId?.name || 'Store',
         storePhone: fu.storeId?.phone,
-        purpose: fu.reason || 'Revisit discussion',
-        priority: 'URGENT',
+        purpose: fu.notes || fu.reason || 'Revisit discussion',
+        dueDate: fu.dueDate,
+        priority: fu.priority === 'HIGH' ? 'URGENT' : (fu.priority || 'MEDIUM'),
         status: fu.status,
         isCompleted: false
       });

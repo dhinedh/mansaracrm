@@ -317,6 +317,10 @@ export default function SalesStoreVisitPage() {
 
   const handleSaveInitialVisitDraft = async () => {
     if (!store?._id) return;
+    if (initialOrderDecision === 'FOLLOWUP' && !initialFollowUpDate) {
+      alert('Please select a next revisit date before saving follow-up schedule.');
+      return;
+    }
     setInitialVisitSubmitting(true);
     try {
       const payload = {
@@ -329,13 +333,17 @@ export default function SalesStoreVisitPage() {
         followUpReason: initialOrderDecision === 'FOLLOWUP' ? (customFollowUpReason || initialFollowUpReason) : undefined,
         closeReason: initialOrderDecision === 'CLOSED' ? (customCloseReason || initialCloseReason) : undefined
       };
-      await axios.post('/field-sales/visits/initial-visit-report', payload);
-      setInitialVisitSavedNotice(true);
-      setTimeout(() => setInitialVisitSavedNotice(false), 4000);
+      const res = await axios.post('/field-sales/visits/initial-visit-report', payload);
+      if (res.data?.success) {
+        setInitialVisitSavedNotice(true);
+        setTimeout(() => setInitialVisitSavedNotice(false), 4000);
+        if (initialOrderDecision === 'FOLLOWUP') {
+          fetchCustomer360(store._id);
+        }
+      }
     } catch (err) {
-      console.warn('Could not save draft notes:', err);
-      setInitialVisitSavedNotice(true);
-      setTimeout(() => setInitialVisitSavedNotice(false), 3000);
+      console.error('Could not save initial visit report:', err);
+      alert(err.response?.data?.message || 'Failed to save revisit schedule');
     } finally {
       setInitialVisitSubmitting(false);
     }
@@ -671,20 +679,34 @@ export default function SalesStoreVisitPage() {
   const handleFollowRequestForSold = async () => {
     setSoldSubmitting(true);
     try {
-      const selectedItem = catalogue.find(item => item._id === (soldProductId || catalogue[0]?._id));
+      const stockList = shop360Data?.stockSummary?.productsBreakdown || [];
+      const activeId = String(soldProductId || stockList[0]?.productId || catalogue[0]?._id || '');
+      const stockItem = stockList.find(item => String(item.productId || item._id || item.id) === activeId);
+      const selectedItem = catalogue.find(item => String(item._id || item.id) === activeId);
+      const selectedName = stockItem?.productName || stockItem?.name || selectedItem?.name || 'Product Stock';
+      const dueDate = soldFollowUpDate || new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
       const payload = {
-        storeId: store?._id,
-        revisitDate: soldFollowUpDate || new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        reason: `Product sold from stock follow-up: ${selectedItem?.name || ''} (${soldQty} units)`,
-        notes: soldFollowUpNotes || 'Stock depleted, owner requested revisit for bulk replenishment'
+        storeId: store?._id || store?.id || urlStoreId,
+        title: `Stock Follow-up: ${store?.name || 'Store'} (${selectedName})`,
+        contactPerson: store?.ownerName || '',
+        phone: store?.phone || '',
+        dueDate,
+        priority: 'HIGH',
+        reason: 'ORDER_BOOKING',
+        notes: soldFollowUpNotes || `Stock sold (${soldQty || 0} units of ${selectedName}); revisit requested for replenishment.`
       };
-      await axios.post('/field-sales/follow-ups', payload);
-      alert('Follow-up request scheduled successfully!');
-      setStockSoldModalOpen(false);
+      const res = await axios.post('/field-sales/follow-ups', payload);
+      if (res.data?.success) {
+        alert('Follow-up request scheduled successfully!');
+        setStockSoldModalOpen(false);
+        if (store?._id || urlStoreId) {
+          fetchCustomer360(store?._id || urlStoreId);
+        }
+      }
     } catch (err) {
-      console.warn('Follow up request:', err);
-      alert('Follow-up scheduled.');
-      setStockSoldModalOpen(false);
+      console.error('Follow up request failed:', err);
+      alert(err.response?.data?.message || 'Failed to schedule follow-up.');
     } finally {
       setSoldSubmitting(false);
     }

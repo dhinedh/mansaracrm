@@ -58,11 +58,14 @@ export default function SalesKpiDetailPage() {
   const handleCompleteFollowUp = async (id) => {
     setCompletingId(id);
     try {
-      await axios.put(`/field-sales/follow-ups/${id}/complete`, { outcomeRemarks: 'Completed from KPI Detail' });
-      setFollowUps(prev => prev.filter(f => f.id !== id));
-      loadData();
+      const res = await axios.put(`/field-sales/follow-ups/${id}/complete`, { outcomeRemarks: 'Completed from KPI Detail' });
+      if (res.data?.success) {
+        setFollowUps(prev => prev.filter(f => (f._id || f.id) !== id));
+        loadData();
+      }
     } catch (err) {
       console.error('Failed to complete follow-up:', err);
+      alert(err.response?.data?.message || 'Failed to complete follow-up');
     } finally {
       setCompletingId(null);
     }
@@ -316,25 +319,32 @@ export default function SalesKpiDetailPage() {
                   All caught up! No pending follow-ups due.
                 </div>
               ) : (
-                followUps.map((f) => (
-                  <div key={f.id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3">
+                followUps.map((f) => {
+                  const fid = f._id || f.id;
+                  const storeLabel = f.storeId?.name ? ` · ${f.storeId.name}` : '';
+                  return (
+                  <div key={fid} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 truncate">{f.notes || f.type || 'Follow-Up Task'}</p>
-                      <p className="text-[11px] text-slate-500">
-                        Due: {f.dueDate ? new Date(f.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Today'}
+                      <p className="text-xs font-bold text-slate-900 truncate">{f.title || f.notes || f.type || 'Follow-Up Task'}</p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        Due: {f.dueDate ? new Date(f.dueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Today'}{storeLabel}
                       </p>
+                      {f.notes && f.title && (
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{f.notes}</p>
+                      )}
                     </div>
                     <button
                       type="button"
-                      disabled={completingId === f.id}
-                      onClick={() => handleCompleteFollowUp(f.id)}
+                      disabled={completingId === fid}
+                      onClick={() => handleCompleteFollowUp(fid)}
                       className="shrink-0 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                     >
                       <Check className="w-3 h-3" />
-                      <span>{completingId === f.id ? 'Saving...' : 'Done'}</span>
+                      <span>{completingId === fid ? 'Saving...' : 'Done'}</span>
                     </button>
                   </div>
-                ))
+                );
+                })
               )
             )}
 
