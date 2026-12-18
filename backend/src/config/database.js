@@ -14,18 +14,33 @@ const mongooseOptions = {
   family: 4
 };
 
-// Connect to MongoDB with robust fallback handling
-mongoose.connect(dbUrl, mongooseOptions)
-  .then(() => console.log('🔌 Connected to MongoDB via Mongoose'))
-  .catch(err => {
-    console.error('❌ MongoDB Atlas Connection Error:', err.message);
-    if (process.env.NODE_ENV !== 'production' && !dbUrl.includes('localhost') && !dbUrl.includes('127.0.0.1')) {
-      console.log('🔄 Attempting fallback connection to local MongoDB...');
-      mongoose.connect('mongodb://127.0.0.1:27017/mansara_crm', mongooseOptions)
-        .then(() => console.log('🔌 Connected to Local MongoDB'))
-        .catch(localErr => console.error('❌ Local MongoDB Fallback Error:', localErr.message));
-    }
-  });
+// Connect to MongoDB with robust fallback handling (serverless-safe connection promise)
+let activeConnectPromise = null;
+const connectDb = () => {
+  if (mongoose.connection.readyState === 1) return Promise.resolve();
+  if (!activeConnectPromise) {
+    activeConnectPromise = mongoose.connect(dbUrl, mongooseOptions)
+      .then(() => {
+        console.log('🔌 Connected to MongoDB via Mongoose');
+      })
+      .catch(err => {
+        console.error('❌ MongoDB Atlas Connection Error:', err.message);
+        activeConnectPromise = null;
+        if (process.env.NODE_ENV !== 'production' && !dbUrl.includes('localhost') && !dbUrl.includes('127.0.0.1')) {
+          console.log('🔄 Attempting fallback connection to local MongoDB...');
+          return mongoose.connect('mongodb://127.0.0.1:27017/mansara_crm', mongooseOptions)
+            .then(() => console.log('🔌 Connected to Local MongoDB'))
+            .catch(localErr => {
+              console.error('❌ Local MongoDB Fallback Error:', localErr.message);
+              throw err;
+            });
+        }
+        throw err;
+      });
+  }
+  return activeConnectPromise;
+};
+connectDb().catch(() => {});
 
 const Schema = mongoose.Schema;
 
@@ -3518,6 +3533,8 @@ const prisma = {
     const tx = prisma;
     return await fn(tx);
   },
+
+  $ensureConnected: connectDb,
 
   $disconnect: async () => {
     await mongoose.disconnect();

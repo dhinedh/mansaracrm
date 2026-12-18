@@ -50,18 +50,22 @@ exports.registerDealer = async (req, res, next) => {
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({ where: { email } });
     if (existingUser) {
-      const fs = require('fs');
-      const path = require('path');
-      fs.appendFileSync(path.join(__dirname, '../../../errors.log'), `[Email Conflict] ${new Date().toISOString()} - Email: ${email}\n`);
+      try {
+        const fs = require('fs');
+        const path = require('path');
+        fs.appendFileSync(path.join(__dirname, '../../../errors.log'), `[Email Conflict] ${new Date().toISOString()} - Email: ${email}\n`);
+      } catch (e) {}
       return res.status(400).json({ success: false, message: 'Email already registered' });
     }
 
     if (gstNumber) {
       const existingGST = await prisma.dealer.findUnique({ where: { gstNumber } });
       if (existingGST) {
-        const fs = require('fs');
-        const path = require('path');
-        fs.appendFileSync(path.join(__dirname, '../../../errors.log'), `[GST Conflict] ${new Date().toISOString()} - GST: ${gstNumber}\n`);
+        try {
+          const fs = require('fs');
+          const path = require('path');
+          fs.appendFileSync(path.join(__dirname, '../../../errors.log'), `[GST Conflict] ${new Date().toISOString()} - GST: ${gstNumber}\n`);
+        } catch (e) {}
         return res.status(400).json({ success: false, message: 'GST Number already registered' });
       }
     }

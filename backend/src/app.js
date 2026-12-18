@@ -132,8 +132,21 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Serve Static Uploads
-const uploadsDir = path.join(__dirname, '../', process.env.UPLOAD_DIR || 'uploads');
+const uploadsDir = process.env.VERCEL
+  ? '/tmp/uploads'
+  : path.join(__dirname, '../', process.env.UPLOAD_DIR || 'uploads');
 app.use('/uploads', express.static(uploadsDir));
+
+// Ensure MongoDB connection is ready on serverless cold starts
+const prismaDb = require('./config/database');
+app.use('/api', async (req, res, next) => {
+  try {
+    if (prismaDb.$ensureConnected) await prismaDb.$ensureConnected();
+    next();
+  } catch (err) {
+    res.status(503).json({ success: false, message: 'Database connection unavailable', error: err.message });
+  }
+});
 
 // Serve Product Images from CRM's own public folder (self-contained)
 const crmPublicDir = path.join(__dirname, '../public');
@@ -199,15 +212,17 @@ app.use(errorHandler);
 const cronScheduler = require('./utils/cronScheduler');
 
 const PORT = process.env.PORT || 5000;
-const server = app.listen(PORT, () => {
-  console.log(`🚀 B2B CRM Server running on port ${PORT} in ${process.env.NODE_ENV} mode`);
-  cronScheduler.start();
-});
+if (!process.env.VERCEL && require.main === module) {
+  const server = app.listen(PORT, () => {
+    console.log(`🚀 B2B CRM Server running on port ${PORT} in ${process.env.NODE_ENV} mode`);
+    cronScheduler.start();
+  });
 
+  // Handle unhandled promise rejections
+  process.on('unhandledRejection', (err, promise) => {
+    console.log(`❌ Error: ${err.message}`);
+    server.close(() => process.exit(1));
+  });
+}
 
-// Handle unhandled promise rejections
-process.on('unhandledRejection', (err, promise) => {
-  console.log(`❌ Error: ${err.message}`);
-  // Close server & exit process
-  server.close(() => process.exit(1));
-});
+module.exports = app;

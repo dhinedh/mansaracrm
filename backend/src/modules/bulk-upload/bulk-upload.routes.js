@@ -7,10 +7,12 @@ const fs = require('fs');
 const bulkUploadController = require('./bulk-upload.controller');
 const { verifyToken, requireRole } = require('../../middleware/auth');
 
-const tempUploadDir = 'uploads/temp';
-if (!fs.existsSync(tempUploadDir)) {
-  fs.mkdirSync(tempUploadDir, { recursive: true });
-}
+const tempUploadDir = process.env.VERCEL ? '/tmp/uploads/temp' : 'uploads/temp';
+try {
+  if (!fs.existsSync(tempUploadDir)) {
+    fs.mkdirSync(tempUploadDir, { recursive: true });
+  }
+} catch (e) {}
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, tempUploadDir),

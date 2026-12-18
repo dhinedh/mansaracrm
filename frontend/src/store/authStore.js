@@ -10,7 +10,7 @@ const getApiUrl = () => {
     return import.meta.env.VITE_API_URL;
   }
   const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-  return isLocal ? `http://localhost:5000/api` : `https://mansara-crm-demo.onrender.com/api`;
+  return isLocal ? `http://localhost:5000/api` : `https://mansara-crm-demo-api.vercel.app/api`;
 };
 
 export const API_URL = getApiUrl();

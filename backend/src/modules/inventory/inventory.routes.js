@@ -19,8 +19,8 @@ const fs = require('fs');
 const uploadCsv = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      const dir = process.env.UPLOAD_DIR || 'uploads';
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const dir = process.env.VERCEL ? '/tmp/uploads' : (process.env.UPLOAD_DIR || 'uploads');
+      try { if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true }); } catch (e) {}
       cb(null, dir);
     },
     filename: (req, file, cb) => {
