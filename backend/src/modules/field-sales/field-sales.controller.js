@@ -3491,6 +3491,7 @@ function normalizeFollowUpReason(rawReason) {
 
 function normalizeFollowUpPriority(rawPriority) {
   const upper = String(rawPriority || '').trim().toUpperCase();
+  if (upper === 'URGENT') return 'HIGH';
   return VALID_FOLLOWUP_PRIORITIES.includes(upper) ? upper : 'MEDIUM';
 }
 

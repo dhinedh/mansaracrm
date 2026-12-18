@@ -365,7 +365,7 @@ const callCtrl = async (fn, req) => {
   assert.ok(!storeRevisitEvents.some(e => e.storeId === String(duplicateStore1Id)), 'Same-day FollowUp + Store.revisitDate must deduplicate cleanly on calendar');
 
   // 4. Beat Progress Linked into Admin Store Visits & Salesperson DAR
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   getCol('BeatSession').push({
     _id: oid(),
     beatId,
